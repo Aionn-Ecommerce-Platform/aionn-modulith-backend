@@ -17,5 +17,14 @@ public interface ReturnResultMapper {
     @Mapping(target = "evidenceUrls", expression = "java(orderReturn.evidenceUrls())")
     ReturnResult toResult(OrderReturn orderReturn);
 
+    @Mapping(target = "refundAmount", expression = "java(orderReturn.getRefundAmount() == null ? null : orderReturn.getRefundAmount().amount())")
+    @Mapping(target = "currency", expression = "java(orderReturn.getRefundAmount() == null ? null : orderReturn.getRefundAmount().currency())")
+    @Mapping(target = "status", expression = "java(orderReturn.getStatus().name())")
+    @Mapping(target = "reasonType", expression = "java(orderReturn.getReasonType().name())")
+    @Mapping(target = "evidenceUrls", expression = "java(orderReturn.evidenceUrls())")
+    @Mapping(target = "recipientName", source = "recipientName")
+    @Mapping(target = "recipientPhone", source = "recipientPhone")
+    ReturnResult toResult(OrderReturn orderReturn, String recipientName, String recipientPhone);
+
     List<ReturnResult> toResults(List<OrderReturn> orderReturns);
 }

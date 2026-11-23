@@ -141,6 +141,11 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
     }
 
     @Override
+    public long countByMerchantExcludingStatus(String merchantId, ProductStatus status) {
+        return jpa.countByMerchantIdAndStatusNot(merchantId, status.name());
+    }
+
+    @Override
     public long countByMerchantAndStatus(String merchantId, ProductStatus status) {
         return jpa.countByMerchantIdAndStatus(merchantId, status.name());
     }

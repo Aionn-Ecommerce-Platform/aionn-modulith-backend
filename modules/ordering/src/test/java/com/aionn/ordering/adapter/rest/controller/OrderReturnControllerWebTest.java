@@ -90,13 +90,13 @@ class OrderReturnControllerWebTest {
     private static ReturnResult sampleReturn() {
         return new ReturnResult("ret-1", "order-1", "user-1", "merch-1", "OTHER", "damaged",
                 "http://ev", List.of("http://ev"), BigDecimal.valueOf(100), "VND", "wh-1", "NEW",
-                null, "REQUESTED", Instant.now(), null, null);
+                null, "REQUESTED", Instant.now(), null, null, null, null);
     }
 
     private static OrderReturnResponse sampleResponse() {
         return new OrderReturnResponse("ret-1", "order-1", "user-1", "merch-1", "OTHER", "damaged",
                 "http://ev", List.of("http://ev"), BigDecimal.valueOf(100), "VND", "wh-1", "NEW",
-                null, "REQUESTED", Instant.now(), null, null);
+                null, "REQUESTED", Instant.now(), null, null, null, null);
     }
 
     @Test

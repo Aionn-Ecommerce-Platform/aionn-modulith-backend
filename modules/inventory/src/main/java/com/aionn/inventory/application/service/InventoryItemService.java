@@ -151,14 +151,16 @@ public class InventoryItemService {
 
     @Transactional(readOnly = true)
     public PageResult<InventoryItem> listByWarehouse(
-            String ownerId, String warehouseId, OffsetPagination pagination) {
+            String ownerId, String warehouseId, String search, String stockStatus,
+            OffsetPagination pagination) {
         Warehouse warehouse = warehousePersistencePort.findById(warehouseId)
                 .orElseThrow(() -> new InventoryException(InventoryErrorCode.WAREHOUSE_NOT_FOUND));
         String merchantId = merchantQueryPort.findMerchantIdByOwnerId(ownerId)
                 .orElseThrow(() -> new InventoryException(InventoryErrorCode.WAREHOUSE_FORBIDDEN,
                         "No merchant registered for the authenticated user"));
         warehouse.ensureOwnedBy(merchantId);
-        return inventoryItemPersistencePort.findByWarehouse(warehouseId, pagination);
+        return inventoryItemPersistencePort.findByWarehouse(
+                warehouseId, search, stockStatus, pagination);
     }
 
     private OwnerContext ownerContext(String ownerId, String warehouseId) {

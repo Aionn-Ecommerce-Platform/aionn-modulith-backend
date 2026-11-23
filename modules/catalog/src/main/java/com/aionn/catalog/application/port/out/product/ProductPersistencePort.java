@@ -46,6 +46,8 @@ public interface ProductPersistencePort {
 
     long countByMerchantAndStatus(String merchantId, ProductStatus status);
 
+    long countByMerchantExcludingStatus(String merchantId, ProductStatus status);
+
     List<Product> listByStatus(ProductStatus status, OffsetPagination pagination);
 
     long countByStatus(ProductStatus status);

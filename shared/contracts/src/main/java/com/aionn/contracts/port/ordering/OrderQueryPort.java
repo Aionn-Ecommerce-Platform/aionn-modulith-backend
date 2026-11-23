@@ -12,6 +12,8 @@ public interface OrderQueryPort {
 
     boolean hasOpenOrdersForUser(String userId);
 
+    boolean hasOpenOrdersForSkus(java.util.Collection<String> skuIds);
+
     Optional<ReviewablePurchase> findReviewablePurchase(String userId, String orderId, String skuId);
 
     Optional<ReviewablePurchase> findLatestReviewablePurchase(

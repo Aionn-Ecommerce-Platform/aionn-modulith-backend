@@ -1,6 +1,7 @@
 package com.aionn.inventory.adapter.rest.controller;
 
 import com.aionn.inventory.adapter.rest.support.session.CurrentMerchantIdArgumentResolver;
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.dto.warehouse.query.ListWarehousesByOwnerQuery;
 import com.aionn.contracts.port.catalog.MerchantOwnershipVerifierPort;
 import org.mockito.Mockito;
@@ -60,6 +61,7 @@ class WarehouseControllerWebTest {
     @Mock private LiftWarehouseSuspensionInputPort liftWarehouseSuspensionInputPort;
     @Mock private GetWarehouseInputPort getWarehouseInputPort;
     @Mock private ListWarehousesByOwnerInputPort listWarehousesByOwnerInputPort;
+    @Mock private GetWarehouseStatsInputPort getWarehouseStatsInputPort;
     @Mock private MerchantOwnershipVerifierPort merchantOwnershipVerifierPort;
 
     private MockMvc mockMvc;
@@ -75,6 +77,7 @@ class WarehouseControllerWebTest {
                 liftWarehouseSuspensionInputPort,
                 getWarehouseInputPort,
                 listWarehousesByOwnerInputPort,
+                getWarehouseStatsInputPort,
                 Mappers.getMapper(WarehouseDtoMapper.class)
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -165,8 +168,10 @@ class WarehouseControllerWebTest {
     @Test
     void listMineReturnsCallerOwnedWarehouses() throws Exception {
         when(listWarehousesByOwnerInputPort.execute(
-                new ListWarehousesByOwnerQuery("M_1")))
-                .thenReturn(List.of(sample("WH_1", "ACTIVE", 1), sample("WH_2", "ACTIVE", 2)));
+                new ListWarehousesByOwnerQuery("M_1", null, null, 0, 10)))
+                .thenReturn(new PageResult<>(
+                        List.of(sample("WH_1", "ACTIVE", 1), sample("WH_2", "ACTIVE", 2)),
+                        0, 10, 2, 2));
 
         mockMvc.perform(get("/api/v1/inventory/warehouses")
                         .with(TestAuth.authUser("owner-1", "ROLE_MERCHANT"))

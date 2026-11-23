@@ -15,4 +15,6 @@ public interface WishlistPersistencePort {
     List<String> findProductIds(String userId, int offset, int limit);
 
     long count(String userId);
+
+    void removeByProduct(String productId);
 }

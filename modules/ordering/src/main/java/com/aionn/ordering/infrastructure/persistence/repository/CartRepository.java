@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface CartRepository extends JpaRepository<CartEntity, String> {
@@ -34,4 +35,8 @@ public interface CartRepository extends JpaRepository<CartEntity, String> {
                         """, nativeQuery = true)
         int insertIfAbsent(@Param("cartId") String cartId, @Param("userId") String userId,
                         @Param("now") Instant now);
+
+        @Modifying
+        @Query(value = "DELETE FROM cart_items WHERE sku_id IN (:skuIds)", nativeQuery = true)
+        int deleteItemsBySkuIds(@Param("skuIds") Collection<String> skuIds);
 }

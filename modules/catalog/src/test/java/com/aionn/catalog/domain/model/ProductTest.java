@@ -356,4 +356,31 @@ class ProductTest {
                 .extracting("errorCode")
                 .isEqualTo(CatalogErrorCode.PRODUCT_LAST_VARIANT.getCode());
     }
+    @Test
+    void softDeleteKeepsPreviousStatusAndRestoreReturnsIt() {
+        Product product = publishableProduct();
+        product.publish("admin-1", FIXED);
+
+        product.softDelete(FIXED);
+
+        assertThat(product.getStatus()).isEqualTo(ProductStatus.DELETED);
+        assertThat(product.getDeletedFromStatus()).isEqualTo(ProductStatus.PUBLISHED);
+        assertThat(product.getDeletedAt()).isNotNull();
+
+        product.restoreDeleted(FIXED);
+
+        assertThat(product.getStatus()).isEqualTo(ProductStatus.PUBLISHED);
+        assertThat(product.getDeletedFromStatus()).isNull();
+        assertThat(product.getDeletedAt()).isNull();
+    }
+
+    @Test
+    void restoreDeletedRejectsProductsThatAreNotDeleted() {
+        Product product = Product.create(PRODUCT_ID, MERCHANT_ID, "Widget", FIXED);
+
+        assertThatThrownBy(() -> product.restoreDeleted(FIXED))
+                .isInstanceOf(CatalogException.class)
+                .extracting("errorCode")
+                .isEqualTo(CatalogErrorCode.PRODUCT_INVALID_TRANSITION.getCode());
+    }
 }

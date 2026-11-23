@@ -34,6 +34,9 @@ class OrderingCartAdapterTest {
     @Mock
     private EventPublisher eventPublisher;
 
+    @Mock
+    private com.aionn.ordering.infrastructure.persistence.repository.CartRepository cartRepository;
+
     private Clock clock;
     private OrderingCartAdapter adapter;
     private final Instant now = Instant.parse("2026-09-18T10:00:00Z");
@@ -41,7 +44,7 @@ class OrderingCartAdapterTest {
     @BeforeEach
     void setUp() {
         clock = Clock.fixed(now, ZoneId.of("UTC"));
-        adapter = new OrderingCartAdapter(cartPersistencePort, eventPublisher, clock);
+        adapter = new OrderingCartAdapter(cartPersistencePort, cartRepository, eventPublisher, clock);
     }
 
     @Test

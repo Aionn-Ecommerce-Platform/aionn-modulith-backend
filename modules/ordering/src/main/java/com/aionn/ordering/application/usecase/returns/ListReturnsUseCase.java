@@ -22,7 +22,9 @@ public class ListReturnsUseCase implements ListReturnsInputPort {
     @Transactional(readOnly = true)
     public List<ReturnResult> execute(String requesterId, String type, int limit) {
         if ("MERCHANT".equalsIgnoreCase(type)) {
-            return returnResultMapper.toResults(orderReturnService.listMerchant(requesterId, limit));
+            return orderReturnService.listMerchant(requesterId, limit).stream()
+                    .map(this::toEnrichedResult)
+                    .toList();
         }
         return returnResultMapper.toResults(orderReturnService.listMine(requesterId, limit));
     }
@@ -41,10 +43,20 @@ public class ListReturnsUseCase implements ListReturnsInputPort {
             OrderReturnService.ReturnPage result = orderReturnService.searchMerchantPage(
                     requesterId, status, reasonType, search, page, limit);
             return new ReturnPageResult(
-                    returnResultMapper.toResults(result.content()), result.totalElements());
+                    result.content().stream().map(this::toEnrichedResult).toList(),
+                    result.totalElements());
         }
         List<ReturnResult> content = returnResultMapper.toResults(
                 orderReturnService.listMine(requesterId, limit));
         return new ReturnPageResult(content, content.size());
+    }
+
+    private ReturnResult toEnrichedResult(com.aionn.ordering.domain.model.OrderReturn orderReturn) {
+        var address = orderReturnService.findOrderForReturn(orderReturn)
+                .map(order -> order.getShippingAddress())
+                .orElse(null);
+        return returnResultMapper.toResult(orderReturn,
+                address != null ? address.fullName() : null,
+                address != null ? address.phone() : null);
     }
 }

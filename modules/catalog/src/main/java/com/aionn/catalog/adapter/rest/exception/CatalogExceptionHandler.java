@@ -32,7 +32,7 @@ public class CatalogExceptionHandler extends AbstractModuleExceptionHandler {
                 "CATALOG_003", "CATALOG_105", "CATALOG_302", "CATALOG_304",
                 "CATALOG_307", "CATALOG_308", "CATALOG_309", "CATALOG_402",
                 "CATALOG_505", "CATALOG_900");
-        registerErrors(HttpStatus.CONFLICT, "CATALOG_310");
+        registerErrors(HttpStatus.CONFLICT, "CATALOG_310", "CATALOG_311", "CATALOG_312");
         setDefaultStatus(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 

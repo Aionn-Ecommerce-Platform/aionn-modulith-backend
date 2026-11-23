@@ -18,7 +18,7 @@ public class ProductSearchIndexUpdater {
 
     @EventListener
     public void onProductRestored(ProductEvents.ProductRestored event) {
-        writer.reindexAsync(event.productId());
+        writer.reindexIfSearchableAsync(event.productId());
     }
 
     @EventListener
@@ -28,6 +28,11 @@ public class ProductSearchIndexUpdater {
 
     @EventListener
     public void onProductDeactivated(ProductEvents.ProductDeactivated event) {
+        writer.removeAsync(event.productId());
+    }
+
+    @EventListener
+    public void onProductDeleted(ProductEvents.ProductDeleted event) {
         writer.removeAsync(event.productId());
     }
 

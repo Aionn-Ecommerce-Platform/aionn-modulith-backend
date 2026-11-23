@@ -34,13 +34,22 @@ class ProductSearchIndexUpdaterTest {
     private ProductSearchIndexUpdater updater;
 
     @Test
-    void publishingAndRestoringQueueAFullReindex() {
+    void publishingQueuesAFullReindexAndRestoringUsesTheSearchablePath() {
         updater.onProductPublished(new ProductEvents.ProductPublished(
                 PRODUCT_ID, ADMIN_ID, Instant.now(), Instant.now()));
         updater.onProductRestored(new ProductEvents.ProductRestored(
                 PRODUCT_ID, Instant.now(), Instant.now()));
 
-        verify(writer, times(2)).reindexAsync(PRODUCT_ID);
+        verify(writer).reindexAsync(PRODUCT_ID);
+        verify(writer).reindexIfSearchableAsync(PRODUCT_ID);
+    }
+
+    @Test
+    void deletingQueuesARemoval() {
+        updater.onProductDeleted(new ProductEvents.ProductDeleted(
+                PRODUCT_ID, MERCHANT_ID, List.of("sku-1"), Instant.now(), Instant.now()));
+
+        verify(writer).removeAsync(PRODUCT_ID);
     }
 
     @Test

@@ -138,7 +138,9 @@ public class ProductService {
                 clock.instant(),
                 clock.instant(),
                 0L,
-                source.translations());
+                source.translations(),
+                null,
+                null);
         Product saved = productPersistencePort.save(clone);
         eventPublisher.publish(clone.pullEvents());
         return saved;
@@ -399,7 +401,7 @@ public class ProductService {
 
     public MerchantProductStats merchantStats(String merchantId) {
         return new MerchantProductStats(
-                productPersistencePort.countByMerchant(merchantId),
+                productPersistencePort.countByMerchantExcludingStatus(merchantId, ProductStatus.DELETED),
                 productPersistencePort.countByMerchantAndStatus(merchantId, ProductStatus.PUBLISHED),
                 productPersistencePort.countVariantsByMerchant(merchantId),
                 productPersistencePort.sumSoldCountByMerchant(merchantId));

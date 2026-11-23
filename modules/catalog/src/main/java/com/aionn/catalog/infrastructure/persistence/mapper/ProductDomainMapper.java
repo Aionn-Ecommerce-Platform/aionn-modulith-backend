@@ -126,7 +126,11 @@ public interface ProductDomainMapper {
                 base.getCreatedAt(),
                 base.getUpdatedAt(),
                 entity.getVersion(),
-                translations);
+                translations,
+                entity.getDeletedFromStatus() != null
+                        ? ProductStatus.valueOf(entity.getDeletedFromStatus())
+                        : null,
+                entity.getDeletedAt());
         product.attachSlug(entity.getSlug());
         return product;
     }

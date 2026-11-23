@@ -33,7 +33,8 @@ public interface InventoryItemPersistencePort {
      */
     Set<String> findAvailableSkus(Collection<String> skuIds);
 
-    PageResult<InventoryItem> findByWarehouse(String warehouseId, OffsetPagination pagination);
+    PageResult<InventoryItem> findByWarehouse(
+            String warehouseId, String search, String stockStatus, OffsetPagination pagination);
 
     List<LowStockItem> findLowStockForMerchant(String merchantId);
 

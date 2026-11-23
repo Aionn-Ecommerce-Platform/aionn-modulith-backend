@@ -60,7 +60,9 @@ import com.aionn.catalog.application.port.in.product.ListProductsByStatusInputPo
 import com.aionn.catalog.application.port.in.product.PublishProductInputPort;
 import com.aionn.catalog.application.port.in.product.RejectProductInputPort;
 import com.aionn.catalog.application.port.in.product.RemoveVariantInputPort;
+import com.aionn.catalog.application.port.in.product.DeleteProductInputPort;
 import com.aionn.catalog.application.port.in.product.RestoreProductInputPort;
+import com.aionn.catalog.application.port.in.product.UndeleteProductInputPort;
 import com.aionn.catalog.application.port.in.product.SubmitForReviewInputPort;
 import com.aionn.catalog.application.port.in.product.WithdrawReviewInputPort;
 import com.aionn.catalog.application.port.in.product.SearchProductsInputPort;
@@ -111,6 +113,8 @@ public class ProductController {
         private final RejectProductInputPort rejectProductInputPort;
         private final DeactivateProductInputPort deactivateProductInputPort;
         private final RestoreProductInputPort restoreProductInputPort;
+        private final DeleteProductInputPort deleteProductInputPort;
+        private final UndeleteProductInputPort undeleteProductInputPort;
         private final GetProductInputPort getProductInputPort;
         private final GetProductsBySkuIdsInputPort getProductsBySkuIdsInputPort;
         private final ListProductsByMerchantInputPort listProductsByMerchantInputPort;
@@ -312,6 +316,32 @@ public class ProductController {
                 ProductResult result = restoreProductInputPort.execute(
                                 productDtoMapper.toRestoreProductCommand(productId, adminId));
                 return ResponseEntity.ok(ApiResponse.success(productDtoMapper.toResponse(result), "Product restored"));
+        }
+
+        @PostMapping("/{productId}/delete")
+        @PreAuthorize("hasAuthority('ROLE_MERCHANT')")
+        @Operation(summary = "Soft-delete a product")
+        public ResponseEntity<ApiResponse<ProductResponse>> delete(
+                        @CurrentMerchantId String merchantId,
+                        @PathVariable String productId) {
+                ProductResult result = deleteProductInputPort.execute(
+                                new com.aionn.catalog.application.dto.product.command.DeleteProductCommand(
+                                                productId, merchantId));
+                return ResponseEntity.ok(ApiResponse.success(
+                                productDtoMapper.toResponse(result), "Product deleted"));
+        }
+
+        @PostMapping("/{productId}/undelete")
+        @PreAuthorize("hasAuthority('ROLE_MERCHANT')")
+        @Operation(summary = "Restore a soft-deleted product")
+        public ResponseEntity<ApiResponse<ProductResponse>> undelete(
+                        @CurrentMerchantId String merchantId,
+                        @PathVariable String productId) {
+                ProductResult result = undeleteProductInputPort.execute(
+                                new com.aionn.catalog.application.dto.product.command.UndeleteProductCommand(
+                                                productId, merchantId));
+                return ResponseEntity.ok(ApiResponse.success(
+                                productDtoMapper.toResponse(result), "Product restored"));
         }
 
         @GetMapping("/{productId}")

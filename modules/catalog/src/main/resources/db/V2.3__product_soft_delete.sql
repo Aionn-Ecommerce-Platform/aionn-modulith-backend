@@ -1,0 +1,5 @@
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS deleted_from_status VARCHAR(20);
+
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;

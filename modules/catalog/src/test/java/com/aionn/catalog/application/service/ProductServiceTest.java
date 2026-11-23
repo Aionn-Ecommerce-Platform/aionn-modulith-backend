@@ -212,7 +212,8 @@ class ProductServiceTest {
 
     @Test
     void merchantStatsAggregatesCounters() {
-        when(productPersistencePort.countByMerchant(MERCHANT_ID)).thenReturn(5L);
+        when(productPersistencePort.countByMerchantExcludingStatus(MERCHANT_ID, ProductStatus.DELETED))
+                .thenReturn(5L);
         when(productPersistencePort.countByMerchantAndStatus(MERCHANT_ID, ProductStatus.PUBLISHED))
                 .thenReturn(3L);
         when(productPersistencePort.countVariantsByMerchant(MERCHANT_ID)).thenReturn(9L);

@@ -102,9 +102,15 @@ public class InventoryItemPersistenceAdapter implements InventoryItemPersistence
     }
 
     @Override
-    public PageResult<InventoryItem> findByWarehouse(String warehouseId, OffsetPagination pagination) {
-        var page = jpa.findByIdWarehouseIdOrderByIdSkuIdAsc(
-                warehouseId, PageRequest.of(pagination.page(), pagination.size())).map(mapper::toDomain);
+    public PageResult<InventoryItem> findByWarehouse(
+            String warehouseId, String search, String stockStatus, OffsetPagination pagination) {
+        var page = jpa.searchByWarehouse(
+                warehouseId,
+                search != null && !search.isBlank()
+                        ? "%" + search.trim().toLowerCase() + "%"
+                        : "%",
+                stockStatus != null && !stockStatus.isBlank() ? stockStatus.trim() : "",
+                PageRequest.of(pagination.page(), pagination.size())).map(mapper::toDomain);
         return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(),
                 page.getNumberOfElements(), page.getTotalElements());
     }

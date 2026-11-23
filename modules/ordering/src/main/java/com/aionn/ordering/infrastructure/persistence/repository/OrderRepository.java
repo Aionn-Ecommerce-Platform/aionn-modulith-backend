@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
@@ -173,6 +174,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
   boolean existsByMerchantIdAndStatusNotIn(String merchantId, Collection<String> terminalStatuses);
 
   boolean existsByUserIdAndStatusNotIn(String userId, Collection<String> terminalStatuses);
+
+  @Query("SELECT COUNT(o) FROM OrderEntity o JOIN o.items i WHERE i.id.skuId IN :skuIds AND o.status NOT IN :terminalStatuses")
+  long countByItemSkuIdsAndStatusNotIn(@Param("skuIds") Collection<String> skuIds,
+      @Param("terminalStatuses") Collection<String> terminalStatuses);
 
   @EntityGraph(attributePaths = "items")
   @Query("""

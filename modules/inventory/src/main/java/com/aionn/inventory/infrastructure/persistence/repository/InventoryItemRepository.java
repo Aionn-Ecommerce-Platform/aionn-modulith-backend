@@ -58,7 +58,20 @@ public interface InventoryItemRepository
     List<String> findAvailableSkuIds(@Param("skuIds") Collection<String> skuIds,
             @Param("warehouseStatus") String warehouseStatus);
 
-    Page<InventoryItemEntity> findByIdWarehouseIdOrderByIdSkuIdAsc(String warehouseId, Pageable pageable);
+    @Query("""
+            SELECT i FROM InventoryItemEntity i
+            WHERE i.id.warehouseId = :warehouseId
+              AND LOWER(i.id.skuId) LIKE :search
+              AND (:stockStatus = ''
+                   OR (:stockStatus = 'locked' AND i.locked = true)
+                   OR (:stockStatus = 'low' AND i.locked = false AND i.availableQty <= i.safetyStockQty))
+            ORDER BY i.id.skuId ASC
+            """)
+    Page<InventoryItemEntity> searchByWarehouse(
+            @Param("warehouseId") String warehouseId,
+            @Param("search") String search,
+            @Param("stockStatus") String stockStatus,
+            Pageable pageable);
 
     @Query("SELECT i FROM InventoryItemEntity i WHERE i.availableQty < i.safetyStockQty "
             + "ORDER BY i.availableQty ASC, i.id.warehouseId ASC, i.id.skuId ASC")

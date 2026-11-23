@@ -1,16 +1,19 @@
 package com.aionn.inventory.application.service;
 
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.dto.warehouse.command.AdjustPriorityCommand;
 import com.aionn.inventory.application.dto.warehouse.command.ChangeStatusCommand;
 import com.aionn.inventory.application.dto.warehouse.command.CreateWarehouseCommand;
 import com.aionn.inventory.application.dto.warehouse.command.LiftSuspensionCommand;
 import com.aionn.inventory.application.dto.warehouse.command.SuspendWarehouseCommand;
+import com.aionn.inventory.application.dto.warehouse.result.WarehouseStatsResult;
 import com.aionn.inventory.application.port.out.WarehousePersistencePort;
 import com.aionn.inventory.domain.exception.InventoryErrorCode;
 import com.aionn.inventory.domain.exception.InventoryException;
 import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.domain.valueobject.WarehouseStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -92,6 +95,21 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public List<Warehouse> listByOwner(String ownerId) {
         return warehousePersistencePort.findByMerchantOrderByPriority(ownerId);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Warehouse> searchByOwner(
+            String ownerId, String status, String search, OffsetPagination pagination) {
+        return warehousePersistencePort.searchByMerchant(ownerId, status, search, pagination);
+    }
+
+    @Transactional(readOnly = true)
+    public WarehouseStatsResult statsByOwner(String ownerId) {
+        return new WarehouseStatsResult(
+                warehousePersistencePort.countByMerchant(ownerId),
+                warehousePersistencePort.countByMerchantAndStatus(ownerId, WarehouseStatus.ACTIVE),
+                warehousePersistencePort.countByMerchantAndStatus(ownerId, WarehouseStatus.INACTIVE),
+                warehousePersistencePort.countByMerchantAndStatus(ownerId, WarehouseStatus.SUSPENDED));
     }
 
     private Warehouse required(String warehouseId) {

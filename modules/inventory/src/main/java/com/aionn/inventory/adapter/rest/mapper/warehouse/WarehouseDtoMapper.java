@@ -35,7 +35,8 @@ public interface WarehouseDtoMapper {
         return new LiftSuspensionCommand(warehouseId, adminId);
     }
 
-    default ListWarehousesByOwnerQuery toListByOwnerQuery(String merchantId) {
-        return new ListWarehousesByOwnerQuery(merchantId);
+    default ListWarehousesByOwnerQuery toListByOwnerQuery(
+            String merchantId, String status, String search, int page, int size) {
+        return new ListWarehousesByOwnerQuery(merchantId, status, search, page, size);
     }
 }

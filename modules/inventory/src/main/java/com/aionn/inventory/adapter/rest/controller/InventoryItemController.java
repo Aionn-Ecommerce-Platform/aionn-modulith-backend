@@ -189,10 +189,13 @@ public class InventoryItemController {
     public ResponseEntity<ApiResponse<List<InventoryItemResponse>>> listByWarehouse(
             Authentication authentication,
             @PathVariable String warehouseId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String stockStatus,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
         PageResult<InventoryItemResult> result = listInventoryItemsByWarehouseInputPort.execute(
-                authentication.getName(), warehouseId, OffsetPagination.of(page, size));
+                authentication.getName(), warehouseId, search, stockStatus,
+                OffsetPagination.of(page, size));
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 dtoMapper.toResponses(result.content()),
                 PageMetadata.of(result.page(), result.size(), result.totalElements()),

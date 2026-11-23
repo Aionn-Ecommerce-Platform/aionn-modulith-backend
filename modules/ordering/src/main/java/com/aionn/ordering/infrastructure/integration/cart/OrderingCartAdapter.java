@@ -2,6 +2,7 @@ package com.aionn.ordering.infrastructure.integration.cart;
 
 import com.aionn.ordering.application.port.out.CartPersistencePort;
 import com.aionn.ordering.domain.model.Cart;
+import com.aionn.ordering.infrastructure.persistence.repository.CartRepository;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.contracts.port.ordering.CartOperationsPort;
 import lombok.RequiredArgsConstructor;
@@ -13,17 +14,13 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Ordering-side adapter implementing CartOperationsPort.
- * Safely bridges protocol callers (such as UCP) to the Ordering module's
- * Cart persistence and domain lifecycle.
- */
 @Component
 @RequiredArgsConstructor
 @Transactional
 public class OrderingCartAdapter implements CartOperationsPort {
 
     private final CartPersistencePort cartPersistencePort;
+    private final CartRepository cartRepository;
     private final EventPublisher eventPublisher;
     private final Clock clock;
 
@@ -73,6 +70,15 @@ public class OrderingCartAdapter implements CartOperationsPort {
         Cart saved = cartPersistencePort.save(cart);
         eventPublisher.publish(cart.pullEvents());
         return toSnapshot(saved);
+    }
+
+    @Override
+    @Transactional
+    public void removeSkuFromCarts(java.util.Collection<String> skuIds) {
+        if (skuIds == null || skuIds.isEmpty()) {
+            return;
+        }
+        cartRepository.deleteItemsBySkuIds(skuIds);
     }
 
     private CartSnapshot toSnapshot(Cart cart) {

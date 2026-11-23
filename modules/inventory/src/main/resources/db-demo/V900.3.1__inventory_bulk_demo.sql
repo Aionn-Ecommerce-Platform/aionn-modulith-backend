@@ -22704,10 +22704,18 @@ WITH picked AS (
       FROM merchants
      ORDER BY merchant_id
      LIMIT 5
+),
+mapping (rn, new_id) AS (
+    VALUES
+        (1, '01M847QGYM8HZ7VCSVSDDX3KC0'),
+        (2, '01M847QGYQ0XX6HE17ADXV712V'),
+        (3, '01M847QGYRMT2SAYWK93BXHY2E'),
+        (4, '01M847QGYR1FK9VCAE98G1ZHZW'),
+        (5, '01M847QGYRRW53M2EYGVH1H3VR')
 )
 INSERT INTO warehouses
     (warehouse_id, merchant_id, address, priority_level, status, version, created_at, updated_at)
-SELECT 'WH_DEMO_' || lpad(p.rn::text, 3, '0'),
+SELECT m.new_id,
        p.merchant_id,
        'Kho phụ demo số ' || p.rn || ' - TP. Hồ Chí Minh',
        2,
@@ -22716,12 +22724,20 @@ SELECT 'WH_DEMO_' || lpad(p.rn::text, 3, '0'),
        TIMESTAMPTZ '2025-03-01 00:00:00+00',
        TIMESTAMPTZ '2025-03-01 00:00:00+00'
   FROM picked p
+  JOIN mapping m ON m.rn = p.rn
 ON CONFLICT (warehouse_id) DO NOTHING;
 
 -- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH picked AS (
     SELECT m.merchant_id,
            m.rn,
+           CASE m.rn
+               WHEN 1 THEN '01M847QGYM8HZ7VCSVSDDX3KC0'
+               WHEN 2 THEN '01M847QGYQ0XX6HE17ADXV712V'
+               WHEN 3 THEN '01M847QGYRMT2SAYWK93BXHY2E'
+               WHEN 4 THEN '01M847QGYR1FK9VCAE98G1ZHZW'
+               ELSE '01M847QGYRRW53M2EYGVH1H3VR'
+           END AS demo_wh,
            (SELECT w.warehouse_id FROM warehouses w
              WHERE w.merchant_id = m.merchant_id
              ORDER BY w.priority_level, w.warehouse_id
@@ -22743,7 +22759,7 @@ INSERT INTO stock_transfers
 SELECT 'TRF_DEMO_' || lpad(((p.rn - 1) * 3 + s.slot + 1)::text, 5, '0'),
        p.merchant_id,
        p.from_wh,
-       'WH_DEMO_' || lpad(p.rn::text, 3, '0'),
+       p.demo_wh,
        (SELECT ii.sku_id FROM inventory_items ii
          WHERE ii.warehouse_id = p.from_wh AND ii.available_qty > 0
          ORDER BY ii.sku_id LIMIT 1),

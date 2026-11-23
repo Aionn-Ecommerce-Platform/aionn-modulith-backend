@@ -83,6 +83,12 @@ public class ProductEntity {
     @Column(name = "status", length = 20, nullable = false)
     private String status;
 
+    @Column(name = "deleted_from_status", length = 20)
+    private String deletedFromStatus;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
