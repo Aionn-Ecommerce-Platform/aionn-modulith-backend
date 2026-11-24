@@ -5,6 +5,7 @@ import com.aionn.contracts.event.shipping.ShipmentCancelledIntegrationEvent;
 import com.aionn.contracts.event.shipping.ShipmentDeliveredIntegrationEvent;
 import com.aionn.contracts.event.shipping.ShipmentDeliveryFailedIntegrationEvent;
 import com.aionn.contracts.event.shipping.ShipmentDispatchedIntegrationEvent;
+import com.aionn.contracts.event.shipping.ShipmentRegisteredIntegrationEvent;
 import com.aionn.contracts.event.shipping.ShipmentReturnedIntegrationEvent;
 import com.aionn.contracts.publisher.IntegrationEventPublisher;
 import com.aionn.sharedkernel.util.IdGenerator;
@@ -20,6 +21,12 @@ public class ShippingIntegrationEventPublisher implements ShippingIntegrationEve
 
     private final IntegrationEventPublisher integrationEventPublisher;
     private final Clock clock;
+
+    @Override
+    public void publishRegistered(String shipmentId, String orderId, String trackingCode, String carrierOrderId) {
+        integrationEventPublisher.publish(new ShipmentRegisteredIntegrationEvent(
+                IdGenerator.ulid(), shipmentId, orderId, trackingCode, carrierOrderId, clock.instant()));
+    }
 
     @Override
     public void publishDispatched(String shipmentId, String orderId, String trackingCode) {

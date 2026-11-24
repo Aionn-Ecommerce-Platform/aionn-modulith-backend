@@ -15,6 +15,7 @@ import com.aionn.promotion.application.port.in.analytics.GetMerchantVoucherAnaly
 import com.aionn.promotion.application.port.in.voucher.IssueShopVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListMyShopVouchersInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListShopVouchersByMerchantInputPort;
+import com.aionn.promotion.application.port.in.voucher.SetShopVoucherActiveInputPort;
 import com.aionn.promotion.domain.valueobject.VoucherScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +58,8 @@ class ShopVoucherControllerWebTest {
     @Mock
     private ListShopVouchersByMerchantInputPort listShopVouchersByMerchantInputPort;
     @Mock
+    private SetShopVoucherActiveInputPort setShopVoucherActiveInputPort;
+    @Mock
     private GetMerchantVoucherAnalyticsInputPort getMerchantVoucherAnalyticsInputPort;
 
     private MockMvc mockMvc;
@@ -65,7 +68,8 @@ class ShopVoucherControllerWebTest {
     void setUp() {
         ShopVoucherController controller = new ShopVoucherController(
                 issueShopVoucherInputPort, listMyShopVouchersInputPort,
-                listShopVouchersByMerchantInputPort, getMerchantVoucherAnalyticsInputPort,
+                listShopVouchersByMerchantInputPort, setShopVoucherActiveInputPort,
+                getMerchantVoucherAnalyticsInputPort,
                 Mappers.getMapper(VoucherDtoMapper.class));
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -90,7 +94,7 @@ class ShopVoucherControllerWebTest {
         return new VoucherResult(code, null, VoucherScope.SHOP, "mer-1",
                 VoucherType.ORDER_DISCOUNT,
                 new BigDecimal("30000"), "VND", new BigDecimal("99000"), 20, 0, 0,
-                NOW, NOW.plusSeconds(86400), NOW, NOW);
+                true, NOW, NOW.plusSeconds(86400), NOW, NOW);
     }
 
     @Test
@@ -147,7 +151,7 @@ class ShopVoucherControllerWebTest {
 
     @Test
     void listMineUsesDefaultLimit() throws Exception {
-        when(listMyShopVouchersInputPort.execute("owner-1", 50))
+        when(listMyShopVouchersInputPort.search("owner-1", null, null, null, null, 50))
                 .thenReturn(List.of(sample("SHOP10")));
 
         mockMvc.perform(get("/api/v1/promotions/shop-vouchers/mine"))

@@ -26,6 +26,9 @@ import com.aionn.shipping.application.port.in.shipment.QuoteShippingInputPort;
 import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort;
 import com.aionn.shipping.application.port.in.shipment.ResolveIssueInputPort;
 import com.aionn.shipping.application.service.ParcelResolver;
+import com.aionn.shipping.application.service.ReturnPickupService;
+import com.aionn.shipping.application.mapper.ShipmentResultMapper;
+import com.aionn.shipping.domain.model.Shipment;
 import com.aionn.shipping.application.usecase.shipment.QuoteShippingUseCase;
 import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,6 +64,8 @@ public class ShipmentController {
         private final ShipmentDtoMapper shipmentDtoMapper;
         private final ShippingRateDtoMapper shippingRateDtoMapper;
         private final ParcelResolver parcelResolver;
+        private final ReturnPickupService returnPickupService;
+        private final ShipmentResultMapper shipmentResultMapper;
 
         @PostMapping("/quote")
         @PreAuthorize("isAuthenticated()")
@@ -169,9 +174,39 @@ public class ShipmentController {
         public ResponseEntity<ApiResponse<List<ShipmentResponse>>> listByOrder(
                         @CurrentUserId String userId,
                         @PathVariable String orderId) {
-                List<ShipmentResult> results = listShipmentsByOrderInputPort.execute(orderId, userId);
+                List<ShipmentResult> results = listShipmentsByOrderInputPort.execute(orderId, userId)
+                                .stream()
+                                // Returns have their own tracking list; keep order views outbound-only.
+                                .filter(result -> !"RETURN".equals(result.type()))
+                                .toList();
                 return ResponseEntity.ok(ApiResponse.success(
                                 shipmentDtoMapper.toResponses(results),
                                 "Shipments fetched"));
+        }
+
+        @PostMapping("/returns/{returnId}")
+        @PreAuthorize("hasAuthority('ROLE_MERCHANT')")
+        @Operation(summary = "Create a reverse pickup for an approved return")
+        public ResponseEntity<ApiResponse<ShipmentResponse>> createReturnPickup(
+                        @CurrentUserId String ownerId,
+                        @PathVariable String returnId) {
+                Shipment pickup = returnPickupService.createForReturn(returnId, ownerId);
+                return ApiResponse.createdResponse("Return pickup created",
+                                shipmentDtoMapper.toResponse(shipmentResultMapper.toResult(pickup)));
+        }
+
+        @GetMapping("/by-return/{returnId}")
+        @PreAuthorize("isAuthenticated()")
+        @Operation(summary = "List reverse pickups for a return")
+        public ResponseEntity<ApiResponse<List<ShipmentResponse>>> listByReturn(
+                        @CurrentUserId String ownerId,
+                        @PathVariable String returnId) {
+                List<ShipmentResult> results = returnPickupService.listForReturn(returnId, ownerId)
+                                .stream()
+                                .map(shipmentResultMapper::toResult)
+                                .toList();
+                return ResponseEntity.ok(ApiResponse.success(
+                                shipmentDtoMapper.toResponses(results),
+                                "Return pickups fetched"));
         }
 }

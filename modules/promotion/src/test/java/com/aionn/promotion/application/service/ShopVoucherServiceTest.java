@@ -130,6 +130,33 @@ class ShopVoucherServiceTest {
     }
 
     @Test
+    void setActiveUpdatesOwnVoucher() {
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
+        Voucher voucher = shopVoucher("SHOP10", NOW.plusSeconds(86400));
+        when(voucherPersistencePort.lockByCode("SHOP10")).thenReturn(Optional.of(voucher));
+        when(voucherPersistencePort.save(any(Voucher.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Voucher updated = service().setActive("owner-1", "shop10", false);
+
+        assertThat(updated.isActive()).isFalse();
+    }
+
+    @Test
+    void setActiveRejectsAnotherMerchantsVoucher() {
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
+        Voucher voucher = new Voucher("SHOP10", null, VoucherScope.SHOP, "other",
+                Money.of(new BigDecimal("30000"), "VND"), 20, 0, 0,
+                NOW.minusSeconds(60), NOW.plusSeconds(86400), NOW, NOW);
+        when(voucherPersistencePort.lockByCode("SHOP10")).thenReturn(Optional.of(voucher));
+
+        assertThatThrownBy(() -> service().setActive("owner-1", "SHOP10", false))
+                .isInstanceOf(PromotionException.class)
+                .hasFieldOrPropertyWithValue("errorCode",
+                        PromotionErrorCode.VOUCHER_WRONG_SHOP.getCode());
+    }
+
+    @Test
     void issueRejectsUnknownMerchant() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.empty());
 

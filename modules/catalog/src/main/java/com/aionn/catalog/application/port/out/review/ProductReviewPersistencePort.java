@@ -28,9 +28,10 @@ public interface ProductReviewPersistencePort {
 
     long countByUserId(String userId);
 
-    List<ProductReview> findByMerchantId(String merchantId, Boolean replied, OffsetPagination pagination);
+    List<ProductReview> findByMerchantId(String merchantId, Boolean replied, String search,
+            OffsetPagination pagination);
 
-    long countByMerchantId(String merchantId, Boolean replied);
+    long countByMerchantId(String merchantId, Boolean replied, String search);
 
     List<ProductReview> findByStatus(ReviewStatus status, OffsetPagination pagination);
 

@@ -144,6 +144,39 @@ class PayoutServiceTest {
     }
 
     @Test
+    void shouldCancelPendingPayoutAndReverseBalance() {
+        MerchantPayout payout = new MerchantPayout("p-1", "m-1", new BigDecimal("100.00"), "VND", PayoutStatus.PENDING,
+                "VCB", "123", "Name", null, null, clock.instant(), null, null, null, 0L);
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("m-1"));
+        when(payoutRepo.findByIdForUpdate("p-1")).thenReturn(Optional.of(payout));
+        when(payoutRepo.save(payout)).thenReturn(payout);
+
+        MerchantBalance balance = new MerchantBalance("m-1", "VND", BigDecimal.ZERO, BigDecimal.ZERO, 0L,
+                clock.instant(), clock.instant());
+        when(balanceRepo.lockForUpdate("m-1", "VND")).thenReturn(Optional.of(balance));
+
+        MerchantPayout result = payoutService.cancelPayout("owner-1", "p-1");
+
+        assertEquals(PayoutStatus.CANCELLED, result.getStatus());
+        assertEquals(new BigDecimal("100.00"), balance.getAvailable());
+        ArgumentCaptor<SettlementLedgerEntry> entry =
+                ArgumentCaptor.forClass(SettlementLedgerEntry.class);
+        verify(ledgerRepo).save(entry.capture());
+        assertEquals(new BigDecimal("100.00"), entry.getValue().getAvailableDelta());
+    }
+
+    @Test
+    void shouldRejectCancellingAnotherMerchantsPayout() {
+        MerchantPayout payout = new MerchantPayout("p-1", "other", new BigDecimal("100.00"), "VND", PayoutStatus.PENDING,
+                "VCB", "123", "Name", null, null, clock.instant(), null, null, null, 0L);
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("m-1"));
+        when(payoutRepo.findByIdForUpdate("p-1")).thenReturn(Optional.of(payout));
+
+        assertThrows(PaymentException.class, () -> payoutService.cancelPayout("owner-1", "p-1"));
+        verify(balanceRepo, never()).lockForUpdate(any(), any());
+    }
+
+    @Test
     void shouldGetBalanceForOwner() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("m-1"));
         MerchantBalance balance = new MerchantBalance("m-1", "VND", BigDecimal.ZERO, new BigDecimal("500.00"), 0L,

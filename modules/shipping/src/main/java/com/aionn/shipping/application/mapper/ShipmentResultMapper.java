@@ -11,6 +11,7 @@ import org.mapstruct.Mapping;
 public interface ShipmentResultMapper {
 
     @Mapping(target = "status", expression = "java(shipment.getStatus().name())")
+    @Mapping(target = "type", expression = "java(shipment.getType().name())")
     ShipmentResult toResult(Shipment shipment);
 
     ShipmentEventResult toEventResult(ShipmentTrackingEvent event);

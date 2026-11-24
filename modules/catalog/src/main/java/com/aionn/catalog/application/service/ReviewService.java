@@ -171,12 +171,12 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getMerchantReviews(
-            String ownerId, Boolean replied, OffsetPagination pagination) {
+            String ownerId, Boolean replied, String search, OffsetPagination pagination) {
         Merchant merchant = merchantPersistencePort.findByOwnerId(ownerId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.MERCHANT_NOT_FOUND));
         List<ProductReview> content = productReviewPersistencePort.findByMerchantId(
-                merchant.getMerchantId(), replied, pagination);
-        long total = productReviewPersistencePort.countByMerchantId(merchant.getMerchantId(), replied);
+                merchant.getMerchantId(), replied, search, pagination);
+        long total = productReviewPersistencePort.countByMerchantId(merchant.getMerchantId(), replied, search);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 

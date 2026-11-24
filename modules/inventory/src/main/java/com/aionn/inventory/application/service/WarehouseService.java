@@ -35,7 +35,10 @@ public class WarehouseService {
 
     public Warehouse create(CreateWarehouseCommand command) {
         Warehouse warehouse = Warehouse.create(IdGenerator.ulid(),
-                command.merchantId(), command.address(), command.priorityLevel(), clock);
+                command.merchantId(), command.address(),
+                command.pickupName(), command.pickupPhone(),
+                command.provinceCode(), command.districtCode(), command.wardCode(),
+                command.priorityLevel(), clock);
         Warehouse saved = warehousePersistencePort.save(warehouse);
         eventPublisher.publish(warehouse.pullEvents());
         return saved;

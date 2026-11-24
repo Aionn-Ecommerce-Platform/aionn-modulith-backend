@@ -6,6 +6,7 @@ import com.aionn.payment.adapter.rest.dto.payout.response.PayoutResponse;
 import com.aionn.payment.adapter.rest.mapper.payout.PayoutDtoMapper;
 import com.aionn.payment.adapter.rest.support.session.CurrentUserId;
 import com.aionn.payment.application.dto.payout.command.RequestPayoutCommand;
+import com.aionn.payment.application.port.in.payout.CancelPayoutInputPort;
 import com.aionn.payment.application.port.in.payout.GetMerchantBalanceInputPort;
 import com.aionn.payment.application.port.in.payout.ListMerchantPayoutsInputPort;
 import com.aionn.payment.application.port.in.payout.RequestPayoutInputPort;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,6 +36,7 @@ public class MerchantPayoutController {
     private final GetMerchantBalanceInputPort getMerchantBalanceInputPort;
     private final ListMerchantPayoutsInputPort listMerchantPayoutsInputPort;
     private final RequestPayoutInputPort requestPayoutInputPort;
+    private final CancelPayoutInputPort cancelPayoutInputPort;
     private final PayoutDtoMapper payoutDtoMapper;
 
     @GetMapping("/balance")
@@ -67,5 +70,16 @@ public class MerchantPayoutController {
         RequestPayoutCommand command = payoutDtoMapper.toCommand(ownerId, body);
         return ApiResponse.createdResponse("Payout requested",
                 payoutDtoMapper.toResponse(requestPayoutInputPort.execute(command)));
+    }
+
+    @PostMapping("/payouts/{payoutId}/cancel")
+    @PreAuthorize("hasAuthority('ROLE_MERCHANT')")
+    @Operation(summary = "Cancel a pending payout request")
+    public ResponseEntity<ApiResponse<PayoutResponse>> cancel(
+            @CurrentUserId String ownerId,
+            @PathVariable String payoutId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                payoutDtoMapper.toResponse(cancelPayoutInputPort.execute(ownerId, payoutId)),
+                "Payout cancelled"));
     }
 }

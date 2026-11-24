@@ -91,10 +91,11 @@ public class ProductQuestionController {
     public ResponseEntity<ApiResponse<List<ProductQuestionResponse>>> listByMerchant(
             @CurrentMerchantId String merchantId,
             @RequestParam(required = false) Boolean answered,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         ProductQuestionService.QuestionPage result =
-                questionService.listByMerchant(merchantId, answered, page, size);
+                questionService.listByMerchant(merchantId, answered, search, page, size);
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 questionDtoMapper.toResponses(result.content()),
                 PageMetadata.of(page, size, result.totalElements()),

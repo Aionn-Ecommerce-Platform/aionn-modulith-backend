@@ -57,7 +57,13 @@ public interface ShippingFulfillmentPort {
                         BigDecimal lengthCm,
                         BigDecimal widthCm,
                         BigDecimal heightCm,
-                        int qty) {
+                        int qty,
+                        String warehouseId) {
+
+                public Parcel(String skuId, Integer weightGram, BigDecimal lengthCm,
+                                BigDecimal widthCm, BigDecimal heightCm, int qty) {
+                        this(skuId, weightGram, lengthCm, widthCm, heightCm, qty, null);
+                }
         }
 
 }

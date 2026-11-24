@@ -73,8 +73,11 @@ public interface ReviewDtoMapper {
         return new GetMyReviewsQuery(userId, OffsetPagination.of(page, size));
     }
 
-    default GetMerchantReviewsQuery toMerchantReviewsQuery(String ownerId, Boolean replied, int page, int size) {
-        return new GetMerchantReviewsQuery(ownerId, replied, OffsetPagination.of(page, size));
+    default GetMerchantReviewsQuery toMerchantReviewsQuery(String ownerId, Boolean replied, String search,
+            int page, int size) {
+        return new GetMerchantReviewsQuery(ownerId, replied,
+                search == null || search.isBlank() ? null : search.trim(),
+                OffsetPagination.of(page, size));
     }
 
     default GetReportedReviewsQuery toReportedReviewsQuery(int page, int size) {

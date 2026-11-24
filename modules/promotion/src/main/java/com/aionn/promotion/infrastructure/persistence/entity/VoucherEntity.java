@@ -50,6 +50,9 @@ public class VoucherEntity {
     @Column(name = "type", length = 20, nullable = false)
     private VoucherType type;
 
+    @Column(name = "active", nullable = false)
+    private boolean active;
+
     @Column(name = "discount_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal discountAmount;
 

@@ -144,7 +144,7 @@ class ChatConversationControllerWebTest {
 
         @Test
         void listMineUsesDefaults() throws Exception {
-                when(listMyConversationsQueryPort.execute("buyer-1", false, 50))
+                when(listMyConversationsQueryPort.execute("buyer-1", false, null, 50))
                                 .thenReturn(List.of(sample("conv-1", false, 2)));
 
                 mockMvc.perform(get("/api/v1/chat/conversations"))
@@ -152,19 +152,19 @@ class ChatConversationControllerWebTest {
                                 .andExpect(jsonPath("$.data[0].conversationId").value("conv-1"))
                                 .andExpect(jsonPath("$.data[0].unreadCount").value(2));
 
-                verify(listMyConversationsQueryPort).execute("buyer-1", false, 50);
+                verify(listMyConversationsQueryPort).execute("buyer-1", false, null, 50);
         }
 
         @Test
         void listMinePassesRawLimitToUseCase() throws Exception {
-                when(listMyConversationsQueryPort.execute("buyer-1", true, 9999)).thenReturn(List.of());
+                when(listMyConversationsQueryPort.execute("buyer-1", true, null, 9999)).thenReturn(List.of());
 
                 mockMvc.perform(get("/api/v1/chat/conversations")
                                 .param("includeArchived", "true")
                                 .param("limit", "9999"))
                                 .andExpect(status().isOk());
 
-                verify(listMyConversationsQueryPort).execute("buyer-1", true, 9999);
+                verify(listMyConversationsQueryPort).execute("buyer-1", true, null, 9999);
         }
 
         @Test

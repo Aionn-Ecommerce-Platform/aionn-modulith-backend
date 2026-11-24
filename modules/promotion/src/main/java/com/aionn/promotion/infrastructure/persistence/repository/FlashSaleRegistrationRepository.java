@@ -21,9 +21,13 @@ public interface FlashSaleRegistrationRepository extends JpaRepository<FlashSale
             SELECT r FROM FlashSaleRegistrationEntity r
               WHERE r.merchantId = :merchantId
                 AND (:status IS NULL OR r.status = :status)
+                AND (:search IS NULL OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%'))
+                     OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%'))
+                     OR LOWER(r.campaignId) LIKE LOWER(CONCAT('%', :search, '%')))
               ORDER BY r.submittedAt DESC
             """)
-    List<FlashSaleRegistrationEntity> findByMerchant(String merchantId, String status, Pageable pageable);
+    List<FlashSaleRegistrationEntity> findByMerchant(String merchantId, String status, String search,
+            Pageable pageable);
 
     @Query("""
             SELECT r FROM FlashSaleRegistrationEntity r

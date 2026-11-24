@@ -29,14 +29,26 @@ public interface ProductReviewRepository extends JpaRepository<ProductReviewEnti
     @Query("SELECT r FROM ProductReviewEntity r WHERE r.productId IN "
             + "(SELECT p.productId FROM ProductEntity p WHERE p.merchantId = :merchantId) "
             + "AND (:replied IS NULL OR (:replied = true AND r.merchantReply IS NOT NULL) "
-            + "OR (:replied = false AND r.merchantReply IS NULL))")
-    Page<ProductReviewEntity> findByMerchantId(String merchantId, Boolean replied, Pageable pageable);
+            + "OR (:replied = false AND r.merchantReply IS NULL)) "
+            + "AND (:search IS NULL OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+    Page<ProductReviewEntity> findByMerchantId(String merchantId, Boolean replied, String search, Pageable pageable);
 
     @Query("SELECT COUNT(r) FROM ProductReviewEntity r WHERE r.productId IN "
             + "(SELECT p.productId FROM ProductEntity p WHERE p.merchantId = :merchantId) "
             + "AND (:replied IS NULL OR (:replied = true AND r.merchantReply IS NOT NULL) "
-            + "OR (:replied = false AND r.merchantReply IS NULL))")
-    long countByMerchantId(String merchantId, Boolean replied);
+            + "OR (:replied = false AND r.merchantReply IS NULL)) "
+            + "AND (:search IS NULL OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+    long countByMerchantId(String merchantId, Boolean replied, String search);
 
     Page<ProductReviewEntity> findByStatus(String status, Pageable pageable);
 

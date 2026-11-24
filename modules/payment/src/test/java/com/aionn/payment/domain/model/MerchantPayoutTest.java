@@ -74,6 +74,25 @@ class MerchantPayoutTest {
     }
 
     @Test
+    void shouldTransitionToCancelled() {
+        Instant now = Instant.now();
+        MerchantPayout payout = MerchantPayout.request("pay-1", "m-1", new BigDecimal("100.00"), "VND", "VCB", "123", "A Name", null, now);
+
+        payout.cancel();
+
+        assertEquals(PayoutStatus.CANCELLED, payout.getStatus());
+    }
+
+    @Test
+    void shouldNotCancelProcessingPayout() {
+        Instant now = Instant.now();
+        MerchantPayout payout = MerchantPayout.request("pay-1", "m-1", new BigDecimal("100.00"), "VND", "VCB", "123", "A Name", null, now);
+        payout.markProcessing();
+
+        assertThrows(PaymentException.class, payout::cancel);
+    }
+
+    @Test
     void shouldFailToChangeStatusWhenAlreadyInFinalState() {
         Instant now = Instant.now();
         MerchantPayout payout = MerchantPayout.request("pay-1", "m-1", new BigDecimal("100.00"), "VND", "VCB", "123", "A Name", null, now);

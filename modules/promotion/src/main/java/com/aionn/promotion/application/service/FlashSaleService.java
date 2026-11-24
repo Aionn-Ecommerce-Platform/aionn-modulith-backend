@@ -127,12 +127,14 @@ public class FlashSaleService {
         @Transactional(readOnly = true)
         public List<FlashSaleRegistration> listByMerchant(String ownerId,
                         FlashSaleRegistrationStatus status,
+                        String search,
                         int limit) {
                 String merchantId = merchantQueryPort.findMerchantIdByOwnerId(ownerId)
                                 .orElseThrow(() -> new PromotionException(PromotionErrorCode.INVALID_ARGUMENT,
                                                 "No merchant registered for the authenticated user"));
                 int safeLimit = Math.min(Math.max(limit, 1), limitPolicy.maxRegistrationLimit());
-                return flashSaleRegistrationPersistencePort.findByMerchant(merchantId, status, safeLimit);
+                return flashSaleRegistrationPersistencePort.findByMerchant(merchantId, status,
+                                search == null || search.isBlank() ? null : search.trim(), safeLimit);
         }
 
         @Transactional(readOnly = true)

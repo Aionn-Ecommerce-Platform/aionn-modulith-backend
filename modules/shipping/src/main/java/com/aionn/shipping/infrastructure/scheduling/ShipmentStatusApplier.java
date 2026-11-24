@@ -59,6 +59,9 @@ public class ShipmentStatusApplier {
         if (before == after) {
             return;
         }
+        if (saved.getType() == com.aionn.shipping.domain.valueobject.ShipmentType.RETURN) {
+            return;
+        }
         switch (after) {
             case PICKED_UP -> integrationEventPublisher.publishDispatched(
                     saved.getShipmentId(), saved.getOrderId(), saved.getTrackingCode());

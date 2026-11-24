@@ -85,6 +85,10 @@ class ShipmentControllerWebTest {
     private ListShipmentEventsInputPort listShipmentEventsInputPort;
     @Mock
     private ParcelResolver parcelResolver;
+    @Mock
+    private com.aionn.shipping.application.service.ReturnPickupService returnPickupService;
+    @Mock
+    private com.aionn.shipping.application.mapper.ShipmentResultMapper shipmentResultMapper;
 
     private final ShipmentDtoMapper shipmentDtoMapper = Mappers.getMapper(ShipmentDtoMapper.class);
     private final ShippingRateDtoMapper shippingRateDtoMapper = Mappers.getMapper(ShippingRateDtoMapper.class);
@@ -106,7 +110,9 @@ class ShipmentControllerWebTest {
                 listShipmentEventsInputPort,
                 shipmentDtoMapper,
                 shippingRateDtoMapper,
-                parcelResolver
+                parcelResolver,
+                returnPickupService,
+                shipmentResultMapper
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ShippingExceptionHandler())
@@ -267,7 +273,7 @@ class ShipmentControllerWebTest {
         Instant now = Instant.now();
         return new ShipmentResult(id, "ORDER_1", "M_1", "U_1",
                 null, null, null, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND",
-                status, null, null, null, 0, null, null, null, null, null, null, null, null, null, now, now);
+                status, null, null, null, 0, null, null, null, null, null, null, null, null, null, now, now, "OUTBOUND", null);
     }
 
     private static class StubCurrentUserIdResolver implements HandlerMethodArgumentResolver {

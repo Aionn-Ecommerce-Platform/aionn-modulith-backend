@@ -13,6 +13,11 @@ public class WarehouseDomainMapper {
                 e.getWarehouseId(),
                 e.getMerchantId(),
                 e.getAddress(),
+                e.getPickupName(),
+                e.getPickupPhone(),
+                e.getProvinceCode(),
+                e.getDistrictCode(),
+                e.getWardCode(),
                 e.getPriorityLevel(),
                 WarehouseStatus.valueOf(e.getStatus()),
                 e.getCreatedAt(),
@@ -26,6 +31,11 @@ public class WarehouseDomainMapper {
                         .build();
         entity.setMerchantId(domain.getMerchantId());
         entity.setAddress(domain.getAddress());
+        entity.setPickupName(domain.getPickupName());
+        entity.setPickupPhone(domain.getPickupPhone());
+        entity.setProvinceCode(domain.getProvinceCode());
+        entity.setDistrictCode(domain.getDistrictCode());
+        entity.setWardCode(domain.getWardCode());
         entity.setPriorityLevel(domain.getPriorityLevel());
         entity.setStatus(domain.getStatus().name());
         return entity;

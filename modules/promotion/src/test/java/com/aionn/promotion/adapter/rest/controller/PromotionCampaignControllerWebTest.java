@@ -115,7 +115,7 @@ class PromotionCampaignControllerWebTest {
                 return new VoucherResult(code, "camp-1", VoucherScope.PLATFORM, null,
                                 VoucherType.ORDER_DISCOUNT,
                                 new BigDecimal("50000"), "VND", new BigDecimal("199000"), 100, 0, 0,
-                                now, now.plusSeconds(86400), now, now);
+                                true, now, now.plusSeconds(86400), now, now);
         }
 
         @Test

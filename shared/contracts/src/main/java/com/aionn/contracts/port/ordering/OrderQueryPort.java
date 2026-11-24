@@ -24,11 +24,16 @@ public interface OrderQueryPort {
     Optional<OrderPurchase> findOrderPurchase(String orderId);
 
     record OrderSummary(String orderId, String userId, String merchantId, BigDecimal totalAmount, String currency,
-            String status) {
+            String status, String paymentMethodId) {
 
         public OrderSummary(String orderId, String userId, String merchantId, BigDecimal totalAmount,
                 String currency) {
-            this(orderId, userId, merchantId, totalAmount, currency, null);
+            this(orderId, userId, merchantId, totalAmount, currency, null, null);
+        }
+
+        public OrderSummary(String orderId, String userId, String merchantId, BigDecimal totalAmount,
+                String currency, String status) {
+            this(orderId, userId, merchantId, totalAmount, currency, status, null);
         }
     }
 

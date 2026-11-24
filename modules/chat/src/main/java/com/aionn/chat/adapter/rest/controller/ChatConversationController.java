@@ -60,10 +60,11 @@ public class ChatConversationController {
         public ResponseEntity<ApiResponse<List<ConversationResponse>>> listMine(
                         @CurrentUserId String userId,
                         @RequestParam(defaultValue = "false") boolean includeArchived,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "50") int limit) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 dtoMapper.toResponses(listMyConversationsQueryPort.execute(
-                                                userId, includeArchived, limit)),
+                                                userId, includeArchived, search, limit)),
                                 "Conversations fetched"));
         }
 

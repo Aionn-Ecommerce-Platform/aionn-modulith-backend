@@ -56,6 +56,7 @@ class InventoryItemControllerWebTest {
     @Mock private TrackBatchAndExpiryInputPort trackBatchAndExpiryInputPort;
     @Mock private ListInventoryItemsBySkuInputPort listInventoryItemsBySkuInputPort;
     @Mock private ListInventoryItemsByWarehouseInputPort listInventoryItemsByWarehouseInputPort;
+    @Mock private GetInventoryWarehouseStatsInputPort getInventoryWarehouseStatsInputPort;
     @Mock private GetInventoryItemInputPort getInventoryItemInputPort;
     @Mock private GetMerchantLowStockInputPort getMerchantLowStockInputPort;
     @Mock private ListAdminLowStockInputPort listAdminLowStockInputPort;
@@ -75,6 +76,7 @@ class InventoryItemControllerWebTest {
                 trackBatchAndExpiryInputPort,
                 listInventoryItemsBySkuInputPort,
                 listInventoryItemsByWarehouseInputPort,
+                getInventoryWarehouseStatsInputPort,
                 getInventoryItemInputPort,
                 getMerchantLowStockInputPort,
                 listAdminLowStockInputPort,

@@ -8,6 +8,7 @@ import com.aionn.inventory.adapter.rest.dto.inventory.request.ManualAdjustmentRe
 import com.aionn.inventory.adapter.rest.dto.inventory.request.TrackBatchAndExpiryRequest;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.LowStockAlertResponse;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.InventoryItemResponse;
+import com.aionn.inventory.adapter.rest.dto.inventory.response.InventoryStatsResponse;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.PublicInventoryItemResponse;
 import com.aionn.inventory.adapter.rest.mapper.inventory.InventoryItemDtoMapper;
 import com.aionn.inventory.adapter.rest.support.session.CurrentAdminId;
@@ -45,6 +46,7 @@ public class InventoryItemController {
     private final TrackBatchAndExpiryInputPort trackBatchAndExpiryInputPort;
     private final ListInventoryItemsBySkuInputPort listInventoryItemsBySkuInputPort;
     private final ListInventoryItemsByWarehouseInputPort listInventoryItemsByWarehouseInputPort;
+    private final GetInventoryWarehouseStatsInputPort getInventoryWarehouseStatsInputPort;
     private final GetInventoryItemInputPort getInventoryItemInputPort;
     private final GetMerchantLowStockInputPort getMerchantLowStockInputPort;
     private final ListAdminLowStockInputPort listAdminLowStockInputPort;
@@ -200,6 +202,25 @@ public class InventoryItemController {
                 dtoMapper.toResponses(result.content()),
                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                 "Inventory items fetched"));
+    }
+
+    @GetMapping("/by-warehouse/{warehouseId}/stats")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Inventory totals for a warehouse",
+            description = "SKU count, physical/available/reserved quantities and alert counts.")
+    public ResponseEntity<ApiResponse<InventoryStatsResponse>> warehouseStats(
+            Authentication authentication,
+            @PathVariable String warehouseId) {
+        var stats = getInventoryWarehouseStatsInputPort.execute(authentication.getName(), warehouseId);
+        return ResponseEntity.ok(ApiResponse.success(
+                new InventoryStatsResponse(
+                        stats.totalSkus(),
+                        stats.physicalQty(),
+                        stats.availableQty(),
+                        stats.reservedQty(),
+                        stats.lowStockSkus(),
+                        stats.lockedSkus()),
+                "Inventory stats fetched"));
     }
 
     @GetMapping("/{skuId}/{warehouseId}")

@@ -54,6 +54,13 @@ public interface InventoryItemRepository
     @Query("SELECT DISTINCT i.id.skuId FROM InventoryItemEntity i, WarehouseEntity w "
             + "WHERE w.warehouseId = i.id.warehouseId "
             + "AND w.status = :warehouseStatus "
+            + "AND i.id.skuId IN :skuIds")
+    List<String> findSkuIdsWithInventory(@Param("skuIds") Collection<String> skuIds,
+            @Param("warehouseStatus") String warehouseStatus);
+
+    @Query("SELECT DISTINCT i.id.skuId FROM InventoryItemEntity i, WarehouseEntity w "
+            + "WHERE w.warehouseId = i.id.warehouseId "
+            + "AND w.status = :warehouseStatus "
             + "AND i.id.skuId IN :skuIds AND i.availableQty > 0 AND i.locked = false")
     List<String> findAvailableSkuIds(@Param("skuIds") Collection<String> skuIds,
             @Param("warehouseStatus") String warehouseStatus);
@@ -89,6 +96,30 @@ public interface InventoryItemRepository
            AND i.availableQty < i.safetyStockQty
         """)
     List<LowStockProjection> findLowStockForMerchant(@Param("merchantId") String merchantId);
+
+    @Query("""
+        SELECT COUNT(i) AS totalSkus,
+               COALESCE(SUM(i.physicalQty), 0) AS physicalQty,
+               COALESCE(SUM(i.availableQty), 0) AS availableQty,
+               COALESCE(SUM(CASE WHEN i.locked = false AND i.availableQty <= i.safetyStockQty
+                                 THEN 1 ELSE 0 END), 0) AS lowStockSkus,
+               COALESCE(SUM(CASE WHEN i.locked = true THEN 1 ELSE 0 END), 0) AS lockedSkus
+          FROM InventoryItemEntity i
+         WHERE i.id.warehouseId = :warehouseId
+        """)
+    WarehouseStatsProjection summarizeByWarehouse(@Param("warehouseId") String warehouseId);
+
+    interface WarehouseStatsProjection {
+        Long getTotalSkus();
+
+        Long getPhysicalQty();
+
+        Long getAvailableQty();
+
+        Long getLowStockSkus();
+
+        Long getLockedSkus();
+    }
 
     interface LowStockProjection {
         String getSkuId();

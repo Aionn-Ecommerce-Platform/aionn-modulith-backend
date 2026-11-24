@@ -171,7 +171,8 @@ public class OrderingOrderQueryAdapter implements OrderQueryPort {
                         e.getMerchantId(),
                         e.getTotalAmount(),
                         e.getCurrency(),
-                        e.getStatus()));
+                        e.getStatus(),
+                        e.getPaymentMethodId()));
     }
 
     @Override

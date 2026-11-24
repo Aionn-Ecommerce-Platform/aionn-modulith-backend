@@ -4,6 +4,8 @@ import java.time.Instant;
 
 public interface ShippingIntegrationEventPublisherPort {
 
+    void publishRegistered(String shipmentId, String orderId, String trackingCode, String carrierOrderId);
+
     void publishDispatched(String shipmentId, String orderId, String trackingCode);
 
     void publishDelivered(String shipmentId, String orderId, String signatureUrl, Instant deliveredAt);

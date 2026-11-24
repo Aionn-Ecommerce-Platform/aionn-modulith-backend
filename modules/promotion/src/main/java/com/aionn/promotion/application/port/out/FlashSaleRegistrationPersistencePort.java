@@ -14,7 +14,8 @@ public interface FlashSaleRegistrationPersistencePort {
 
     Optional<FlashSaleRegistration> findActiveBySkuAndCampaign(String campaignId, String skuId);
 
-    List<FlashSaleRegistration> findByMerchant(String merchantId, FlashSaleRegistrationStatus status, int limit);
+    List<FlashSaleRegistration> findByMerchant(String merchantId, FlashSaleRegistrationStatus status,
+            String search, int limit);
 
     List<FlashSaleRegistration> findByCampaign(String campaignId, FlashSaleRegistrationStatus status, int limit);
 

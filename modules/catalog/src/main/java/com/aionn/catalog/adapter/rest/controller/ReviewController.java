@@ -207,10 +207,11 @@ public class ReviewController {
         public ResponseEntity<ApiResponse<List<ReviewResponse>>> merchantReviews(
                         @CurrentOwnerId String ownerId,
                         @RequestParam(required = false) Boolean replied,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
                 PageResult<ReviewResult> result = getMerchantReviewsInputPort.execute(
-                                reviewDtoMapper.toMerchantReviewsQuery(ownerId, replied, page, size));
+                                reviewDtoMapper.toMerchantReviewsQuery(ownerId, replied, search, page, size));
                 List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
                                 responses,

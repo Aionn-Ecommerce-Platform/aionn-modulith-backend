@@ -21,6 +21,7 @@ public class Voucher extends AggregateRoot {
     private final VoucherScope scope;
     private final String merchantId;
     private final VoucherType type;
+    private boolean active;
     private final Money discountAmount;
     private final java.math.BigDecimal minOrderValue;
     private final int usageLimit;
@@ -48,11 +49,19 @@ public class Voucher extends AggregateRoot {
     public Voucher(String voucherCode, String campaignId, VoucherScope scope, String merchantId, VoucherType type,
             Money discountAmount, java.math.BigDecimal minOrderValue, int usageLimit, int usedCount, int reservedCount,
             Instant validFrom, Instant validUntil, Instant createdAt, Instant updatedAt) {
+        this(voucherCode, campaignId, scope, merchantId, type, discountAmount, minOrderValue, usageLimit, usedCount,
+                reservedCount, validFrom, validUntil, createdAt, updatedAt, true);
+    }
+
+    public Voucher(String voucherCode, String campaignId, VoucherScope scope, String merchantId, VoucherType type,
+            Money discountAmount, java.math.BigDecimal minOrderValue, int usageLimit, int usedCount, int reservedCount,
+            Instant validFrom, Instant validUntil, Instant createdAt, Instant updatedAt, boolean active) {
         this.type = type == null ? VoucherType.ORDER_DISCOUNT : type;
         this.voucherCode = voucherCode;
         this.campaignId = campaignId;
         this.scope = scope;
         this.merchantId = merchantId;
+        this.active = active;
         this.discountAmount = discountAmount;
         this.minOrderValue = minOrderValue;
         this.usageLimit = usageLimit;
@@ -150,11 +159,18 @@ public class Voucher extends AggregateRoot {
     }
 
     public boolean isValidNow(Instant now) {
+        if (!active)
+            return false;
         if (validUntil != null && now.isAfter(validUntil))
             return false;
         if (validFrom != null && now.isBefore(validFrom))
             return false;
         return true;
+    }
+
+    public void setActive(boolean active, Clock clock) {
+        this.active = active;
+        this.updatedAt = clock.instant();
     }
 
     public boolean isUsable(Instant now) {

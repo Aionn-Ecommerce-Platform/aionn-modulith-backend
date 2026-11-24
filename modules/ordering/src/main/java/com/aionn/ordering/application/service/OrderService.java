@@ -599,7 +599,8 @@ public class OrderService {
             }
             int totalWeight = p.weightGram() * line.qty();
             parcels.add(new ShippingGateway.Parcel(
-                    line.skuId(), totalWeight, p.lengthCm(), p.widthCm(), p.heightCm(), line.qty()));
+                    line.skuId(), totalWeight, p.lengthCm(), p.widthCm(), p.heightCm(), line.qty(),
+                    sku == null ? null : sku.warehouseId()));
         }
         return parcels;
     }
@@ -611,7 +612,14 @@ public class OrderService {
         List<PlaceOrderHeadlessCommand.Line> lines = order.getItems().stream()
                 .map(item -> new PlaceOrderHeadlessCommand.Line(item.skuId(), item.qty()))
                 .toList();
-        return toParcels(lines, pricing);
+        Map<String, String> warehouseBySku = new LinkedHashMap<>();
+        for (OrderItem item : order.getItems()) {
+            warehouseBySku.putIfAbsent(item.skuId(), item.warehouseId());
+        }
+        return toParcels(lines, pricing).stream()
+                .map(p -> new ShippingGateway.Parcel(p.skuId(), p.weightGram(), p.lengthCm(),
+                        p.widthCm(), p.heightCm(), p.qty(), warehouseBySku.get(p.skuId())))
+                .toList();
     }
 
     private Money linesSubtotal(List<PlaceOrderHeadlessCommand.Line> lines,

@@ -8,6 +8,7 @@ import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.model.Shipment;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
+import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,12 +46,15 @@ class ShipmentCarrierOrchestratorTest {
     CarrierClient carrierClient;
     @Mock
     MerchantQueryPort merchantQueryPort;
+    @Mock
+    WarehousePickupQueryPort warehousePickupQueryPort;
 
     ShipmentCarrierOrchestrator orchestrator;
 
     @BeforeEach
     void setUp() {
-        orchestrator = new ShipmentCarrierOrchestrator(shipmentService, carrierClient, merchantQueryPort);
+        orchestrator = new ShipmentCarrierOrchestrator(shipmentService, carrierClient,
+                merchantQueryPort, warehousePickupQueryPort);
     }
 
     private static Shipment shipment() {
@@ -79,6 +85,32 @@ class ShipmentCarrierOrchestratorTest {
         assertThat(result).isSameAs(persisted);
         verify(carrierClient).register("S_1", "ORDER_1", ADDRESS, DIMENSIONS,
                 BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND");
+    }
+
+    @Test
+    void registerWithCarrierUsesWarehousePickupOrigin() {
+        WarehousePickupQueryPort.PickupAddress pickup = new WarehousePickupQueryPort.PickupAddress(
+                "WH_1", "M_1", "Kho Test", "0901234567",
+                "39 Nguyen Thi Thap", "79", "778", "27487");
+        Shipment shipment = Shipment.request("S_1", "ORDER_1", "M_1", "U_1",
+                ADDRESS, DIMENSIONS, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND", "WH_1", FIXED);
+        Shipment persisted = registeredShipment();
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment);
+        when(warehousePickupQueryPort.findPickupAddress("WH_1")).thenReturn(Optional.of(pickup));
+        CarrierClient.Registration reg = new CarrierClient.Registration("TRACK_1", "CARRIER_O1", null);
+        when(carrierClient.register(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(reg);
+        when(shipmentService.applyRegistration("S_1", reg)).thenReturn(persisted);
+
+        orchestrator.registerWithCarrier("S_1", "M_1");
+
+        ArgumentCaptor<ShipmentAddress> origin = ArgumentCaptor.forClass(ShipmentAddress.class);
+        verify(carrierClient).register(eq("S_1"), eq("ORDER_1"), origin.capture(),
+                eq(ADDRESS), eq(DIMENSIONS), eq(BigDecimal.ZERO),
+                eq(BigDecimal.valueOf(30000)), eq("VND"));
+        assertThat(origin.getValue().fullName()).isEqualTo("Kho Test");
+        assertThat(origin.getValue().phone()).isEqualTo("0901234567");
+        assertThat(origin.getValue().wardCode()).isEqualTo("27487");
     }
 
     @Test

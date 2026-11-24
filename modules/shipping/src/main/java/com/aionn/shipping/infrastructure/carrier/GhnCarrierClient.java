@@ -58,12 +58,16 @@ public class GhnCarrierClient implements CarrierClient {
             .build();
 
     @Override
-    public Quote quote(ShipmentAddress address, ShipmentDimensions dimensions, String currency) {
+    public Quote quote(ShipmentAddress origin, ShipmentAddress address,
+            ShipmentDimensions dimensions, String currency) {
         GhnAddressResolver.ResolvedGhn ghn = addressResolver.resolve(address);
+        GhnAddressResolver.ResolvedGhn originGhn = origin == null ? null : addressResolver.resolve(origin);
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put(FIELD_FROM_DISTRICT_ID, properties.fromDistrictId());
-        body.put(FIELD_FROM_WARD_CODE, properties.fromWardCode());
+        body.put(FIELD_FROM_DISTRICT_ID,
+                originGhn == null ? properties.fromDistrictId() : originGhn.districtId());
+        body.put(FIELD_FROM_WARD_CODE,
+                originGhn == null ? properties.fromWardCode() : originGhn.wardCode());
         body.put(FIELD_TO_DISTRICT_ID, ghn.districtId());
         body.put(FIELD_TO_WARD_CODE, ghn.wardCode());
         applyService(body);
@@ -73,8 +77,10 @@ public class GhnCarrierClient implements CarrierClient {
         BigDecimal fee = data.has("total") ? new BigDecimal(data.get("total").asText()) : BigDecimal.ZERO;
 
         Map<String, Object> leadtimeBody = new LinkedHashMap<>();
-        leadtimeBody.put(FIELD_FROM_DISTRICT_ID, properties.fromDistrictId());
-        leadtimeBody.put(FIELD_FROM_WARD_CODE, properties.fromWardCode());
+        leadtimeBody.put(FIELD_FROM_DISTRICT_ID,
+                originGhn == null ? properties.fromDistrictId() : originGhn.districtId());
+        leadtimeBody.put(FIELD_FROM_WARD_CODE,
+                originGhn == null ? properties.fromWardCode() : originGhn.wardCode());
         leadtimeBody.put(FIELD_TO_DISTRICT_ID, ghn.districtId());
         leadtimeBody.put(FIELD_TO_WARD_CODE, ghn.wardCode());
         applyService(leadtimeBody);
@@ -94,9 +100,11 @@ public class GhnCarrierClient implements CarrierClient {
     }
 
     @Override
-    public Registration register(String shipmentId, String orderId, ShipmentAddress address,
-            ShipmentDimensions dimensions, BigDecimal codAmount, BigDecimal shippingFee, String currency) {
+    public Registration register(String shipmentId, String orderId, ShipmentAddress origin,
+            ShipmentAddress address, ShipmentDimensions dimensions, BigDecimal codAmount,
+            BigDecimal shippingFee, String currency) {
         GhnAddressResolver.ResolvedGhn ghn = addressResolver.resolve(address);
+        GhnAddressResolver.ResolvedGhn originGhn = origin == null ? null : addressResolver.resolve(origin);
 
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("name", "Order " + orderId);
@@ -108,6 +116,15 @@ public class GhnCarrierClient implements CarrierClient {
         body.put("note", "Shipment " + shipmentId);
         body.put("required_note", properties.requiredNote());
         body.put("client_order_code", shipmentId);
+        if (originGhn != null) {
+            body.put("from_name", origin.fullName());
+            body.put("from_phone", origin.phone());
+            body.put("from_address", origin.addressLine());
+            body.put("from_ward_name", originGhn.wardName());
+            body.put("from_district_name", originGhn.districtName());
+            body.put("from_province_name", originGhn.provinceName());
+            body.put("is_new_from_address", false);
+        }
         body.put("to_name", address.fullName());
         body.put("to_phone", address.phone());
         body.put("to_address", address.addressLine());
@@ -130,8 +147,66 @@ public class GhnCarrierClient implements CarrierClient {
         return new Registration(orderCode, orderCode, expected);
     }
 
-    private static void putDimensions(Map<String, Object> target, ShipmentDimensions dimensions) {
-        target.put(FIELD_WEIGHT, dimensions.weightGram());
+    @Override
+    public Registration registerReturn(String pickupId, String returnId,
+            ShipmentAddress customerAddress, ShipmentAddress warehouseAddress,
+            ShipmentDimensions dimensions, String currency) {
+        GhnAddressResolver.ResolvedGhn from = addressResolver.resolve(customerAddress);
+        GhnAddressResolver.ResolvedGhn to = addressResolver.resolve(warehouseAddress);
+
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("name", "Return " + returnId);
+        item.put("quantity", 1);
+        putDimensions(item, dimensions);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        // The merchant pays the return leg; the customer does not pay again.
+        body.put("payment_type_id", 1);
+        body.put("note", "Return pickup " + returnId);
+        body.put("required_note", properties.requiredNote());
+        body.put("client_order_code", pickupId);
+        body.put("from_name", customerAddress.fullName());
+        body.put("from_phone", customerAddress.phone());
+        body.put("from_address", customerAddress.addressLine());
+        body.put("from_ward_name", from.wardName());
+        body.put("from_district_name", from.districtName());
+        body.put("from_province_name", from.provinceName());
+        body.put("is_new_from_address", false);
+
+        body.put("to_name", warehouseAddress.fullName());
+        body.put("to_phone", warehouseAddress.phone());
+        body.put("to_address", warehouseAddress.addressLine());
+        body.put("to_ward_name", to.wardName());
+        body.put("to_district_name", to.districtName());
+        body.put("to_province_name", to.provinceName());
+        body.put("is_new_to_address", false);
+
+        body.put("return_name", warehouseAddress.fullName());
+        body.put("return_phone", warehouseAddress.phone());
+        body.put("return_address", warehouseAddress.addressLine());
+        body.put("return_ward_name", to.wardName());
+        body.put("return_district_name", to.districtName());
+        body.put("return_province_name", to.provinceName());
+        body.put("is_new_return_address", false);
+
+        body.put("cod_amount", 0);
+        putDimensions(body, dimensions);
+        applyService(body);
+        body.put("items", List.of(item));
+
+        JsonNode data = post(CREATE_PATH, body, "GHN create return");
+        String orderCode = data.has(FIELD_ORDER_CODE) ? data.get(FIELD_ORDER_CODE).asText() : null;
+        Instant expected = data.has("expected_delivery_time")
+                ? parseInstant(data.get("expected_delivery_time").asText())
+                : null;
+        if (orderCode == null) {
+            throw new ShippingException(ShippingErrorCode.SHIPMENT_CARRIER_ERROR,
+                    "GHN response missing order_code: " + data);
+        }
+        return new Registration(orderCode, orderCode, expected);
+    }
+
+    private static void putDimensions(Map<String, Object> target, ShipmentDimensions dimensions) {        target.put(FIELD_WEIGHT, dimensions.weightGram());
         target.put(FIELD_LENGTH, dimensions.lengthCm().intValue());
         target.put(FIELD_WIDTH, dimensions.widthCm().intValue());
         target.put(FIELD_HEIGHT, dimensions.heightCm().intValue());

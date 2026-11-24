@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 public record DefineVariantRequest(
-        @NotBlank String skuId,
+        String skuId,
         Map<String, String> attributeValues,
         @NotNull @DecimalMin(value = "0.0", inclusive = false) BigDecimal price,
         @NotBlank String currency,

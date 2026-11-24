@@ -245,13 +245,13 @@ class ConversationServiceTest {
                 mapperEchoes();
                 identityResolver();
                 when(participantResolver.merchantIdOrNull("owner-1")).thenReturn("mer-1");
-                when(conversationPersistencePort.findByParticipant("owner-1", "mer-1", true, 25))
+                when(conversationPersistencePort.findByParticipant("owner-1", "mer-1", true, null, 25))
                                 .thenReturn(List.of(conversation()));
                 when(messagePersistencePort.countUnreadForConversations(any()))
                                 .thenReturn(Map.of("conv-1", 0L));
 
-                assertThat(service().listForUser("owner-1", true, 25)).hasSize(1);
-                verify(conversationPersistencePort).findByParticipant("owner-1", "mer-1", true, 25);
+                assertThat(service().listForUser("owner-1", true, null, 25)).hasSize(1);
+                verify(conversationPersistencePort).findByParticipant("owner-1", "mer-1", true, null, 25);
                 verify(messagePersistencePort).countUnreadForConversations(any());
         }
 
@@ -262,7 +262,7 @@ class ConversationServiceTest {
                 Conversation second = Conversation.start("conv-2", "buyer-1", "Buyer", null,
                                 "mer-2", "Shop2", null, "buyer-1", CLOCK);
                 when(participantResolver.merchantIdOrNull("buyer-1")).thenReturn(null);
-                when(conversationPersistencePort.findByParticipant("buyer-1", null, false, 100))
+                when(conversationPersistencePort.findByParticipant("buyer-1", null, false, null, 100))
                                 .thenReturn(List.of(first, second));
                 when(messagePersistencePort.countUnreadForConversations(any()))
                                 .thenReturn(Map.of("conv-1", 3L, "conv-2", 0L));

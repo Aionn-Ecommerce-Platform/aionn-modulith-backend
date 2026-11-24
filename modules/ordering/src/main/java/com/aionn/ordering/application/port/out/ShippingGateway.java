@@ -34,6 +34,11 @@ public interface ShippingGateway {
         }
 
         record Parcel(String skuId, Integer weightGram, BigDecimal lengthCm, BigDecimal widthCm,
-                        BigDecimal heightCm, int qty) {
+                        BigDecimal heightCm, int qty, String warehouseId) {
+
+                public Parcel(String skuId, Integer weightGram, BigDecimal lengthCm, BigDecimal widthCm,
+                                BigDecimal heightCm, int qty) {
+                        this(skuId, weightGram, lengthCm, widthCm, heightCm, qty, null);
+                }
         }
 }

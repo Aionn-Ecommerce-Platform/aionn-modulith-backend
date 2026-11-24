@@ -38,6 +38,17 @@ public interface InventoryItemPersistencePort {
 
     List<LowStockItem> findLowStockForMerchant(String merchantId);
 
+    WarehouseStats summarizeByWarehouse(String warehouseId);
+
+    record WarehouseStats(
+            long totalSkus,
+            long physicalQty,
+            long availableQty,
+            long reservedQty,
+            long lowStockSkus,
+            long lockedSkus) {
+    }
+
     PageResult<InventoryItem> findAllLowStock(OffsetPagination pagination);
 
     record LowStockItem(

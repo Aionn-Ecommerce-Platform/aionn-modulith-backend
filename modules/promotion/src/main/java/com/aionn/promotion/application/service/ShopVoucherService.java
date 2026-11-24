@@ -1,6 +1,7 @@
 package com.aionn.promotion.application.service;
 
 import com.aionn.promotion.domain.valueobject.VoucherType;
+import com.aionn.promotion.domain.valueobject.VoucherScope;
 
 import com.aionn.promotion.application.dto.voucher.command.VoucherCommands;
 import com.aionn.promotion.application.policy.PromotionDefaultsPolicy;
@@ -60,6 +61,25 @@ public class ShopVoucherService {
     @Transactional(readOnly = true)
     public List<Voucher> listMine(String ownerId, int limit) {
         return voucherPersistencePort.findByMerchantId(merchantIdFor(ownerId), safeLimit(limit));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Voucher> searchMine(String ownerId, String search, Boolean active,
+            java.math.BigDecimal minDiscount, java.math.BigDecimal maxDiscount, int limit) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
+        return voucherPersistencePort.searchByMerchantId(merchantIdFor(ownerId), normalizedSearch, active,
+                minDiscount, maxDiscount, safeLimit(limit));
+    }
+
+    public Voucher setActive(String ownerId, String voucherCode, boolean active) {
+        String merchantId = merchantIdFor(ownerId);
+        Voucher voucher = voucherPersistencePort.lockByCode(voucherCode.trim().toUpperCase())
+                .orElseThrow(() -> new PromotionException(PromotionErrorCode.VOUCHER_NOT_FOUND));
+        if (voucher.getScope() != VoucherScope.SHOP || !merchantId.equals(voucher.getMerchantId())) {
+            throw new PromotionException(PromotionErrorCode.VOUCHER_WRONG_SHOP);
+        }
+        voucher.setActive(active, clock);
+        return voucherPersistencePort.save(voucher);
     }
 
     @Transactional(readOnly = true)

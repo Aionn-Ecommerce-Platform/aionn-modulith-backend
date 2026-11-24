@@ -17,6 +17,11 @@ public class Warehouse extends AggregateRoot {
     private final String warehouseId;
     private final String merchantId;
     private String address;
+    private String pickupName;
+    private String pickupPhone;
+    private String provinceCode;
+    private String districtCode;
+    private String wardCode;
     private int priorityLevel;
     private WarehouseStatus status;
     private final Instant createdAt;
@@ -26,6 +31,11 @@ public class Warehouse extends AggregateRoot {
             String warehouseId,
             String merchantId,
             String address,
+            String pickupName,
+            String pickupPhone,
+            String provinceCode,
+            String districtCode,
+            String wardCode,
             int priorityLevel,
             WarehouseStatus status,
             Instant createdAt,
@@ -33,6 +43,11 @@ public class Warehouse extends AggregateRoot {
         this.warehouseId = warehouseId;
         this.merchantId = merchantId;
         this.address = address;
+        this.pickupName = pickupName;
+        this.pickupPhone = pickupPhone;
+        this.provinceCode = provinceCode;
+        this.districtCode = districtCode;
+        this.wardCode = wardCode;
         this.priorityLevel = priorityLevel;
         this.status = status;
         this.createdAt = createdAt;
@@ -40,16 +55,31 @@ public class Warehouse extends AggregateRoot {
     }
 
     public static Warehouse create(String warehouseId, String merchantId, String address, int priorityLevel, Clock clock) {
+        return create(warehouseId, merchantId, address, null, null, null, null, null, priorityLevel, clock);
+    }
+
+    public static Warehouse create(String warehouseId, String merchantId, String address,
+            String pickupName, String pickupPhone, String provinceCode, String districtCode, String wardCode,
+            int priorityLevel, Clock clock) {
         Guard.require(merchantId != null && !merchantId.isBlank(),
                 () -> new InventoryException(InventoryErrorCode.INVALID_ARGUMENT, "merchantId must not be blank"));
         Guard.require(priorityLevel >= 0,
                 () -> new InventoryException(InventoryErrorCode.INVALID_ARGUMENT, "priorityLevel must be >= 0"));
         Instant now = clock.instant();
-        Warehouse warehouse = new Warehouse(warehouseId, merchantId, address, priorityLevel,
-                WarehouseStatus.ACTIVE, now, now);
+        Warehouse warehouse = new Warehouse(warehouseId, merchantId, address,
+                pickupName, pickupPhone, provinceCode, districtCode, wardCode,
+                priorityLevel, WarehouseStatus.ACTIVE, now, now);
         warehouse.registerEvent(new WarehouseEvents.WarehouseCreated(
                 warehouseId, merchantId, address, WarehouseStatus.ACTIVE.name(), now));
         return warehouse;
+    }
+
+    public boolean hasPickupAddress() {
+        return pickupName != null && !pickupName.isBlank()
+                && pickupPhone != null && !pickupPhone.isBlank()
+                && provinceCode != null && !provinceCode.isBlank()
+                && districtCode != null && !districtCode.isBlank()
+                && wardCode != null && !wardCode.isBlank();
     }
 
     public void ensureOwnedBy(String merchantId) {

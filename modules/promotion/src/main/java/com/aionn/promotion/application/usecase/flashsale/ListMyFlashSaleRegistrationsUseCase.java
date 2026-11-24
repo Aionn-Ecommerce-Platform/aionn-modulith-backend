@@ -20,7 +20,8 @@ public class ListMyFlashSaleRegistrationsUseCase implements ListMyFlashSaleRegis
 
     @Override
     @Transactional(readOnly = true)
-    public List<FlashSaleRegistrationResult> execute(String ownerId, FlashSaleRegistrationStatus status, int limit) {
-        return flashSaleResultMapper.toResults(flashSaleService.listByMerchant(ownerId, status, limit));
+    public List<FlashSaleRegistrationResult> execute(String ownerId, FlashSaleRegistrationStatus status,
+            String search, int limit) {
+        return flashSaleResultMapper.toResults(flashSaleService.listByMerchant(ownerId, status, search, limit));
     }
 }

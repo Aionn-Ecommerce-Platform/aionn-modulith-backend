@@ -19,6 +19,8 @@ public interface ShipmentPersistencePort {
 
     List<Shipment> findByOrderId(String orderId);
 
+    List<Shipment> findByReturnId(String returnId);
+
     /** Records a polling attempt so the same shipments are not retried forever. */
     void markPolled(String shipmentId, Instant polledAt);
 

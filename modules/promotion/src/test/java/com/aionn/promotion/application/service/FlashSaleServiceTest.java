@@ -308,10 +308,10 @@ class FlashSaleServiceTest {
     @Test
     void listByMerchantCapsLimit() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(flashSaleRegistrationPersistencePort.findByMerchant("mer-1", FlashSaleRegistrationStatus.PENDING, 200))
+        when(flashSaleRegistrationPersistencePort.findByMerchant("mer-1", FlashSaleRegistrationStatus.PENDING, null, 200))
                 .thenReturn(List.of(pending()));
 
-        assertThat(service().listByMerchant("owner-1", FlashSaleRegistrationStatus.PENDING, 9999))
+        assertThat(service().listByMerchant("owner-1", FlashSaleRegistrationStatus.PENDING, null, 9999))
                 .hasSize(1);
     }
 
@@ -321,7 +321,7 @@ class FlashSaleServiceTest {
 
         FlashSaleService service = service();
 
-        assertThatThrownBy(() -> service.listByMerchant("owner-1", null, 10))
+        assertThatThrownBy(() -> service.listByMerchant("owner-1", null, null, 10))
                 .isInstanceOf(PromotionException.class);
     }
 

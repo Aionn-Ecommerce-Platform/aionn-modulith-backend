@@ -7,6 +7,8 @@ import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.model.Shipment;
 import com.aionn.shipping.domain.valueobject.ShipmentStatus;
+import com.aionn.shipping.domain.valueobject.ShipmentAddress;
+import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,7 @@ public class ShipmentCarrierOrchestrator {
     private final ShipmentService shipmentService;
     private final CarrierClient carrierClient;
     private final MerchantQueryPort merchantQueryPort;
+    private final WarehousePickupQueryPort warehousePickupQueryPort;
 
     @Transactional
     public Shipment registerWithCarrier(String shipmentId, String merchantId) {
@@ -38,20 +41,58 @@ public class ShipmentCarrierOrchestrator {
         }
         CarrierClient.Registration reg;
         try {
-            reg = carrierClient.register(
-                    shipment.getShipmentId(),
-                    shipment.getOrderId(),
-                    shipment.getAddress(),
-                    shipment.getDimensions(),
-                    shipment.getCodAmount(),
-                    shipment.getShippingFee(),
-                    shipment.getCurrency());
+            if (shipment.getType() == com.aionn.shipping.domain.valueobject.ShipmentType.RETURN) {
+                reg = carrierClient.registerReturn(
+                        shipment.getShipmentId(),
+                        shipment.getReturnId(),
+                        shipment.getOrigin(),
+                        shipment.getAddress(),
+                        shipment.getDimensions(),
+                        shipment.getCurrency());
+            } else {
+                ShipmentAddress origin = pickupOrigin(shipment.getWarehouseId(), shipment.getMerchantId());
+                reg = origin == null
+                        ? carrierClient.register(
+                                shipment.getShipmentId(),
+                                shipment.getOrderId(),
+                                shipment.getAddress(),
+                                shipment.getDimensions(),
+                                shipment.getCodAmount(),
+                                shipment.getShippingFee(),
+                                shipment.getCurrency())
+                        : carrierClient.register(
+                                shipment.getShipmentId(),
+                                shipment.getOrderId(),
+                                origin,
+                                shipment.getAddress(),
+                                shipment.getDimensions(),
+                                shipment.getCodAmount(),
+                                shipment.getShippingFee(),
+                                shipment.getCurrency());
+            }
         } catch (ShippingException ex) {
             throw ex;
         } catch (RuntimeException ex) {
             throw new ShippingException(ShippingErrorCode.SHIPMENT_CARRIER_ERROR, ex.getMessage());
         }
         return shipmentService.applyRegistration(shipmentId, reg);
+    }
+
+    private ShipmentAddress pickupOrigin(String warehouseId, String merchantId) {
+        if (warehouseId == null || warehouseId.isBlank()) {
+            return null;
+        }
+        return warehousePickupQueryPort.findPickupAddress(warehouseId)
+                .filter(pickup -> merchantId == null || merchantId.equals(pickup.merchantId()))
+                .map(pickup -> new ShipmentAddress(
+                        pickup.name(),
+                        pickup.phone(),
+                        pickup.addressLine(),
+                        pickup.wardCode(),
+                        pickup.districtCode(),
+                        pickup.provinceCode(),
+                        "VN"))
+                .orElse(null);
     }
 
     public Shipment fetchLabel(FetchLabelCommand command) {

@@ -23,7 +23,8 @@ public class VoucherDomainMapper {
                 e.getValidFrom(),
                 e.getValidUntil(),
                 e.getCreatedAt(),
-                e.getUpdatedAt());
+                e.getUpdatedAt(),
+                e.isActive());
     }
 
     public VoucherEntity toEntity(Voucher v, VoucherEntity existing) {
@@ -34,6 +35,7 @@ public class VoucherDomainMapper {
                         .scope(v.getScope())
                         .merchantId(v.getMerchantId())
                         .type(v.getType())
+                        .active(v.isActive())
                         .discountAmount(v.getDiscountAmount().amount())
                         .minOrderValue(v.getMinOrderValue())
                         .currency(v.getDiscountAmount().currency())
@@ -43,6 +45,7 @@ public class VoucherDomainMapper {
                         .build();
         entity.setUsedCount(v.getUsedCount());
         entity.setReservedCount(v.getReservedCount());
+        entity.setActive(v.isActive());
         return entity;
     }
 }

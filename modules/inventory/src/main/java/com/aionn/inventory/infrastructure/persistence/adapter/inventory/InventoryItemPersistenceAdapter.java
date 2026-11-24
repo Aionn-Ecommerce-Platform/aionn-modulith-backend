@@ -134,7 +134,25 @@ public class InventoryItemPersistenceAdapter implements InventoryItemPersistence
                 page.getNumberOfElements(), page.getTotalElements());
     }
 
+    @Override
+    public WarehouseStats summarizeByWarehouse(String warehouseId) {
+        var stats = jpa.summarizeByWarehouse(warehouseId);
+        long physical = valueOrZero(stats.getPhysicalQty());
+        long available = valueOrZero(stats.getAvailableQty());
+        return new WarehouseStats(
+                valueOrZero(stats.getTotalSkus()),
+                physical,
+                available,
+                Math.max(0, physical - available),
+                valueOrZero(stats.getLowStockSkus()),
+                valueOrZero(stats.getLockedSkus()));
+    }
+
     private static int valueOrZero(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private static long valueOrZero(Long value) {
         return value == null ? 0 : value;
     }
 

@@ -1,6 +1,8 @@
 package com.aionn.shipping.application.service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.command.CarrierWebhookCommand;
@@ -22,6 +24,7 @@ import com.aionn.shipping.domain.model.Shipment;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
 import com.aionn.shipping.domain.valueobject.ShipmentStatus;
 import com.aionn.shipping.domain.valueobject.ShipmentTrackingEvent;
+import com.aionn.shipping.domain.valueobject.ShipmentType;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
@@ -84,12 +87,25 @@ public class ShipmentService {
             throw new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
                     "Shipment destination address is required");
         }
-        List<ParcelConsolidator.Consignment> consignments = ParcelConsolidator.consolidate(command.parcels());
+        List<WarehouseConsignment> consignments = new ArrayList<>();
+        Map<String, List<QuoteShippingCommand.Parcel>> byWarehouse = new LinkedHashMap<>();
+        for (QuoteShippingCommand.Parcel parcel : command.parcels()) {
+            String key = parcel.warehouseId() == null ? "" : parcel.warehouseId();
+            byWarehouse.computeIfAbsent(key, ignored -> new ArrayList<>()).add(parcel);
+        }
+        for (Map.Entry<String, List<QuoteShippingCommand.Parcel>> entry : byWarehouse.entrySet()) {
+            for (ParcelConsolidator.Consignment consignment
+                    : ParcelConsolidator.consolidate(entry.getValue())) {
+                consignments.add(new WarehouseConsignment(
+                        entry.getKey().isBlank() ? null : entry.getKey(), consignment));
+            }
+        }
         if (consignments.isEmpty()) {
             throw new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
                     "Cannot create shipment: no parcel dimensions provided");
         }
         List<Shipment> existing = shipmentPersistencePort.findByOrderId(command.orderId()).stream()
+                .filter(shipment -> shipment.getType() == ShipmentType.OUTBOUND)
                 .filter(shipment -> shipment.getStatus() != ShipmentStatus.CANCELLED)
                 .toList();
         if (!existing.isEmpty()) {
@@ -107,25 +123,31 @@ public class ShipmentService {
                 ? order.totalAmount()
                 : command.codAmount();
         String currency = resolveCurrency(order != null ? order.currency() : command.currency());
-        for (ParcelConsolidator.Consignment consignment : consignments) {
+        for (WarehouseConsignment warehouseConsignment : consignments) {
+            ParcelConsolidator.Consignment consignment = warehouseConsignment.consignment();
             ShipmentDimensions dimensions = new ShipmentDimensions(consignment.weightGram(),
                     consignment.lengthCm(), consignment.widthCm(), consignment.heightCm());
             Shipment shipment = Shipment.request(IdGenerator.ulid(), command.orderId(),
-                    merchantId, shipmentUserId, command.address(), dimensions, codAmount,
+                    merchantId, shipmentUserId, command.address(), dimensions,
+                    // COD is collected once per order, not per package.
+                    created.isEmpty() ? codAmount : BigDecimal.ZERO,
                     // The quoted fee covers every consignment; keep it on the first row only.
                     created.isEmpty() ? command.shippingFee() : BigDecimal.ZERO,
-                    currency, clock);
+                    currency, warehouseConsignment.warehouseId(), clock);
             Shipment saved = shipmentPersistencePort.save(shipment);
             shipmentItemPersistencePort.saveAll(saved.getShipmentId(), saved.getOrderId(),
                     consignment.lines().stream()
                             .map(line -> new ShipmentItemPersistencePort.Line(line.skuId(), line.qty()))
                             .toList());
             shipmentEventPersistencePort.record(saved.getShipmentId(), ShipmentStatus.REQUESTED.name(),
-                    null, null, saved.getCreatedAt());
+                    null, null, clock.instant());
             eventPublisher.publish(shipment.pullEvents());
             created.add(saved);
         }
         return created;
+    }
+
+    private record WarehouseConsignment(String warehouseId, ParcelConsolidator.Consignment consignment) {
     }
 
     public Shipment applyRegistration(String shipmentId, CarrierClient.Registration reg) {
@@ -138,6 +160,11 @@ public class ShipmentService {
         shipmentEventPersistencePort.record(saved.getShipmentId(), ShipmentStatus.REGISTERED.name(),
                 null, null, saved.getRegisteredAt() == null ? clock.instant() : saved.getRegisteredAt());
         eventPublisher.publish(shipment.pullEvents());
+        if (saved.getType() == ShipmentType.OUTBOUND) {
+            integrationEventPublisher.publishRegistered(
+                    saved.getShipmentId(), saved.getOrderId(),
+                    saved.getTrackingCode(), saved.getCarrierOrderId());
+        }
         return saved;
     }
 
@@ -160,7 +187,9 @@ public class ShipmentService {
                 reason, saved.getCurrentLocation(), saved.getCancelledAt() == null
                         ? clock.instant() : saved.getCancelledAt());
         eventPublisher.publish(shipment.pullEvents());
-        integrationEventPublisher.publishCancelled(saved.getShipmentId(), saved.getOrderId(), reason);
+        if (saved.getType() == ShipmentType.OUTBOUND) {
+            integrationEventPublisher.publishCancelled(saved.getShipmentId(), saved.getOrderId(), reason);
+        }
         return saved;
     }
 
@@ -218,6 +247,12 @@ public class ShipmentService {
     }
 
     private void publishIntegration(Shipment saved, CarrierWebhookCommand webhook) {
+        if (saved.getType() == ShipmentType.RETURN) {
+            // Reverse pickups do not change the buyer-facing order state; the
+            // merchant confirms receipt through the return flow.
+            log.debug("No integration event for return pickup {}", saved.getShipmentId());
+            return;
+        }
         switch (webhook.type()) {
             case "PICKED_UP" -> integrationEventPublisher.publishDispatched(
                     saved.getShipmentId(), saved.getOrderId(), saved.getTrackingCode());
@@ -301,7 +336,9 @@ public class ShipmentService {
         for (ParcelConsolidator.Consignment consignment : consignments) {
             ShipmentDimensions dimensions = new ShipmentDimensions(consignment.weightGram(),
                     consignment.lengthCm(), consignment.widthCm(), consignment.heightCm());
-            CarrierClient.Quote q = carrierClient.quote(command.address(), dimensions, currency);
+            CarrierClient.Quote q = command.origin() == null
+                    ? carrierClient.quote(command.address(), dimensions, currency)
+                    : carrierClient.quote(command.origin(), command.address(), dimensions, currency);
             totalFee = totalFee.add(q.fee() == null ? BigDecimal.ZERO : q.fee());
             zoneCode = q.zoneCode();
             detail = q.detail();

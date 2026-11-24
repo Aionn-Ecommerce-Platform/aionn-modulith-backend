@@ -104,8 +104,8 @@ public class ConversationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ConversationResult> listForUser(String userId, boolean includeArchived, int limit) {
-        List<Conversation> conversations = participantConversations(userId, includeArchived, limit);
+    public List<ConversationResult> listForUser(String userId, boolean includeArchived, String search, int limit) {
+        List<Conversation> conversations = participantConversations(userId, includeArchived, search, limit);
         Map<String, String> participantByConversation = new LinkedHashMap<>();
         Map<String, MessagePersistencePort.UnreadWindow> windows = unreadWindows(userId, conversations,
                 participantByConversation);
@@ -120,7 +120,7 @@ public class ConversationService {
 
     @Transactional(readOnly = true)
     public Map<String, Long> getUnreadCounts(String userId) {
-        List<Conversation> conversations = participantConversations(userId, false,
+        List<Conversation> conversations = participantConversations(userId, false, null,
                 conversationPolicy.unreadScanLimit());
         Map<String, String> participantByConversation = new LinkedHashMap<>();
         Map<String, MessagePersistencePort.UnreadWindow> windows = unreadWindows(userId, conversations,
@@ -148,9 +148,11 @@ public class ConversationService {
         return windows;
     }
 
-    private List<Conversation> participantConversations(String userId, boolean includeArchived, int limit) {
+    private List<Conversation> participantConversations(String userId, boolean includeArchived, String search,
+            int limit) {
         String merchantId = participantResolver.merchantIdOrNull(userId);
-        return conversationPersistencePort.findByParticipant(userId, merchantId, includeArchived, limit);
+        return conversationPersistencePort.findByParticipant(userId, merchantId, includeArchived,
+                search == null || search.isBlank() ? null : search.trim(), limit);
     }
 
     private Conversation required(String conversationId) {

@@ -106,8 +106,9 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
     }
 
     @Override
-    public List<ProductReview> findByMerchantId(String merchantId, Boolean replied, OffsetPagination pagination) {
-        return jpa.findByMerchantId(merchantId, replied,
+    public List<ProductReview> findByMerchantId(String merchantId, Boolean replied, String search,
+            OffsetPagination pagination) {
+        return jpa.findByMerchantId(merchantId, replied, search,
                 PageRequest.of(pagination.page(), pagination.size(),
                         Sort.by(Sort.Direction.DESC, TypedPropertyPath.path(ProductReviewEntity::getCreatedAt))
                                 .and(Sort.by(Sort.Direction.ASC,
@@ -118,8 +119,8 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
     }
 
     @Override
-    public long countByMerchantId(String merchantId, Boolean replied) {
-        return jpa.countByMerchantId(merchantId, replied);
+    public long countByMerchantId(String merchantId, Boolean replied, String search) {
+        return jpa.countByMerchantId(merchantId, replied, search);
     }
 
     @Override

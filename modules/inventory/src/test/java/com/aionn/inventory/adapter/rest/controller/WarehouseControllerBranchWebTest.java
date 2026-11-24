@@ -76,7 +76,7 @@ class WarehouseControllerBranchWebTest {
     @Test
     void liftSuspensionReturnsOkWithActiveStatus() throws Exception {
         when(liftWarehouseSuspensionInputPort.execute(any(LiftSuspensionCommand.class)))
-                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", 1, "ACTIVE", Instant.now(), Instant.now()));
+                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", null, null, null, null, null, 1, "ACTIVE", Instant.now(), Instant.now()));
 
         mockMvc.perform(post("/api/v1/inventory/warehouses/WH_1/lift-suspension")
                         .with(TestAuth.authAdmin("admin-1"))
@@ -91,7 +91,7 @@ class WarehouseControllerBranchWebTest {
     @Test
     void getByIdReturnsWarehouseResult() throws Exception {
         when(getWarehouseInputPort.execute("WH_1", "M_1"))
-                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", 1, "ACTIVE", Instant.now(), Instant.now()));
+                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", null, null, null, null, null, 1, "ACTIVE", Instant.now(), Instant.now()));
 
         mockMvc.perform(get("/api/v1/inventory/warehouses/WH_1")
                         .with(TestAuth.authUser("owner-1", "ROLE_MERCHANT"))

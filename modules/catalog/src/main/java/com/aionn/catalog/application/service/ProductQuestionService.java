@@ -48,10 +48,11 @@ public class ProductQuestionService {
     }
 
     @Transactional(readOnly = true)
-    public QuestionPage listByMerchant(String merchantId, Boolean answered, int page, int size) {
+    public QuestionPage listByMerchant(String merchantId, Boolean answered, String search, int page, int size) {
         return new QuestionPage(
-                resultMapper.toResults(productQuestionPersistencePort.findByMerchant(merchantId, answered, page * size, size)),
-                productQuestionPersistencePort.countByMerchant(merchantId, answered));
+                resultMapper.toResults(productQuestionPersistencePort.findByMerchant(merchantId, answered, search,
+                        page * size, size)),
+                productQuestionPersistencePort.countByMerchant(merchantId, answered, search));
     }
 
     public ProductQuestionResult answer(String merchantId, String questionId, String answer) {

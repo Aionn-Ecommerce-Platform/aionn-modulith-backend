@@ -301,12 +301,12 @@ class ReviewServiceTest {
         ProductReview review = makeReview();
         Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", new BigDecimal("0.05"), clock);
         when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
-        when(productReviewPersistencePort.findByMerchantId(MERCHANT_ID, false, OffsetPagination.of(1, 10)))
+        when(productReviewPersistencePort.findByMerchantId(MERCHANT_ID, false, null, OffsetPagination.of(1, 10)))
                 .thenReturn(List.of(review));
-        when(productReviewPersistencePort.countByMerchantId(MERCHANT_ID, false)).thenReturn(11L);
+        when(productReviewPersistencePort.countByMerchantId(MERCHANT_ID, false, null)).thenReturn(11L);
 
         PageResult<ProductReview> page = reviewService.getMerchantReviews(
-                OWNER_ID, false, OffsetPagination.of(1, 10));
+                OWNER_ID, false, null, OffsetPagination.of(1, 10));
 
         assertThat(page.content()).containsExactly(review);
         assertThat(page.page()).isEqualTo(1);
@@ -318,7 +318,7 @@ class ReviewServiceTest {
         when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> reviewService.getMerchantReviews(
-                OWNER_ID, null, OffsetPagination.of(0, 20)))
+                OWNER_ID, null, null, OffsetPagination.of(0, 20)))
                 .isInstanceOf(CatalogException.class)
                 .extracting("errorCode")
                 .isEqualTo(CatalogErrorCode.MERCHANT_NOT_FOUND.getCode());

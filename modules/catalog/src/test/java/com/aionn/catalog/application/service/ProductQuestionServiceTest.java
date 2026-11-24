@@ -115,11 +115,11 @@ class ProductQuestionServiceTest {
     void listByMerchantMapsResultsAndTotal() {
         Question question = question("user-1");
         ProductQuestionResult result = result();
-        when(productQuestionPersistencePort.findByMerchant("merchant-1", true, 20, 10)).thenReturn(List.of(question));
-        when(productQuestionPersistencePort.countByMerchant("merchant-1", true)).thenReturn(1L);
+        when(productQuestionPersistencePort.findByMerchant("merchant-1", true, null, 20, 10)).thenReturn(List.of(question));
+        when(productQuestionPersistencePort.countByMerchant("merchant-1", true, null)).thenReturn(1L);
         when(resultMapper.toResults(List.of(question))).thenReturn(List.of(result));
 
-        ProductQuestionService.QuestionPage page = service.listByMerchant("merchant-1", true, 2, 10);
+        ProductQuestionService.QuestionPage page = service.listByMerchant("merchant-1", true, null, 2, 10);
 
         assertThat(page.content()).containsExactly(result);
         assertThat(page.totalElements()).isEqualTo(1L);

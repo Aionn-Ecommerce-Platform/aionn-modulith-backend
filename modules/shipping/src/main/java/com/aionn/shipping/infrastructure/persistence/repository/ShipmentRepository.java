@@ -25,6 +25,8 @@ public interface ShipmentRepository extends JpaRepository<ShipmentEntity, String
 
     List<ShipmentEntity> findByOrderId(String orderId);
 
+    List<ShipmentEntity> findByReturnId(String returnId);
+
     List<ShipmentEntity> findByStatusOrderByCreatedAtDesc(String status, Pageable pageable);
 
     @Query("""

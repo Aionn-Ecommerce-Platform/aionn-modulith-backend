@@ -14,6 +14,7 @@ import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort
 import com.aionn.shipping.application.service.ShipmentCarrierOrchestrator;
 import com.aionn.shipping.application.service.ShipmentService;
 import com.aionn.contracts.port.shipping.ShippingFulfillmentPort;
+import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +41,9 @@ class ShippingFulfillmentAdapterTest {
         @Mock
         private ShipmentCarrierOrchestrator shipmentCarrierOrchestrator;
 
+        @Mock
+        private WarehousePickupQueryPort warehousePickupQueryPort;
+
         private ShippingFulfillmentAdapter adapter;
 
         private static List<ShippingFulfillmentPort.Parcel> parcels() {
@@ -50,7 +54,7 @@ class ShippingFulfillmentAdapterTest {
         @BeforeEach
         void setUp() {
                 adapter = new ShippingFulfillmentAdapter(shipmentService, registerShipmentInputPort,
-                                shipmentCarrierOrchestrator);
+                                shipmentCarrierOrchestrator, warehousePickupQueryPort);
         }
 
         @Test
@@ -82,7 +86,7 @@ class ShippingFulfillmentAdapterTest {
                 ShipmentResult registeredResult = new ShipmentResult(
                                 "S_1", "O_1", "M_1", "U_1", "TR_1", "C_1", "L_1",
                                 BigDecimal.ZERO, BigDecimal.valueOf(20000), "VND", "REGISTERED",
-                                null, null, null, 0, null, null, null, null, null, null, null, null, null, now, now);
+                                null, null, null, 0, null, null, null, null, null, null, null, null, null, now, now, "OUTBOUND", null);
 
                 when(shipmentService.createShipmentsPerConsignment(any(CreateShipmentCommand.class)))
                                 .thenReturn(List.of(createdShipment));

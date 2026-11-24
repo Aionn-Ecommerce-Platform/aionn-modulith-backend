@@ -184,6 +184,6 @@ class WarehouseControllerWebTest {
 
     private WarehouseResult sample(String id, String status, int priority) {
         Instant now = Instant.now();
-        return new WarehouseResult(id, "M_1", "addr", priority, status, now, now);
+        return new WarehouseResult(id, "M_1", "addr", null, null, null, null, null, priority, status, now, now);
     }
 }

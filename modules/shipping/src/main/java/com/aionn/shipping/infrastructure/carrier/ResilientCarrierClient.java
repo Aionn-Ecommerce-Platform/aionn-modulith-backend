@@ -46,16 +46,31 @@ public class ResilientCarrierClient implements CarrierClient {
     }
 
     @Override
-    public Quote quote(ShipmentAddress address, ShipmentDimensions dimensions, String currency) {
-        return execute("quote", () -> delegate.quote(address, dimensions, currency));
+    public Quote quote(ShipmentAddress origin, ShipmentAddress address,
+            ShipmentDimensions dimensions, String currency) {
+        return execute("quote", () -> origin == null
+                ? delegate.quote(address, dimensions, currency)
+                : delegate.quote(origin, address, dimensions, currency));
     }
 
     @Override
-    public Registration register(String shipmentId, String orderId, ShipmentAddress address,
-            ShipmentDimensions dimensions, BigDecimal codAmount, BigDecimal shippingFee, String currency) {
+    public Registration register(String shipmentId, String orderId, ShipmentAddress origin,
+            ShipmentAddress address, ShipmentDimensions dimensions, BigDecimal codAmount,
+            BigDecimal shippingFee, String currency) {
         return execute("register",
-                () -> delegate.register(shipmentId, orderId, address, dimensions, codAmount, shippingFee,
-                        currency));
+                () -> origin == null
+                        ? delegate.register(shipmentId, orderId, address, dimensions,
+                                codAmount, shippingFee, currency)
+                        : delegate.register(shipmentId, orderId, origin, address, dimensions,
+                                codAmount, shippingFee, currency));
+    }
+
+    @Override
+    public Registration registerReturn(String pickupId, String returnId,
+            ShipmentAddress customerAddress, ShipmentAddress warehouseAddress,
+            ShipmentDimensions dimensions, String currency) {
+        return execute("registerReturn", () -> delegate.registerReturn(
+                pickupId, returnId, customerAddress, warehouseAddress, dimensions, currency));
     }
 
     @Override

@@ -5,5 +5,5 @@ import com.aionn.chat.application.dto.conversation.result.ConversationResult;
 import java.util.List;
 
 public interface ListMyConversationsQueryPort {
-    List<ConversationResult> execute(String userId, boolean includeArchived, int limit);
+    List<ConversationResult> execute(String userId, boolean includeArchived, String search, int limit);
 }

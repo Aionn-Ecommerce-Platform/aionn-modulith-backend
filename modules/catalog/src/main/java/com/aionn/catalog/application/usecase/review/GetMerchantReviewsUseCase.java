@@ -20,6 +20,6 @@ public class GetMerchantReviewsUseCase implements GetMerchantReviewsInputPort {
     @Transactional(readOnly = true)
     public PageResult<ReviewResult> execute(GetMerchantReviewsQuery query) {
         return reviewResultMapper.toPageResult(
-                reviewService.getMerchantReviews(query.ownerId(), query.replied(), query.pagination()));
+                reviewService.getMerchantReviews(query.ownerId(), query.replied(), query.search(), query.pagination()));
     }
 }

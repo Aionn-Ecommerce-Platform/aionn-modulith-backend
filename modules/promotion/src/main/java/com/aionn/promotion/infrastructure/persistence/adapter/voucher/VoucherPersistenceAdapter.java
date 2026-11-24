@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
 import org.springframework.data.domain.PageRequest;
 
 @Repository
@@ -55,6 +56,15 @@ public class VoucherPersistenceAdapter implements VoucherPersistencePort {
     @Override
     public List<Voucher> findByMerchantId(String merchantId, int limit) {
         return jpa.findByMerchantIdOrderByCreatedAtDesc(merchantId, PageRequest.of(0, Math.max(1, limit))).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Voucher> searchByMerchantId(String merchantId, String search, Boolean active,
+            BigDecimal minDiscount, BigDecimal maxDiscount, int limit) {
+        return jpa.searchByMerchantId(merchantId, search, active, minDiscount, maxDiscount,
+                PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(mapper::toDomain)
                 .toList();
     }
