@@ -2,6 +2,7 @@ package com.aionn.ordering.adapter.rest.mapper;
 
 import com.aionn.ordering.adapter.rest.dto.request.*;
 import com.aionn.ordering.adapter.rest.dto.response.CartResponse;
+import com.aionn.ordering.adapter.rest.dto.response.OrderGroupResponse;
 import com.aionn.ordering.adapter.rest.dto.response.OrderResponse;
 import com.aionn.ordering.adapter.rest.dto.response.OrderReturnResponse;
 import com.aionn.ordering.adapter.rest.dto.response.ReturnItemResponse;
@@ -13,6 +14,7 @@ import com.aionn.ordering.adapter.rest.dto.response.ReturnAnalyticsResponse;
 import com.aionn.ordering.application.dto.cart.command.*;
 import com.aionn.ordering.application.dto.cart.result.CartResult;
 import com.aionn.ordering.application.dto.order.command.*;
+import com.aionn.ordering.application.dto.order.result.OrderGroupResult;
 import com.aionn.ordering.application.dto.order.result.OrderResult;
 import com.aionn.ordering.application.dto.order.result.MerchantOrderAnalyticsResult;
 import com.aionn.ordering.application.dto.order.result.PlatformOrderAnalyticsResult;
@@ -57,7 +59,10 @@ public interface OrderingDtoMapper {
         PlaceOrderCommand mapped = toPlaceOrderCommand(userId, request);
         return new PlaceOrderCommand(mapped.userId(), mapped.addressId(), mapped.paymentMethodId(),
                 mapped.currency(), mapped.shippingAddressSnapshot(), mapped.selectedSkuIds(),
-                mapped.gateway(), idempotencyKey, mapped.note(), mapped.shippingService());
+                mapped.gateway(), idempotencyKey, mapped.note(), mapped.shippingService(),
+                mapped.platformVoucherCode(), mapped.shopVoucherCode(), mapped.shippingVoucherCode(),
+                mapped.shopVoucherCodes(), mapped.notesByMerchant(),
+                mapped.shippingServicesByMerchant());
     }
 
     default ConfirmPreparationCommand toConfirmPreparationCommand(String orderId, String ownerId) {
@@ -97,6 +102,11 @@ public interface OrderingDtoMapper {
     CartResponse toResponse(CartResult result);
 
     OrderResponse toResponse(OrderResult result);
+
+    default OrderGroupResponse toResponse(OrderGroupResult result) {
+        return new OrderGroupResponse(result.groupId(),
+                result.orders().stream().map(this::toResponse).toList());
+    }
 
     OrderReturnResponse toResponse(ReturnResult result);
 

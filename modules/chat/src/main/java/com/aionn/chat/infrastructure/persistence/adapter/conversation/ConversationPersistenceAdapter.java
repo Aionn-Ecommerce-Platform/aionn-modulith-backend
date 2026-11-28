@@ -45,5 +45,17 @@ public class ConversationPersistenceAdapter implements ConversationPersistencePo
                                 && (merchantId == null || !conversation.isArchivedBy(merchantId))))
                 .toList();
     }
+
+    @Override
+    public List<Conversation> findAllForAdmin(String search, int page, int size) {
+        return jpa.findAllForAdmin(search, PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countAllForAdmin(String search) {
+        return jpa.countAllForAdmin(search);
+    }
 }
 

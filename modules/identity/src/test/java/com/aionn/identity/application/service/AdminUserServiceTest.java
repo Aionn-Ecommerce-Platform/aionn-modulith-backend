@@ -28,6 +28,7 @@ import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -156,14 +157,14 @@ class AdminUserServiceTest {
         IdentityUser user = newUser(Set.of(UserRole.BUYER, UserRole.MERCHANT));
         PageResult<IdentityUser> page = new PageResult<>(List.of(user), 0, 10, 1L);
         when(adminUserPersistencePort.findUsersWithFilters(eq(UserStatus.ACTIVE), eq(UserRole.BUYER),
-                any(OffsetPagination.class))).thenReturn(page);
+                isNull(), any(OffsetPagination.class))).thenReturn(page);
         UserListResult expected = new UserListResult(
                 List.of(new UserListResult.UserSummary(USER_ID, "alice@example.com", "Alice", UserStatus.ACTIVE,
                         List.of(UserRole.BUYER, UserRole.MERCHANT))),
                 0, 10, 1);
         when(adminResultMapper.toUserListResult(any(), eq(0), eq(10), eq(1))).thenReturn(expected);
 
-        UserListResult result = adminUserService.listUsers(UserStatus.ACTIVE, UserRole.BUYER, 0, 10);
+        UserListResult result = adminUserService.listUsers(UserStatus.ACTIVE, UserRole.BUYER, null, 0, 10);
 
         assertThat(result).isEqualTo(expected);
     }

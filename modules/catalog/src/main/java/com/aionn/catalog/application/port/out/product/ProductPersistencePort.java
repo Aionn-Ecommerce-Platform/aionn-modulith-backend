@@ -52,6 +52,10 @@ public interface ProductPersistencePort {
 
     long countByStatus(ProductStatus status);
 
+    List<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination);
+
+    long countByStatus(ProductStatus status, String search);
+
     List<Product> findAllBySkuIds(Collection<String> skuIds);
 
     boolean existsByBrandIdAndStatus(String brandId, ProductStatus status);

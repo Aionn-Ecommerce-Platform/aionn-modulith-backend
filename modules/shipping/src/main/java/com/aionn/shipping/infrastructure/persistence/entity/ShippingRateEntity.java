@@ -54,9 +54,6 @@ public class ShippingRateEntity {
     @Column(name = "max_fee", precision = 18, scale = 2)
     private BigDecimal maxFee;
 
-    @Column(name = "free_shipping_threshold", precision = 18, scale = 2)
-    private BigDecimal freeShippingThreshold;
-
     @Column(name = "express_extra_fee", precision = 18, scale = 2, nullable = false)
     private BigDecimal expressExtraFee;
 

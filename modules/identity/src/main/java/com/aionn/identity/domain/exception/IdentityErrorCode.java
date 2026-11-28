@@ -86,6 +86,7 @@ public enum IdentityErrorCode {
 	CONSENT_NOT_FOUND("IDENTITY_601", "Consent record not found"),
 	INVALID_IP_ADDRESS("IDENTITY_602", "Invalid IP address format"),
 	CONSENT_VERSION_MISMATCH("IDENTITY_603", "Consent version is outdated"),
+	CONSENT_REQUIRED("IDENTITY_604", "Terms of service and privacy policy consent is required"),
 
 	FEEDBACK_NOT_FOUND("IDENTITY_701", "Feedback not found");
 

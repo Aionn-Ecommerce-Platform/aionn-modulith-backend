@@ -392,10 +392,12 @@ public class ProductController {
         @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
         @Operation(summary = "List products pending review")
         public ResponseEntity<ApiResponse<List<ProductResponse>>> listPendingReviews(
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
                 PageResult<ProductResult> results = listProductsByStatusInputPort.execute(
-                                productDtoMapper.toListByStatusQuery(ProductStatus.PENDING_REVIEW, page, size));
+                                productDtoMapper.toListByStatusQuery(
+                                                ProductStatus.PENDING_REVIEW, search, page, size));
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
                                 productDtoMapper.toResponses(results.content()),
                                 PageMetadata.of(results.page(), results.size(), results.totalElements()),

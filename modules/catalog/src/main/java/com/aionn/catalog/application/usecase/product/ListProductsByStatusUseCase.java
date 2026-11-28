@@ -21,7 +21,8 @@ public class ListProductsByStatusUseCase implements ListProductsByStatusInputPor
     @Override
     @Transactional(readOnly = true)
     public PageResult<ProductResult> execute(ListProductsByStatusQuery query) {
-        PageResult<Product> page = productService.listByStatus(query.status(), query.pagination());
+        PageResult<Product> page = productService.listByStatus(
+                query.status(), query.search(), query.pagination());
         return productResultMapper.toPageResult(page);
     }
 }

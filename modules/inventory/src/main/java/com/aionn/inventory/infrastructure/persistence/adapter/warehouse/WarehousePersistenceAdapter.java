@@ -57,6 +57,19 @@ public class WarehousePersistenceAdapter implements WarehousePersistencePort {
     }
 
     @Override
+    public PageResult<Warehouse> searchAll(String status, String search, OffsetPagination pagination) {
+        var page = jpa.searchAll(
+                        status != null && !status.isBlank() ? status : "",
+                        search != null && !search.isBlank()
+                                ? "%" + search.trim().toLowerCase() + "%"
+                                : "%",
+                        PageRequest.of(pagination.page(), pagination.size()))
+                .map(mapper::toDomain);
+        return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(),
+                page.getNumberOfElements(), page.getTotalElements());
+    }
+
+    @Override
     public long countByMerchant(String merchantId) {
         return jpa.countByMerchantId(merchantId);
     }

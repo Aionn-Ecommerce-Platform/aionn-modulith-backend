@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.Map;
 
 public record PlaceOrderRequest(
         @NotBlank String addressId,
@@ -21,5 +22,11 @@ public record PlaceOrderRequest(
         @Size(max = 1000, message = "note must be at most 1000 characters")
         String note,
         @Size(max = 20, message = "shippingService must be at most 20 characters")
-        String shippingService) {
+        String shippingService,
+        @Size(max = 50) String platformVoucherCode,
+        @Size(max = 50) String shopVoucherCode,
+        Map<String, String> shopVoucherCodes,
+        Map<String, String> notesByMerchant,
+        Map<String, String> shippingServicesByMerchant,
+        @Size(max = 50) String shippingVoucherCode) {
 }

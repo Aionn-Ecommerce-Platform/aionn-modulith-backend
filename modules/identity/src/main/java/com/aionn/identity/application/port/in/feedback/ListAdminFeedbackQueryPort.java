@@ -6,5 +6,5 @@ import com.aionn.identity.domain.valueobject.FeedbackStatus;
 
 public interface ListAdminFeedbackQueryPort {
 
-    PageResult<FeedbackResult> execute(FeedbackStatus status, int page, int size);
+    PageResult<FeedbackResult> execute(FeedbackStatus status, String search, int page, int size);
 }

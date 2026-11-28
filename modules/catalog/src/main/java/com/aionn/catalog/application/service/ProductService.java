@@ -439,6 +439,13 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
+    public PageResult<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination) {
+        List<Product> content = productPersistencePort.listByStatus(status, search, pagination);
+        long total = productPersistencePort.countByStatus(status, search);
+        return new PageResult<>(content, pagination.page(), pagination.size(), total);
+    }
+
+    @Transactional(readOnly = true)
     public List<Product> getRelatedProducts(String productId, int limit) {
         Product product = required(productId);
         return productPersistencePort.findRelatedProducts(

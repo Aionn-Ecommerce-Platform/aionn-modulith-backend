@@ -101,6 +101,7 @@ class AgentIdentityControllerWebTest {
         Instant now = Instant.now();
         return new AgentIdentityResult(
                 agentId,
+                "Test Agent",
                 apiKey,
                 "{\"scopes\":[\"orders:read\"]}",
                 "ACTIVE",
@@ -116,6 +117,7 @@ class AgentIdentityControllerWebTest {
         Instant now = Instant.now();
         return new AgentIdentityResponse(
                 agentId,
+                "Test Agent",
                 apiKey,
                 "{\"scopes\":[\"orders:read\"]}",
                 "ACTIVE",
@@ -249,10 +251,10 @@ class AgentIdentityControllerWebTest {
     @Test
     void suspendSuspendsAgent() throws Exception {
         AgentIdentityResult result = new AgentIdentityResult(
-                "agent-1", null, "{}", "SUSPENDED",
+                "agent-1", "Test Agent", null, "{}", "SUSPENDED",
                 Instant.now().plus(Duration.ofDays(30)), Instant.now());
         AgentIdentityResponse response = new AgentIdentityResponse(
-                "agent-1", null, "{}", "SUSPENDED",
+                "agent-1", "Test Agent", null, "{}", "SUSPENDED",
                 Instant.now().plus(Duration.ofDays(30)), Instant.now());
         SuspendAgentCommand command = new SuspendAgentCommand("alice@example.com", "agent-1");
 

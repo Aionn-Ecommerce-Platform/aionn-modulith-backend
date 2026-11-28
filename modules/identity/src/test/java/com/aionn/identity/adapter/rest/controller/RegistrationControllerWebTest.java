@@ -164,7 +164,8 @@ class RegistrationControllerWebTest {
                         "alice",
                         "verify-token",
                         "198.51.100.20",
-                        "JUnit/1.0"));
+                        "JUnit/1.0",
+                        true));
         when(completeRegistrationInputPort.execute(any())).thenReturn(result);
         when(registrationDtoMapper.toAuthTokenResponse(result)).thenReturn(authTokenResponse);
         when(authTokenResponseHandler.success(authTokenResponse, "mobile", "Registration completed!"))
@@ -179,7 +180,8 @@ class RegistrationControllerWebTest {
                                 {
                                   "password": "Password1!",
                                   "username": "alice",
-                                  "verificationToken": "verify-token"
+                                  "verificationToken": "verify-token",
+                                  "acceptedTerms": true
                                 }
                                 """))
                 .andExpect(status().isOk())
@@ -190,7 +192,7 @@ class RegistrationControllerWebTest {
 
         verify(registrationDtoMapper).toCompleteCommand(
                 "reg-1",
-                new CompleteRegistrationRequest("Password1!", "alice", "verify-token"),
+                new CompleteRegistrationRequest("Password1!", "alice", "verify-token", true),
                 "198.51.100.20",
                 "JUnit/1.0");
         verify(authTokenResponseHandler).success(authTokenResponse, "mobile", "Registration completed!");

@@ -40,6 +40,18 @@ public interface UserRepository extends JpaRepository<UserEntity, String> {
                         @Param("role") UserRole role,
                         Pageable pageable);
 
+        @Query("SELECT u FROM UserEntity u " +
+                        "WHERE (:status IS NULL OR u.status = :status) " +
+                        "AND (:role IS NULL OR :role MEMBER OF u.roles) " +
+                        "AND (LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')) " +
+                        "OR LOWER(u.displayName) LIKE LOWER(CONCAT('%', :search, '%')) " +
+                        "OR LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+                        "ORDER BY u.createdAt DESC")
+        Page<UserEntity> findUsersWithFiltersAndSearch(@Param("status") UserStatus status,
+                        @Param("role") UserRole role,
+                        @Param("search") String search,
+                        Pageable pageable);
+
         @Query("SELECT u.createdAt FROM UserEntity u WHERE u.createdAt >= :from AND u.createdAt < :to")
         List<Instant> findCreatedAtBetween(@Param("from") Instant from,
                         @Param("to") Instant to);
@@ -64,6 +76,10 @@ public interface UserRepository extends JpaRepository<UserEntity, String> {
 
         @Query("SELECT r AS role, COUNT(u) AS cnt FROM UserEntity u JOIN u.roles r GROUP BY r")
         List<RoleCount> countByRole();
+
+        @Query("SELECT u FROM UserEntity u WHERE :role MEMBER OF u.roles AND u.status = :status AND u.deletedAt IS NULL")
+        List<UserEntity> findActiveByRole(@Param("role") UserRole role,
+                        @Param("status") UserStatus status);
 
         interface StatusCount {
                 UserStatus getStatus();

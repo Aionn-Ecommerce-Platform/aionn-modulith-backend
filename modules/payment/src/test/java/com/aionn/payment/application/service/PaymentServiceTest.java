@@ -562,6 +562,72 @@ class PaymentServiceTest {
         }
 
         @Test
+        void initiateGroupPaymentSumsOrderTotalsAndUsesGroupId() {
+                when(paymentPersistencePort.findByIdempotencyKey("idem-group"))
+                                .thenReturn(Optional.empty());
+                when(orderQueryPort.findOrderSummary("o1")).thenReturn(Optional.of(
+                                orderSummary("o1", "u1", new BigDecimal("100"), "VND")));
+                when(orderQueryPort.findOrderSummary("o2")).thenReturn(Optional.of(
+                                orderSummary("o2", "u1", new BigDecimal("200"), "VND")));
+                when(paymentPersistencePort.findByOrderId("group-1")).thenReturn(List.of());
+                when(paymentPersistencePort.save(any(Payment.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.authorize(any())).thenReturn(
+                                new PaymentProviderClient.Authorization(
+                                                false, null, "https://stripe.example/pay", null, null));
+
+                PaymentInitiation result = service.initiate(new InitiatePaymentCommand(
+                                "group-1", "u1", null, PaymentGatewayKind.STRIPE, "idem-group",
+                                List.of("o1", "o2"), "group-1"));
+
+                assertThat(result.payment().getOrderId()).isEqualTo("group-1");
+                assertThat(result.payment().getAmount().amount())
+                                .isEqualByComparingTo(new BigDecimal("300"));
+                assertThat(result.payment().getAmount().currency()).isEqualTo("VND");
+
+                ArgumentCaptor<PaymentProviderClient.AuthorizationRequest> captor =
+                                ArgumentCaptor.forClass(PaymentProviderClient.AuthorizationRequest.class);
+                verify(providerClient).authorize(captor.capture());
+                assertThat(captor.getValue().orderId()).isEqualTo("group-1");
+                assertThat(captor.getValue().amount()).isEqualByComparingTo(new BigDecimal("300"));
+                assertThat(captor.getValue().merchantId()).isEqualTo("merchant-1");
+        }
+
+        @Test
+        void initiateGroupPaymentRejectsMixedCurrencies() {
+                when(paymentPersistencePort.findByIdempotencyKey("idem-group-mixed"))
+                                .thenReturn(Optional.empty());
+                when(orderQueryPort.findOrderSummary("o1")).thenReturn(Optional.of(
+                                orderSummary("o1", "u1", new BigDecimal("100"), "VND")));
+                when(orderQueryPort.findOrderSummary("o2")).thenReturn(Optional.of(
+                                orderSummary("o2", "u1", new BigDecimal("200"), "USD")));
+
+                assertThatThrownBy(() -> service.initiate(new InitiatePaymentCommand(
+                                "group-1", "u1", null, PaymentGatewayKind.STRIPE,
+                                "idem-group-mixed", List.of("o1", "o2"), "group-1")))
+                                .isInstanceOf(PaymentException.class)
+                                .extracting("errorCode")
+                                .isEqualTo(PaymentErrorCode.INVALID_ARGUMENT.getCode());
+                verify(paymentPersistencePort, never()).save(any());
+        }
+
+        @Test
+        void initiateGroupPaymentRejectsOrderOwnedByAnotherUser() {
+                when(paymentPersistencePort.findByIdempotencyKey("idem-group-foreign"))
+                                .thenReturn(Optional.empty());
+                when(orderQueryPort.findOrderSummary("o1")).thenReturn(Optional.of(
+                                orderSummary("o1", "someone-else", new BigDecimal("100"), "VND")));
+
+                assertThatThrownBy(() -> service.initiate(new InitiatePaymentCommand(
+                                "group-1", "u1", null, PaymentGatewayKind.STRIPE,
+                                "idem-group-foreign", List.of("o1", "o2"), "group-1")))
+                                .isInstanceOf(PaymentException.class)
+                                .extracting("errorCode")
+                                .isEqualTo(PaymentErrorCode.PAYMENT_NOT_FOUND.getCode());
+        }
+
+        @Test
         void initiateRejectsConcurrentWinnerWithDifferentOrder() {
                 Payment otherOrder = Payment.initiate("p-other", "o-other", "u1", null,
                                 Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,

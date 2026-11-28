@@ -16,6 +16,7 @@ import com.aionn.catalog.application.dto.review.command.SubmitReviewCommand;
 import com.aionn.catalog.application.dto.review.command.UpdateReviewCommand;
 import com.aionn.catalog.application.dto.review.query.CheckReviewEligibilityQuery;
 import com.aionn.catalog.application.dto.review.query.GetAdminProductReviewsQuery;
+import com.aionn.catalog.application.dto.review.query.GetAdminReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetMerchantReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetMyReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetProductRatingSummaryQuery;
@@ -23,6 +24,7 @@ import com.aionn.catalog.application.dto.review.query.GetReportedReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetReviewsByProductQuery;
 import com.aionn.catalog.application.dto.review.result.ReviewResult;
 import com.aionn.catalog.application.dto.review.result.ReviewEligibilityResult;
+import com.aionn.catalog.domain.valueobject.ReviewStatus;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import org.mapstruct.Mapper;
 
@@ -82,6 +84,13 @@ public interface ReviewDtoMapper {
 
     default GetReportedReviewsQuery toReportedReviewsQuery(int page, int size) {
         return new GetReportedReviewsQuery(OffsetPagination.of(page, size));
+    }
+
+    default GetAdminReviewsQuery toAdminReviewsQuery(String search, ReviewStatus status, Integer rating,
+            int page, int size) {
+        return new GetAdminReviewsQuery(
+                search == null || search.isBlank() ? null : search.trim(),
+                status, rating, OffsetPagination.of(page, size));
     }
 
     default GetAdminProductReviewsQuery toAdminProductReviewsQuery(String productId, int page, int size) {

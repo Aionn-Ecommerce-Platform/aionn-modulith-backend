@@ -1,6 +1,7 @@
 package com.aionn.ordering.adapter.rest.controller;
 
 import com.aionn.ordering.adapter.rest.dto.request.*;
+import com.aionn.ordering.adapter.rest.dto.response.OrderGroupResponse;
 import com.aionn.ordering.adapter.rest.dto.response.OrderResponse;
 import com.aionn.ordering.adapter.rest.dto.response.MerchantOrderAnalyticsResponse;
 import com.aionn.ordering.adapter.rest.dto.response.PlatformOrderAnalyticsResponse;
@@ -48,6 +49,7 @@ import java.util.Map;
 public class OrderController {
 
         private final PlaceOrderInputPort placeOrderInputPort;
+        private final PlaceOrderGroupInputPort placeOrderGroupInputPort;
         private final ConfirmPreparationInputPort confirmPreparationInputPort;
         private final CancelOrderInputPort cancelOrderInputPort;
         private final RejectOrderInputPort rejectOrderInputPort;
@@ -57,6 +59,7 @@ public class OrderController {
         private final ConfirmDeliveredInputPort confirmDeliveredInputPort;
         private final GetOrderInputPort getOrderInputPort;
         private final ListOrdersInputPort listOrdersInputPort;
+        private final AdminListOrdersInputPort adminListOrdersInputPort;
 private final OrderService orderService;
         private final GetMerchantOrderAnalyticsInputPort getMerchantOrderAnalyticsInputPort;
         private final GetPlatformOrderAnalyticsInputPort getPlatformOrderAnalyticsInputPort;
@@ -75,6 +78,20 @@ private final OrderService orderService;
                                 placeOrderInputPort.execute(
                                                 dtoMapper.toPlaceOrderCommand(userId, idempotencyKey, request)));
                 return ApiResponse.createdResponse("Order placed", response);
+        }
+
+        @PostMapping("/group")
+        @IdempotentRequest(ttlSeconds = 300)
+        @PreAuthorize("isAuthenticated()")
+        @Operation(summary = "Place a multi-merchant order group (one payment for all shops)")
+        public ResponseEntity<ApiResponse<OrderGroupResponse>> placeGroup(
+                        @CurrentUserId String userId,
+                        @RequestHeader("Idempotency-Key") String idempotencyKey,
+                        @Valid @RequestBody PlaceOrderRequest request) {
+                OrderGroupResponse response = dtoMapper.toResponse(
+                                placeOrderGroupInputPort.execute(
+                                                dtoMapper.toPlaceOrderCommand(userId, idempotencyKey, request)));
+                return ApiResponse.createdResponse("Order group placed", response);
         }
 
         @PostMapping("/{orderId}/confirm-preparation")
@@ -215,6 +232,24 @@ private final OrderService orderService;
                         @RequestParam(defaultValue = "5") @Min(1) @Max(100) int limit) {
                 List<TopProductResult> result = getTopProductsInputPort.execute(ownerId, from, to, limit);
                 return ResponseEntity.ok(ApiResponse.success(dtoMapper.toTopProductResponses(result), "Top products fetched"));
+        }
+
+        @GetMapping("/admin")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "List all orders (platform admin)")
+        public ResponseEntity<ApiResponse<List<OrderResponse>>> listForAdmin(
+                        @RequestParam(required = false) String status,
+                        @RequestParam(required = false) String search,
+                        @RequestParam(defaultValue = "0") @Min(0) int page,
+                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+                OrderPageResult result = adminListOrdersInputPort.execute(status, search, page, size);
+                List<OrderResponse> responses = result.content().stream()
+                                .map(dtoMapper::toResponse)
+                                .toList();
+                return ResponseEntity.ok(ApiResponse.successWithPaging(
+                                responses,
+                                PageMetadata.of(page, size, result.totalElements()),
+                                "Orders fetched"));
         }
 
         @GetMapping("/admin/analytics")

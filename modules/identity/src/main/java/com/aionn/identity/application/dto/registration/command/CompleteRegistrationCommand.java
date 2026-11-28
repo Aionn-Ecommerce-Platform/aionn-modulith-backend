@@ -8,11 +8,12 @@ public record CompleteRegistrationCommand(
                 String username,
                 String verificationToken,
                 String ipAddress,
-                String userAgent) implements Command {
+                String userAgent,
+                boolean acceptedTerms) implements Command {
     @Override
     public String toString() {
-        return "CompleteRegistrationCommand[regId=%s, credential=***, username=%s, verificationToken=***, ipAddress=%s, userAgent=%s]"
-                .formatted(regId, username, ipAddress, userAgent);
+        return "CompleteRegistrationCommand[regId=%s, credential=***, username=%s, verificationToken=***, ipAddress=%s, userAgent=%s, acceptedTerms=%s]"
+                .formatted(regId, username, ipAddress, userAgent, acceptedTerms);
     }
 }
 

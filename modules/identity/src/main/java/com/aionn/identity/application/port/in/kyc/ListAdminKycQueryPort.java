@@ -7,5 +7,5 @@ import java.util.List;
 
 public interface ListAdminKycQueryPort {
 
-    List<KycResult> execute(KycStatus status, int limit);
+    List<KycResult> execute(KycStatus status, String search, int limit);
 }

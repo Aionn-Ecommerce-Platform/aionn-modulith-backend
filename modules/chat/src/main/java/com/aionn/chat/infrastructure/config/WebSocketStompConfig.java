@@ -1,6 +1,7 @@
 package com.aionn.chat.infrastructure.config;
 
 import com.aionn.chat.application.port.out.ConversationPersistencePort;
+import com.aionn.chat.application.service.ChatParticipantResolver;
 import com.aionn.chat.domain.exception.ChatErrorCode;
 import com.aionn.chat.domain.exception.ChatException;
 import com.aionn.chat.domain.model.Conversation;
@@ -42,6 +43,7 @@ public class WebSocketStompConfig implements WebSocketMessageBrokerConfigurer {
 
     private final StompPrincipalResolver principalResolver;
     private final ConversationPersistencePort conversationPersistencePort;
+    private final ChatParticipantResolver participantResolver;
     private final ChatWebSocketProperties properties;
 
     @Override
@@ -111,7 +113,8 @@ public class WebSocketStompConfig implements WebSocketMessageBrokerConfigurer {
             if (conversation.isEmpty()) {
                 throw new ChatException(ChatErrorCode.CONVERSATION_NOT_FOUND);
             }
-            conversation.get().requireParticipant(principal.getName());
+            conversation.get().requireParticipant(
+                    participantResolver.resolve(principal.getName(), conversation.get()));
             return message;
         }
     }

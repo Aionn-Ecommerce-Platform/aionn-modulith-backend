@@ -48,6 +48,26 @@ public class OrderPersistenceAdapter implements OrderPersistencePort {
     }
 
     @Override
+    public List<Order> findByParentOrderId(String parentOrderId) {
+        if (parentOrderId == null || parentOrderId.isBlank()) {
+            return List.of();
+        }
+        return jpa.findByParentOrderIdOrderByCreatedAtAsc(parentOrderId).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findByParentOrderIdForUpdate(String parentOrderId) {
+        if (parentOrderId == null || parentOrderId.isBlank()) {
+            return List.of();
+        }
+        return jpa.findByParentOrderIdForUpdate(parentOrderId).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Order> findByUser(String userId, int limit) {
         return jpa.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(mapper::toDomain)
@@ -191,6 +211,42 @@ public class OrderPersistenceAdapter implements OrderPersistencePort {
                 pattern,
                 fromValue,
                 toValue);
+    }
+
+    @Override
+    public List<Order> searchAdminOrders(
+            List<String> statuses,
+            String search,
+            int page,
+            int limit) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim().toLowerCase();
+        boolean hasSearch = normalizedSearch != null;
+        String pattern = hasSearch ? "%" + normalizedSearch + "%" : "";
+        boolean hasStatuses = statuses != null && !statuses.isEmpty();
+        return jpa.searchAdminOrders(
+                        hasStatuses,
+                        hasStatuses ? statuses : List.of("__NONE__"),
+                        hasSearch,
+                        pattern,
+                        PageRequest.of(Math.max(0, page), Math.max(1, limit)))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countSearchAdminOrders(
+            List<String> statuses,
+            String search) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim().toLowerCase();
+        boolean hasSearch = normalizedSearch != null;
+        String pattern = hasSearch ? "%" + normalizedSearch + "%" : "";
+        boolean hasStatuses = statuses != null && !statuses.isEmpty();
+        return jpa.countSearchAdminOrders(
+                hasStatuses,
+                hasStatuses ? statuses : List.of("__NONE__"),
+                hasSearch,
+                pattern);
     }
 
     @Override

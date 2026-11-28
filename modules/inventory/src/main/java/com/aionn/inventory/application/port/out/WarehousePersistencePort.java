@@ -19,6 +19,8 @@ public interface WarehousePersistencePort {
     PageResult<Warehouse> searchByMerchant(
             String merchantId, String status, String search, OffsetPagination pagination);
 
+    PageResult<Warehouse> searchAll(String status, String search, OffsetPagination pagination);
+
     long countByMerchant(String merchantId);
 
     long countByMerchantAndStatus(String merchantId, WarehouseStatus status);

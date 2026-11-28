@@ -7,6 +7,7 @@ import java.time.Instant;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AgentIdentityResponse(
         String agentId,
+        String name,
         String apiKey,
         String permissions,
         String status,

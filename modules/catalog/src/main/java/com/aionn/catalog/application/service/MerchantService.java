@@ -20,7 +20,11 @@ import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.catalog.application.port.out.settings.CatalogSettingsPort;
 import com.aionn.catalog.application.dto.common.PageResult;
 import com.aionn.catalog.application.dto.merchant.command.UpdateMerchantCommissionRateCommand;
+import com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -133,6 +137,22 @@ public class MerchantService {
         Merchant saved = merchantPersistencePort.save(merchant);
         eventPublisher.publish(merchant.pullEvents());
         return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public MerchantAnalyticsResult adminAnalytics(LocalDate from, LocalDate to) {
+        Instant start = from.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant end = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        List<MerchantAnalyticsResult.SignupPoint> trend = merchantPersistencePort
+                .countSignupsByDay(start, end).stream()
+                .map(point -> new MerchantAnalyticsResult.SignupPoint(point.date(), point.count()))
+                .toList();
+        return new MerchantAnalyticsResult(
+                merchantPersistencePort.count(),
+                merchantPersistencePort.countByStatus("ACTIVE"),
+                merchantPersistencePort.countByStatus("SUSPENDED"),
+                merchantPersistencePort.countByStatus("CLOSED"),
+                trend);
     }
 
     private Merchant required(String merchantId) {

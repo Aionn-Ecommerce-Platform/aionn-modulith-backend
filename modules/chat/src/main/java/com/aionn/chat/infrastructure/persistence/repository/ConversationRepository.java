@@ -15,7 +15,9 @@ public interface ConversationRepository extends JpaRepository<ConversationEntity
 
     @Query(value = """
             SELECT * FROM chat_conversations c
-             WHERE (c.buyer_id = :userId OR (:merchantId IS NOT NULL AND c.merchant_id = :merchantId))
+             WHERE (c.buyer_id = :userId
+                OR (:merchantId IS NOT NULL AND c.merchant_id = :merchantId)
+                OR c.participants @> jsonb_build_array(jsonb_build_object('userId', :userId)))
                AND (:search IS NULL
                     OR c.last_message_preview ILIKE CONCAT('%', :search, '%')
                     OR c.participants::text ILIKE CONCAT('%', :search, '%'))
@@ -25,5 +27,27 @@ public interface ConversationRepository extends JpaRepository<ConversationEntity
             @Param("merchantId") String merchantId,
             @Param("search") String search,
             Pageable pageable);
+
+    @Query(value = """
+            SELECT * FROM chat_conversations c
+             WHERE (:search IS NULL
+                    OR c.last_message_preview ILIKE CONCAT('%', :search, '%')
+                    OR c.participants::text ILIKE CONCAT('%', :search, '%')
+                    OR c.buyer_id ILIKE CONCAT('%', :search, '%')
+                    OR c.merchant_id ILIKE CONCAT('%', :search, '%'))
+             ORDER BY c.last_message_at DESC NULLS LAST, c.created_at DESC
+            """, nativeQuery = true)
+    List<ConversationEntity> findAllForAdmin(@Param("search") String search,
+            Pageable pageable);
+
+    @Query(value = """
+            SELECT COUNT(*) FROM chat_conversations c
+             WHERE (:search IS NULL
+                    OR c.last_message_preview ILIKE CONCAT('%', :search, '%')
+                    OR c.participants::text ILIKE CONCAT('%', :search, '%')
+                    OR c.buyer_id ILIKE CONCAT('%', :search, '%')
+                    OR c.merchant_id ILIKE CONCAT('%', :search, '%'))
+            """, nativeQuery = true)
+    long countAllForAdmin(@Param("search") String search);
 }
 

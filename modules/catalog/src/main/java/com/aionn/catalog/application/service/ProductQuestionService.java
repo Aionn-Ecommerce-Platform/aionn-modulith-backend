@@ -34,6 +34,9 @@ public class ProductQuestionService {
                     "Questions are only open on published products");
         }
         String text = requireText(question, "Question");
+        if (productQuestionPersistencePort.existsByProductIdAndUserId(productId, userId)) {
+            throw new CatalogException(CatalogErrorCode.QUESTION_ALREADY_EXISTS);
+        }
         var now = clock.instant();
         var saved = productQuestionPersistencePort.save(new ProductQuestionPersistencePort.Question(
                 IdGenerator.ulid(), productId, userId, text, null, null, null, now, now));

@@ -122,6 +122,46 @@ public class Order extends AggregateRoot {
             Money shippingFee,
             Money merchandiseSubtotal,
             Instant now) {
+        return place(null, orderId, orderSn, userId, merchantId, proposalId, paymentMethodId,
+                currency, items, address, shippingFee, merchandiseSubtotal, now);
+    }
+
+    /**
+     * Places a sub-order that belongs to a multi-merchant checkout group. The
+     * {@code parentOrderId} is the group id shared by every sub-order and is also
+     * the id used by the single group payment.
+     */
+    public static Order placeInGroup(
+            String parentOrderId,
+            String orderId,
+            String userId,
+            String merchantId,
+            String proposalId,
+            String paymentMethodId,
+            String currency,
+            List<OrderItem> items,
+            ShippingAddress address,
+            Money shippingFee,
+            Money merchandiseSubtotal,
+            Instant now) {
+        return place(parentOrderId, orderId, null, userId, merchantId, proposalId, paymentMethodId,
+                currency, items, address, shippingFee, merchandiseSubtotal, now);
+    }
+
+    private static Order place(
+            String parentOrderId,
+            String orderId,
+            String orderSn,
+            String userId,
+            String merchantId,
+            String proposalId,
+            String paymentMethodId,
+            String currency,
+            List<OrderItem> items,
+            ShippingAddress address,
+            Money shippingFee,
+            Money merchandiseSubtotal,
+            Instant now) {
         if (items == null || items.isEmpty()) {
             throw new OrderingException(OrderingErrorCode.CART_EMPTY);
         }
@@ -137,7 +177,7 @@ public class Order extends AggregateRoot {
         Order order = new Order(
                 orderId,
                 effectiveOrderSn,
-                null,
+                parentOrderId,
                 userId,
                 merchantId,
                 proposalId,

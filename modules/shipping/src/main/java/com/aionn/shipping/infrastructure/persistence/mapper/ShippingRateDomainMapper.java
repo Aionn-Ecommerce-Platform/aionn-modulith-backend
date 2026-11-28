@@ -11,7 +11,7 @@ public class ShippingRateDomainMapper {
         return new ShippingRate(
                 e.getRateId(), e.getZoneCode(), e.getBaseFee(), e.getCurrency(), e.getCondition(),
                 e.getBaseWeightGram(), e.getStepWeightGram(), e.getStepFee(), e.getMaxFee(),
-                e.getFreeShippingThreshold(), e.getExpressExtraFee(), e.getExpressEtaDays(),
+                null, e.getExpressExtraFee(), e.getExpressEtaDays(),
                 e.getCreatedAt(), e.getUpdatedAt());
     }
 
@@ -28,7 +28,6 @@ public class ShippingRateDomainMapper {
         entity.setStepWeightGram(r.getStepWeightGram());
         entity.setStepFee(r.getStepFee());
         entity.setMaxFee(r.getMaxFee());
-        entity.setFreeShippingThreshold(r.getFreeShippingThreshold());
         entity.setExpressExtraFee(r.getExpressExtraFee());
         entity.setExpressEtaDays(r.getExpressEtaDays());
         return entity;

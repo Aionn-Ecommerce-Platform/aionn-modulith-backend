@@ -33,8 +33,9 @@ public interface AdminUserDtoMapper {
 
     UpdateUserStatusCommand toUpdateStatusCommand(String userId, UpdateUserStatusRequest request);
 
-    default ListUsersQuery toListUsersQuery(UserStatus status, UserRole role, int page, int size) {
-        return new ListUsersQuery(status, role, page, size);
+    default ListUsersQuery toListUsersQuery(UserStatus status, UserRole role, String search,
+            int page, int size) {
+        return new ListUsersQuery(status, role, search, page, size);
     }
 
     default GetUserQuery toGetUserQuery(String userId) {

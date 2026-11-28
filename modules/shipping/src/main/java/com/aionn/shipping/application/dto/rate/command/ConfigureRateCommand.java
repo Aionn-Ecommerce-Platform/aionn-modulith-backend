@@ -13,11 +13,10 @@ public record ConfigureRateCommand(
         Integer stepWeightGram,
         BigDecimal stepFee,
         BigDecimal maxFee,
-        BigDecimal freeShippingThreshold,
         BigDecimal expressExtraFee,
         Integer expressEtaDays) implements Command {
 
     public ConfigureRateCommand(String zoneCode, BigDecimal baseFee, String currency, String condition) {
-        this(zoneCode, baseFee, currency, condition, null, null, null, null, null, null, null);
+        this(zoneCode, baseFee, currency, condition, null, null, null, null, null, null);
     }
 }

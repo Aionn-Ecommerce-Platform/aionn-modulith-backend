@@ -11,6 +11,7 @@ import com.aionn.identity.application.dto.auth.command.UnlinkSocialCommand;
 import com.aionn.identity.application.dto.auth.result.SocialLinkResult;
 import com.aionn.identity.application.port.in.auth.LinkSocialInputPort;
 import com.aionn.identity.application.port.in.auth.UnlinkSocialInputPort;
+import com.aionn.identity.application.port.in.auth.GetSocialLinksQueryPort;
 import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
 import com.aionn.platform.infrastructure.web.ClientIpResolver;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,8 @@ class SocialControllerWebTest {
         @Mock
         private UnlinkSocialInputPort unlinkSocialInputPort;
         @Mock
+        private GetSocialLinksQueryPort getSocialLinksQueryPort;
+        @Mock
         private AuthDtoMapper authDtoMapper;
 
         private MockMvc mockMvc;
@@ -48,7 +51,7 @@ class SocialControllerWebTest {
         @BeforeEach
         void setUp() {
                 SocialController controller = new SocialController(linkSocialInputPort, unlinkSocialInputPort,
-                                authDtoMapper);
+                                getSocialLinksQueryPort, authDtoMapper);
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new IdentityExceptionHandler())
@@ -116,6 +119,33 @@ class SocialControllerWebTest {
                                 .andExpect(status().isUnauthorized());
 
                 verifyNoInteractions(linkSocialInputPort);
+        }
+
+        @Test
+        void listSocialLinksReturnsLinkedProviders() throws Exception {
+                Instant now = Instant.now();
+                SocialLinkResult result = new SocialLinkResult("GOOGLE", "google-sub-id-456", now);
+                SocialLinkResponse response = new SocialLinkResponse("GOOGLE", "google-sub-id-456", now);
+
+                when(getSocialLinksQueryPort.execute("alice@example.com")).thenReturn(java.util.List.of(result));
+                when(authDtoMapper.toSocialLinkResponses(java.util.List.of(result)))
+                                .thenReturn(java.util.List.of(response));
+
+                mockMvc.perform(get("/api/v1/auth/social-links")
+                                .with(user("alice@example.com").roles("USER")))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data[0].provider").value("GOOGLE"))
+                                .andExpect(jsonPath("$.data[0].providerUserId").value("google-sub-id-456"));
+
+                verify(getSocialLinksQueryPort).execute("alice@example.com");
+        }
+
+        @Test
+        void listSocialLinksWithoutAuthenticationReturns401() throws Exception {
+                mockMvc.perform(get("/api/v1/auth/social-links"))
+                                .andExpect(status().isUnauthorized());
+
+                verifyNoInteractions(getSocialLinksQueryPort);
         }
 
         @Test

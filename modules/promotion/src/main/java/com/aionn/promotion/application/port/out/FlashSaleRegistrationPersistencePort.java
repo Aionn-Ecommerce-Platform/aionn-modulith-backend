@@ -19,7 +19,7 @@ public interface FlashSaleRegistrationPersistencePort {
 
     List<FlashSaleRegistration> findByCampaign(String campaignId, FlashSaleRegistrationStatus status, int limit);
 
-    List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, int limit);
+    List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, String search, int limit);
 
     /**
      * Returns approved registrations for any of the given SKU ids — used by catalog

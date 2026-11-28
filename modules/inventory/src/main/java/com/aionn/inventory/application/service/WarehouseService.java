@@ -107,6 +107,12 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
+    public PageResult<Warehouse> searchAll(
+            String status, String search, OffsetPagination pagination) {
+        return warehousePersistencePort.searchAll(status, search, pagination);
+    }
+
+    @Transactional(readOnly = true)
     public WarehouseStatsResult statsByOwner(String ownerId) {
         return new WarehouseStatsResult(
                 warehousePersistencePort.countByMerchant(ownerId),

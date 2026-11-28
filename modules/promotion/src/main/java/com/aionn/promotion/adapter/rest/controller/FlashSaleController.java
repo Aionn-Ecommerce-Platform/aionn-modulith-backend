@@ -123,10 +123,12 @@ public class FlashSaleController {
         @Operation(summary = "Admin lists registrations by status")
         public ResponseEntity<ApiResponse<List<FlashSaleRegistrationResponse>>> listByStatus(
                         @RequestParam FlashSaleRegistrationStatus status,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "100") @Min(1) @Max(100) int limit) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 dtoMapper.toResponses(
-                                                listFlashSaleRegistrationsByStatusInputPort.execute(status, limit)),
+                                                listFlashSaleRegistrationsByStatusInputPort.execute(status,
+                                                                search, limit)),
                                 "Flash-sale registrations fetched"));
         }
 

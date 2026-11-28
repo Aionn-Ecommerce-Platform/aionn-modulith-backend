@@ -111,8 +111,8 @@ class AdminUserControllerWebTest {
                                 List.of(UserRole.MERCHANT));
                 PageMetadata page = new PageMetadata(0, 20, 2L, 1);
 
-                ListUsersQuery query = new ListUsersQuery(null, null, 0, 20);
-                when(adminUserDtoMapper.toListUsersQuery(null, null, 0, 20)).thenReturn(query);
+                ListUsersQuery query = new ListUsersQuery(null, null, null, 0, 20);
+                when(adminUserDtoMapper.toListUsersQuery(null, null, null, 0, 20)).thenReturn(query);
                 when(listUsersQueryPort.execute(query)).thenReturn(result);
                 when(adminUserDtoMapper.toUserSummaryResponses(result)).thenReturn(List.of(r1, r2));
                 when(adminUserDtoMapper.toUserListPaging(result)).thenReturn(page);
@@ -130,11 +130,13 @@ class AdminUserControllerWebTest {
         }
 
         @Test
-        void listUsersWithStatusAndRoleFiltersForwardsToService() throws Exception {
+        void listUsersWithFiltersForwardsToService() throws Exception {
                 UserListResult result = new UserListResult(List.of(), 0, 20, 0L);
-                ListUsersQuery query = new ListUsersQuery(UserStatus.SUSPENDED, UserRole.MERCHANT, 0, 20);
+                ListUsersQuery query = new ListUsersQuery(
+                                UserStatus.SUSPENDED, UserRole.MERCHANT, "alice", 0, 20);
 
-                when(adminUserDtoMapper.toListUsersQuery(UserStatus.SUSPENDED, UserRole.MERCHANT, 0, 20))
+                when(adminUserDtoMapper.toListUsersQuery(
+                                UserStatus.SUSPENDED, UserRole.MERCHANT, "alice", 0, 20))
                                 .thenReturn(query);
                 when(listUsersQueryPort.execute(query)).thenReturn(result);
                 when(adminUserDtoMapper.toUserSummaryResponses(result)).thenReturn(List.of());
@@ -142,12 +144,14 @@ class AdminUserControllerWebTest {
 
                 mockMvc.perform(get("/api/v1/admin/users")
                                 .param("status", "SUSPENDED")
-                                .param("role", "MERCHANT"))
+                                .param("role", "MERCHANT")
+                                .param("search", "alice"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.data").isArray())
                                 .andExpect(jsonPath("$.paging.totalElements").value(0));
 
-                verify(adminUserDtoMapper).toListUsersQuery(UserStatus.SUSPENDED, UserRole.MERCHANT, 0, 20);
+                verify(adminUserDtoMapper).toListUsersQuery(
+                                UserStatus.SUSPENDED, UserRole.MERCHANT, "alice", 0, 20);
         }
 
         @Test

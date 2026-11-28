@@ -28,6 +28,7 @@ public class AuthSessionPersistenceAdapter implements AuthSessionPersistencePort
     private final AuthSessionDomainMapper authSessionDomainMapper;
 
     @Override
+    @Transactional
     public AuthSession save(AuthSession session) {
         var existing = authSessionRepository.findById(session.getSessionId());
         if (existing.isPresent()) {
@@ -56,6 +57,7 @@ public class AuthSessionPersistenceAdapter implements AuthSessionPersistencePort
     }
 
     @Override
+    @Transactional
     public List<AuthSession> saveAll(List<AuthSession> sessions) {
         if (sessions.isEmpty()) {
             return List.of();

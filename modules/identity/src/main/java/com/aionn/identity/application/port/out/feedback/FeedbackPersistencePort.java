@@ -15,5 +15,5 @@ public interface FeedbackPersistencePort {
 
     List<Feedback> findByUserId(String userId);
 
-    PageResult<Feedback> findAdminPage(FeedbackStatus status, int page, int size);
+    PageResult<Feedback> findAdminPage(FeedbackStatus status, String search, int page, int size);
 }

@@ -2,6 +2,7 @@ package com.aionn.chat.infrastructure.realtime;
 
 import com.aionn.chat.application.dto.message.result.MessageResult;
 import com.aionn.chat.application.port.out.RealtimeBroadcaster;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,11 +25,16 @@ public class StompRealtimeBroadcaster implements RealtimeBroadcaster {
     private static final String KEY_USER_ID = "userId";
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final MerchantQueryPort merchantQueryPort;
 
     @Override
     public void broadcastMessage(MessageResult message, List<String> recipientIds) {
         for (String recipientId : recipientIds) {
-            messagingTemplate.convertAndSendToUser(recipientId, "/queue/messages", message);
+            // Conversations address the merchant by merchantId, while STOMP user
+            // destinations are keyed by the authenticated user (owner) id.
+            String userDestination = merchantQueryPort.findOwnerIdByMerchantId(recipientId)
+                    .orElse(recipientId);
+            messagingTemplate.convertAndSendToUser(userDestination, "/queue/messages", message);
         }
     }
 

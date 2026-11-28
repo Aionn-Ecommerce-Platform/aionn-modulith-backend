@@ -2,6 +2,7 @@ package com.aionn.chat.adapter.rest.mapper.conversation;
 
 import com.aionn.chat.adapter.rest.dto.conversation.request.JoinSupportRequest;
 import com.aionn.chat.adapter.rest.dto.conversation.request.StartConversationRequest;
+import com.aionn.chat.adapter.rest.dto.conversation.request.StartSupportConversationRequest;
 import com.aionn.chat.adapter.rest.dto.conversation.response.ConversationResponse;
 import com.aionn.chat.application.dto.conversation.command.ConversationCommands;
 import com.aionn.chat.application.dto.conversation.result.ConversationResult;
@@ -20,6 +21,15 @@ public interface ConversationDtoMapper {
                 request.merchantId(),
                 request.merchantDisplayName(),
                 request.merchantAvatarUrl(),
+                buyerId);
+    }
+
+    default ConversationCommands.StartSupportConversation toStartSupportCommand(
+            String buyerId, StartSupportConversationRequest request) {
+        return new ConversationCommands.StartSupportConversation(
+                buyerId,
+                request == null ? null : request.buyerDisplayName(),
+                request == null ? null : request.buyerAvatarUrl(),
                 buyerId);
     }
 

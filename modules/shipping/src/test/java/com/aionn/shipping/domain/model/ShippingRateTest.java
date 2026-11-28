@@ -92,12 +92,11 @@ class ShippingRateTest {
     }
 
     @Test
-    void feeForWaivesShippingAtFreeshipThreshold() {
+    void feeForIgnoresFreeshipThreshold() {
         ShippingRate r = ladderRate("30000", "5000", null, "500000");
 
-        assertThat(r.feeFor(3000, new BigDecimal("500000"))).isEqualByComparingTo("0");
+        assertThat(r.feeFor(3000, new BigDecimal("500000"))).isEqualByComparingTo("50000");
         assertThat(r.feeFor(3000, new BigDecimal("499999"))).isEqualByComparingTo("50000");
-        // A null subtotal (unknown) is not treated as free.
         assertThat(r.feeFor(3000, null)).isEqualByComparingTo("50000");
     }
 

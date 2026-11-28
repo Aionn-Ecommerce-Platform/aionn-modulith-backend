@@ -58,6 +58,11 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
     }
 
     @Override
+    public boolean existsByUserIdAndProductId(String userId, String productId) {
+        return jpa.existsByUserIdAndProductId(userId, productId);
+    }
+
+    @Override
     public List<ProductReview> findByProductIdAndStatus(String productId, ReviewStatus status,
             OffsetPagination pagination) {
         return jpa.findByProductIdAndStatus(productId, status.name(),
@@ -137,6 +142,28 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
     @Override
     public long countByStatus(ReviewStatus status) {
         return jpa.countByStatus(status.name());
+    }
+
+    @Override
+    public List<ProductReview> searchAdminReviews(String search, ReviewStatus status, Integer rating,
+            OffsetPagination pagination) {
+        return jpa.searchAdminReviews(
+                status == null ? null : status.name(), rating,
+                search != null && !search.isBlank(), search,
+                PageRequest.of(pagination.page(), pagination.size(),
+                        Sort.by(Sort.Direction.DESC, TypedPropertyPath.path(ProductReviewEntity::getCreatedAt))
+                                .and(Sort.by(Sort.Direction.ASC,
+                                        TypedPropertyPath.path(ProductReviewEntity::getReviewId)))))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countAdminReviews(String search, ReviewStatus status, Integer rating) {
+        return jpa.countAdminReviews(
+                status == null ? null : status.name(), rating,
+                search != null && !search.isBlank(), search);
     }
 
     @Override

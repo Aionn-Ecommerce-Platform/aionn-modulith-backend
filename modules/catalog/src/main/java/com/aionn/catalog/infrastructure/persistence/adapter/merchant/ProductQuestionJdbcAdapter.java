@@ -59,6 +59,14 @@ public class ProductQuestionJdbcAdapter implements ProductQuestionPersistencePor
     }
 
     @Override
+    public boolean existsByProductIdAndUserId(String productId, String userId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM product_questions WHERE product_id = ? AND user_id = ?)",
+                Boolean.class, productId, userId);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
     public List<Question> findByMerchant(String merchantId, Boolean answered, String search, int offset, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT q.* FROM product_questions q

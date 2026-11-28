@@ -61,6 +61,7 @@ class WarehouseControllerWebTest {
     @Mock private LiftWarehouseSuspensionInputPort liftWarehouseSuspensionInputPort;
     @Mock private GetWarehouseInputPort getWarehouseInputPort;
     @Mock private ListWarehousesByOwnerInputPort listWarehousesByOwnerInputPort;
+    @Mock private ListWarehousesByAdminInputPort listWarehousesByAdminInputPort;
     @Mock private GetWarehouseStatsInputPort getWarehouseStatsInputPort;
     @Mock private MerchantOwnershipVerifierPort merchantOwnershipVerifierPort;
 
@@ -77,6 +78,7 @@ class WarehouseControllerWebTest {
                 liftWarehouseSuspensionInputPort,
                 getWarehouseInputPort,
                 listWarehousesByOwnerInputPort,
+                listWarehousesByAdminInputPort,
                 getWarehouseStatsInputPort,
                 Mappers.getMapper(WarehouseDtoMapper.class)
         );

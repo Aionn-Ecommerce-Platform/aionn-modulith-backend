@@ -18,7 +18,7 @@ public interface KycPersistencePort {
 
     List<KycProfile> findByUserIdOrderBySubmittedAtDesc(String userId);
 
-    List<KycProfile> findByStatus(KycStatus status, int limit);
+    List<KycProfile> findByStatus(KycStatus status, String search, int limit);
 
     KycDocument saveDocument(KycDocument document);
 

@@ -68,6 +68,10 @@ public class ReviewService {
             purchase = orderQueryPort.findLatestReviewablePurchase(command.userId(), skuIds)
                     .orElseThrow(() -> new CatalogException(CatalogErrorCode.REVIEW_NOT_PURCHASED));
         }
+        if (productReviewPersistencePort.existsByUserIdAndProductId(
+                command.userId(), command.productId())) {
+            throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
+        }
         if (productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
                 command.userId(), purchase.orderId(), purchase.skuId())) {
             throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
@@ -181,6 +185,15 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
+    public PageResult<ProductReview> getAdminReviews(
+            String search, ReviewStatus status, Integer rating, OffsetPagination pagination) {
+        List<ProductReview> content = productReviewPersistencePort.searchAdminReviews(
+                search, status, rating, pagination);
+        long total = productReviewPersistencePort.countAdminReviews(search, status, rating);
+        return new PageResult<>(content, pagination.page(), pagination.size(), total);
+    }
+
+    @Transactional(readOnly = true)
     public PageResult<ProductReview> getReportedReviews(OffsetPagination pagination) {
         List<ProductReview> content = productReviewPersistencePort.findByStatus(ReviewStatus.REPORTED, pagination);
         long total = productReviewPersistencePort.countByStatus(ReviewStatus.REPORTED);
@@ -219,6 +232,10 @@ public class ReviewService {
         }
         if (purchase == null) {
             return new ReviewEligibilityResult(false, "NOT_PURCHASED", null, null);
+        }
+        if (productReviewPersistencePort.existsByUserIdAndProductId(userId, productId)) {
+            return new ReviewEligibilityResult(
+                    false, "ALREADY_REVIEWED", purchase.orderId(), purchase.skuId());
         }
         if (productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
                 userId, purchase.orderId(), purchase.skuId())) {

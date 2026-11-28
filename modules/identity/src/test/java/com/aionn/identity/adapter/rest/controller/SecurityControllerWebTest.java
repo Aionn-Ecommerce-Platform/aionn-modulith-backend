@@ -58,6 +58,8 @@ class SecurityControllerWebTest {
   @Mock
   private DisableMfaInputPort disableMfaInputPort;
   @Mock
+  private GetMfaStateQueryPort getMfaStateQueryPort;
+  @Mock
   private RegenerateBackupCodesInputPort regenerateBackupCodesInputPort;
   @Mock
   private GetSecurityAuditLogsQueryPort getSecurityAuditLogsQueryPort;
@@ -75,6 +77,7 @@ class SecurityControllerWebTest {
     SecurityController controller = new SecurityController(
         changePasswordInputPort, requestPasswordResetInputPort, completePasswordResetInputPort,
         initiateMfaSetupInputPort, enableMfaInputPort, disableMfaInputPort,
+        getMfaStateQueryPort,
         regenerateBackupCodesInputPort, getSecurityAuditLogsQueryPort,
         securityDtoMapper, noStoreResponseFactory);
 

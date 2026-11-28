@@ -9,6 +9,7 @@ import com.aionn.chat.domain.event.ChatEvents;
 import com.aionn.chat.domain.model.Conversation;
 import com.aionn.chat.domain.valueobject.Participant;
 import com.aionn.contracts.event.chat.MessageSentIntegrationEvent;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.contracts.publisher.IntegrationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,7 @@ public class MessageSentListener {
     private final ConversationPersistencePort conversationPersistencePort;
     private final PresenceTracker presenceTracker;
     private final IntegrationEventPublisher integrationEventPublisher;
+    private final MerchantQueryPort merchantQueryPort;
     private final ChatMetricsPort chatMetrics;
     private final Clock clock;
 
@@ -59,8 +61,13 @@ public class MessageSentListener {
             preview = preview.substring(0, 200);
         }
 
-        Set<String> onlineRecipients = presenceTracker.filterOnline(new HashSet<>(event.recipientIds()));
+        Set<String> recipientUserIds = new HashSet<>();
         for (String recipientId : event.recipientIds()) {
+            recipientUserIds.add(merchantQueryPort.findOwnerIdByMerchantId(recipientId)
+                    .orElse(recipientId));
+        }
+        Set<String> onlineRecipients = presenceTracker.filterOnline(recipientUserIds);
+        for (String recipientId : recipientUserIds) {
             if (onlineRecipients.contains(recipientId)) {
                 log.debug("Skipping push notification for online recipient {}", recipientId);
                 continue;

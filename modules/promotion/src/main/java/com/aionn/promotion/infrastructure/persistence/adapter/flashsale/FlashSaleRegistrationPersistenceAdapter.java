@@ -54,8 +54,8 @@ public class FlashSaleRegistrationPersistenceAdapter implements FlashSaleRegistr
     }
 
     @Override
-    public List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, int limit) {
-        return jpa.findByStatus(status.name(), PageRequest.of(0, Math.max(1, limit))).stream()
+    public List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, String search, int limit) {
+        return jpa.findByStatusAndSearch(status.name(), search, PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(mapper::toDomain)
                 .toList();
     }

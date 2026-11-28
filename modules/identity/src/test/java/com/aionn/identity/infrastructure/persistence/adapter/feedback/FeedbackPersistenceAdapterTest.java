@@ -91,7 +91,7 @@ class FeedbackPersistenceAdapterTest {
                 .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 20), 1));
         when(feedbackDomainMapper.toDomain(entity)).thenReturn(feedback);
 
-        PageResult<Feedback> result = adapter.findAdminPage(FeedbackStatus.OPEN, 0, 20);
+        PageResult<Feedback> result = adapter.findAdminPage(FeedbackStatus.OPEN, null, 0, 20);
 
         assertThat(result.content()).containsExactly(feedback);
         assertThat(result.page()).isZero();
@@ -107,7 +107,7 @@ class FeedbackPersistenceAdapterTest {
                 .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 100), 1));
         when(feedbackDomainMapper.toDomain(entity)).thenReturn(feedback);
 
-        PageResult<Feedback> result = adapter.findAdminPage(null, -5, 500);
+        PageResult<Feedback> result = adapter.findAdminPage(null, null, -5, 500);
 
         assertThat(result.content()).containsExactly(feedback);
         ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);

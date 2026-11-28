@@ -5,18 +5,19 @@ import com.aionn.inventory.adapter.rest.dto.warehouse.request.AdminReasonRequest
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.ChangeWarehouseStatusRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.CreateWarehouseRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.response.WarehouseResponse;
+import com.aionn.inventory.adapter.rest.dto.warehouse.response.WarehouseStatsResponse;
 import com.aionn.inventory.adapter.rest.mapper.warehouse.WarehouseDtoMapper;
 import com.aionn.inventory.adapter.rest.support.session.CurrentAdminId;
 import com.aionn.inventory.adapter.rest.support.session.CurrentMerchantId;
 import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.dto.warehouse.result.WarehouseResult;
-import com.aionn.inventory.application.dto.warehouse.result.WarehouseStatsResult;
 import com.aionn.inventory.application.port.in.warehouse.AdjustWarehousePriorityInputPort;
 import com.aionn.inventory.application.port.in.warehouse.ChangeWarehouseStatusInputPort;
 import com.aionn.inventory.application.port.in.warehouse.CreateWarehouseInputPort;
 import com.aionn.inventory.application.port.in.warehouse.GetWarehouseInputPort;
 import com.aionn.inventory.application.port.in.warehouse.GetWarehouseStatsInputPort;
 import com.aionn.inventory.application.port.in.warehouse.LiftWarehouseSuspensionInputPort;
+import com.aionn.inventory.application.port.in.warehouse.ListWarehousesByAdminInputPort;
 import com.aionn.inventory.application.port.in.warehouse.ListWarehousesByOwnerInputPort;
 import com.aionn.inventory.application.port.in.warehouse.SuspendWarehouseInputPort;
 import com.aionn.platform.web.response.ApiResponse;
@@ -53,6 +54,7 @@ public class WarehouseController {
         private final LiftWarehouseSuspensionInputPort liftWarehouseSuspensionInputPort;
         private final GetWarehouseInputPort getWarehouseInputPort;
         private final ListWarehousesByOwnerInputPort listWarehousesByOwnerInputPort;
+        private final ListWarehousesByAdminInputPort listWarehousesByAdminInputPort;
         private final GetWarehouseStatsInputPort getWarehouseStatsInputPort;
 
         private final WarehouseDtoMapper dtoMapper;
@@ -131,10 +133,11 @@ public class WarehouseController {
         @GetMapping("/stats")
         @PreAuthorize("isAuthenticated()")
         @Operation(summary = "Get my warehouse counts by status")
-        public ResponseEntity<ApiResponse<WarehouseStatsResult>> stats(
+        public ResponseEntity<ApiResponse<WarehouseStatsResponse>> stats(
                         @CurrentMerchantId String merchantId) {
                 return ResponseEntity.ok(ApiResponse.success(
-                                getWarehouseStatsInputPort.execute(merchantId), "Warehouse stats fetched"));
+                                dtoMapper.toStatsResponse(getWarehouseStatsInputPort.execute(merchantId)),
+                                "Warehouse stats fetched"));
         }
 
         @GetMapping
@@ -148,6 +151,23 @@ public class WarehouseController {
                         @RequestParam(defaultValue = "10") @Min(1) @Max(100) int limit) {
                 PageResult<WarehouseResult> result = listWarehousesByOwnerInputPort.execute(
                                 dtoMapper.toListByOwnerQuery(merchantId, status, search, page, limit));
+                return ResponseEntity.ok(ApiResponse.successWithPaging(
+                                dtoMapper.toResponses(result.content()),
+                                PageMetadata.of(result.page(), result.size(), result.totalElements()),
+                                "Warehouses fetched"));
+        }
+
+        @GetMapping("/admin")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "Admin — list all warehouses",
+                        description = "Paged warehouses across merchants, optionally filtered by status or search term")
+        public ResponseEntity<ApiResponse<List<WarehouseResponse>>> listAllForAdmin(
+                        @RequestParam(required = false) String status,
+                        @RequestParam(required = false) String search,
+                        @RequestParam(defaultValue = "0") @Min(0) int page,
+                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+                PageResult<WarehouseResult> result = listWarehousesByAdminInputPort.execute(
+                                dtoMapper.toListByAdminQuery(status, search, page, size));
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
                                 dtoMapper.toResponses(result.content()),
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),

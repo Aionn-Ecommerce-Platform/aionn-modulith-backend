@@ -42,18 +42,22 @@ public class AgentService {
     public record Created(AgentIdentity agent, String apiKey) {
     }
 
-    public Created create(String ownerUserId) {
+    public Created create(String ownerUserId, String name) {
         log.info("Creating agent for owner: {}", ownerUserId);
         byte[] keyBytes = new byte[TokenConstants.AGENT_KEY_BYTES];
         SECURE_RANDOM.nextBytes(keyBytes);
         String apiKey = Base64.getEncoder().encodeToString(keyBytes);
         String keyHash = Sha256Hasher.hexDigest(apiKey);
 
+        String resolvedName = (name == null || name.isBlank())
+                ? "Agent-" + IdGenerator.ulid().substring(0, AGENT_NAME_SUFFIX_LENGTH)
+                : name.trim();
+
         Instant now = nowUtc();
         AgentIdentity agentIdentity = AgentIdentity.builder()
                 .id(IdGenerator.ulid())
                 .ownerId(ownerUserId)
-                .name("Agent-" + IdGenerator.ulid().substring(0, AGENT_NAME_SUFFIX_LENGTH))
+                .name(resolvedName)
                 .keyHash(keyHash)
                 .permissions("{\"scope\":\"basic\"}")
                 .status(AgentStatus.ACTIVE)

@@ -44,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrderControllerWebTest {
 
     @Mock private PlaceOrderInputPort placeOrderInputPort;
+    @Mock private PlaceOrderGroupInputPort placeOrderGroupInputPort;
     @Mock private ConfirmPreparationInputPort confirmPreparationInputPort;
     @Mock private CancelOrderInputPort cancelOrderInputPort;
     @Mock private RejectOrderInputPort rejectOrderInputPort;
@@ -53,6 +54,7 @@ class OrderControllerWebTest {
     @Mock private ConfirmDeliveredInputPort confirmDeliveredInputPort;
     @Mock private GetOrderInputPort getOrderInputPort;
     @Mock private ListOrdersInputPort listOrdersInputPort;
+    @Mock private AdminListOrdersInputPort adminListOrdersInputPort;
     @Mock private com.aionn.ordering.application.service.OrderService orderService;
     @Mock private GetMerchantOrderAnalyticsInputPort getMerchantOrderAnalyticsInputPort;
     @Mock private GetPlatformOrderAnalyticsInputPort getPlatformOrderAnalyticsInputPort;
@@ -65,9 +67,11 @@ class OrderControllerWebTest {
     @BeforeEach
     void setUp() {
         OrderController controller = new OrderController(
-                placeOrderInputPort, confirmPreparationInputPort, cancelOrderInputPort, rejectOrderInputPort,
+                placeOrderInputPort, placeOrderGroupInputPort,
+                confirmPreparationInputPort, cancelOrderInputPort, rejectOrderInputPort,
                 changeShippingInfoInputPort, changeShippingAddressInputPort, confirmShippedInputPort, confirmDeliveredInputPort,
-                getOrderInputPort, listOrdersInputPort, orderService, getMerchantOrderAnalyticsInputPort,
+                getOrderInputPort, listOrdersInputPort, adminListOrdersInputPort, orderService,
+                getMerchantOrderAnalyticsInputPort,
                 getPlatformOrderAnalyticsInputPort, getTopProductsInputPort, dtoMapper);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new OrderingExceptionHandler(), new GlobalExceptionHandler())
@@ -231,6 +235,21 @@ class OrderControllerWebTest {
 
         mockMvc.perform(get("/api/v1/ordering/orders/merchant").header("X-Merchant-Id", "merchant-1"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void listForAdminReturnsPagedOrders() throws Exception {
+        OrderResult result = sampleResult("PENDING");
+        when(adminListOrdersInputPort.execute(any(), any(), anyInt(), anyInt()))
+                .thenReturn(new com.aionn.ordering.application.dto.order.result.OrderPageResult(List.of(result), 1));
+        when(dtoMapper.toResponse(result)).thenReturn(sampleResponse("PENDING"));
+
+        mockMvc.perform(get("/api/v1/ordering/orders/admin")
+                        .param("status", "PENDING")
+                        .param("page", "0")
+                        .param("size", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paging.totalElements").value(1));
     }
 
     @Test

@@ -111,9 +111,11 @@ public class KycService {
     }
 
     @Transactional(readOnly = true)
-    public List<KycProfile> adminListByStatus(KycStatus status, int limit) {
-        log.debug("Admin listing KYC profiles by status={}, limit={}", status, limit);
-        return kycPersistencePort.findByStatus(status, limit);
+    public List<KycProfile> adminListByStatus(KycStatus status, String search, int limit) {
+        String normalizedSearch = trimToNull(search);
+        log.debug("Admin listing KYC profiles by status={}, search={}, limit={}", status,
+                normalizedSearch, limit);
+        return kycPersistencePort.findByStatus(status, normalizedSearch, limit);
     }
 
     @Transactional(readOnly = true)
@@ -375,6 +377,14 @@ public class KycService {
             String docType,
             boolean managedProviderEnabled) {
     }
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private Instant nowUtc() {
         return clock.instant();
     }

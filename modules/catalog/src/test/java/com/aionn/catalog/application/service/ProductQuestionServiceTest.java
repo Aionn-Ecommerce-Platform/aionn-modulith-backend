@@ -98,6 +98,18 @@ class ProductQuestionServiceTest {
     }
 
     @Test
+    void askRejectsWhenTheUserAlreadyAskedAboutTheProduct() {
+        Product product = product(ProductStatus.PUBLISHED);
+        when(productPersistencePort.findById("product-1")).thenReturn(Optional.of(product));
+        when(productQuestionPersistencePort.existsByProductIdAndUserId("product-1", "user-1"))
+                .thenReturn(true);
+
+        assertErrorCode(CatalogErrorCode.QUESTION_ALREADY_EXISTS,
+                () -> service.ask("user-1", "product-1", "Another question?"));
+        verify(productQuestionPersistencePort, never()).save(any());
+    }
+
+    @Test
     void listByProductMapsResultsAndTotal() {
         Question question = question("user-1");
         ProductQuestionResult result = result();

@@ -167,6 +167,34 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
     }
 
     @Override
+    public List<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination) {
+        String normalized = normalizeSearch(search);
+        if (normalized == null) {
+            return listByStatus(status, pagination);
+        }
+        return jpa.searchByStatus(status.name(), normalized,
+                PageRequest.of(pagination.page(), pagination.size(),
+                        Sort.by(Sort.Direction.DESC, TypedPropertyPath.path(ProductEntity::getCreatedAt))
+                                .and(Sort.by(Sort.Direction.ASC, TypedPropertyPath.path(ProductEntity::getProductId)))))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countByStatus(ProductStatus status, String search) {
+        String normalized = normalizeSearch(search);
+        if (normalized == null) {
+            return countByStatus(status);
+        }
+        return jpa.countByStatusAndSearch(status.name(), normalized);
+    }
+
+    private static String normalizeSearch(String search) {
+        return search == null || search.isBlank() ? null : search.trim();
+    }
+
+    @Override
     public List<Product> findAllBySkuIds(Collection<String> skuIds) {
         if (skuIds == null || skuIds.isEmpty()) {
             return List.of();

@@ -17,6 +17,13 @@ public final class ConversationCommands {
             String startedBy) implements Command {
     }
 
+    public record StartSupportConversation(
+            String buyerId,
+            String buyerDisplayName,
+            String buyerAvatarUrl,
+            String startedBy) implements Command {
+    }
+
     public record MarkRead(String userId, String conversationId) implements Command {
     }
 

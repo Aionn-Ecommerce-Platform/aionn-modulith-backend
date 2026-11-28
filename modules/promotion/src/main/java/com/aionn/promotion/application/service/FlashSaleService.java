@@ -134,13 +134,19 @@ public class FlashSaleService {
                                                 "No merchant registered for the authenticated user"));
                 int safeLimit = Math.min(Math.max(limit, 1), limitPolicy.maxRegistrationLimit());
                 return flashSaleRegistrationPersistencePort.findByMerchant(merchantId, status,
-                                search == null || search.isBlank() ? null : search.trim(), safeLimit);
+                                normalizeSearch(search), safeLimit);
         }
 
         @Transactional(readOnly = true)
-        public List<FlashSaleRegistration> listByStatus(FlashSaleRegistrationStatus status, int limit) {
+        public List<FlashSaleRegistration> listByStatus(FlashSaleRegistrationStatus status,
+                        String search,
+                        int limit) {
                 int safeLimit = Math.min(Math.max(limit, 1), limitPolicy.maxRegistrationLimit());
-                return flashSaleRegistrationPersistencePort.findByStatus(status, safeLimit);
+                return flashSaleRegistrationPersistencePort.findByStatus(status, normalizeSearch(search), safeLimit);
+        }
+
+        private static String normalizeSearch(String search) {
+                return search == null || search.isBlank() ? null : search.trim();
         }
 
         @Transactional(readOnly = true)

@@ -325,9 +325,9 @@ class KycServiceTest {
     @Test
     void adminListByStatusDelegatesToPersistencePort() {
         KycProfile p = submittedProfile();
-        when(kycPersistencePort.findByStatus(KycStatus.SUBMITTED, 25)).thenReturn(List.of(p));
+        when(kycPersistencePort.findByStatus(KycStatus.SUBMITTED, null, 25)).thenReturn(List.of(p));
 
-        List<KycProfile> result = kycService.adminListByStatus(KycStatus.SUBMITTED, 25);
+        List<KycProfile> result = kycService.adminListByStatus(KycStatus.SUBMITTED, null, 25);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0)).isSameAs(p);

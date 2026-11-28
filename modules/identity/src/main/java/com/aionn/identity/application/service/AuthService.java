@@ -165,6 +165,12 @@ public class AuthService {
         return authSessionPersistencePort.findByUserId(userId);
     }
 
+    @Transactional(readOnly = true)
+    public List<SocialLink> listSocialLinks(String userId) {
+        requireUserExists(userId);
+        return socialLinkPersistencePort.findAllByUserId(userId);
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SocialLink linkSocial(LinkSocialCommand command) {
         IdentityUser user = validateUserExists(command.userId());
@@ -332,7 +338,7 @@ public class AuthService {
             return;
         }
         if (mfaCode == null || mfaCode.isBlank()) {
-            recordFailedLoginAttempt(userSecurity);
+            // A missing second factor is a prompt for the next step, not a wrong password.
             throw new IdentityException(IdentityErrorCode.OTP_REQUIRED, "MFA code is required");
         }
 

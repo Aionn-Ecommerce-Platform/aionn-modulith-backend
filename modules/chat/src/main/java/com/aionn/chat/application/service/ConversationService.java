@@ -1,5 +1,6 @@
 package com.aionn.chat.application.service;
 
+import com.aionn.chat.application.dto.common.PageResult;
 import com.aionn.chat.application.dto.conversation.command.ConversationCommands;
 import com.aionn.chat.application.dto.conversation.result.ConversationResult;
 import com.aionn.chat.application.mapper.ChatResultMapper;
@@ -10,6 +11,7 @@ import com.aionn.chat.domain.exception.ChatErrorCode;
 import com.aionn.chat.domain.exception.ChatException;
 import com.aionn.chat.domain.model.Conversation;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.identity.SupportAgentQueryPort;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ public class ConversationService {
     private final ConversationPersistencePort conversationPersistencePort;
     private final MessagePersistencePort messagePersistencePort;
     private final MerchantQueryPort merchantQueryPort;
+    private final SupportAgentQueryPort supportAgentQueryPort;
     private final ChatResultMapper mapper;
     private final EventPublisher eventPublisher;
     private final ChatParticipantResolver participantResolver;
@@ -52,6 +55,23 @@ public class ConversationService {
                 command.buyerId(), command.buyerDisplayName(), command.buyerAvatarUrl(),
                 command.merchantId(), command.merchantDisplayName(), command.merchantAvatarUrl(),
                 command.startedBy(), clock);
+        Conversation saved = conversationPersistencePort.save(conversation);
+        eventPublisher.publish(conversation.pullEvents());
+        return toResult(saved, command.startedBy());
+    }
+
+    public ConversationResult startOrGetSupport(ConversationCommands.StartSupportConversation command) {
+        Optional<Conversation> existing = conversationPersistencePort
+                .findByBuyerAndMerchant(command.buyerId(), Conversation.SUPPORT_PEER_ID);
+        if (existing.isPresent()) {
+            return toResult(existing.get(), command.startedBy());
+        }
+        Conversation conversation = Conversation.startSupport(IdGenerator.ulid(),
+                command.buyerId(), command.buyerDisplayName(), command.buyerAvatarUrl(),
+                command.startedBy(), clock);
+        for (SupportAgentQueryPort.SupportAgent agent : supportAgentQueryPort.findActiveSupportAgents()) {
+            conversation.joinSupport(agent.userId(), agent.displayName(), agent.avatarUrl(), clock);
+        }
         Conversation saved = conversationPersistencePort.save(conversation);
         eventPublisher.publish(conversation.pullEvents());
         return toResult(saved, command.startedBy());
@@ -116,6 +136,20 @@ public class ConversationService {
                         unread.getOrDefault(conversation.getConversationId(), 0L),
                         conversation.isArchivedBy(participantByConversation.get(conversation.getConversationId()))))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<ConversationResult> listForAdmin(String search, int page, int size) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
+        int safePage = Math.max(0, page);
+        int safeSize = Math.clamp(size, 1, 100);
+        List<Conversation> conversations = conversationPersistencePort.findAllForAdmin(
+                normalizedSearch, safePage, safeSize);
+        long total = conversationPersistencePort.countAllForAdmin(normalizedSearch);
+        List<ConversationResult> content = conversations.stream()
+                .map(conversation -> mapper.toResult(conversation, 0L, false))
+                .toList();
+        return new PageResult<>(content, safePage, safeSize, total);
     }
 
     @Transactional(readOnly = true)

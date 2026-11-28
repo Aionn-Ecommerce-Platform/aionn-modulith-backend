@@ -100,6 +100,21 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
   long countByStatus(String status);
 
   @EntityGraph(attributePaths = { "variants", "translations" })
+  @Query("SELECT p FROM ProductEntity p WHERE p.status = :status "
+      + "AND (:search IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.merchantId) LIKE LOWER(CONCAT('%', :search, '%')))")
+  Page<ProductEntity> searchByStatus(@Param("status") String status,
+      @Param("search") String search,
+      Pageable pageable);
+
+  @Query("SELECT COUNT(p) FROM ProductEntity p WHERE p.status = :status "
+      + "AND (:search IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.merchantId) LIKE LOWER(CONCAT('%', :search, '%')))")
+  long countByStatusAndSearch(@Param("status") String status, @Param("search") String search);
+
+  @EntityGraph(attributePaths = { "variants", "translations" })
   @Query("SELECT DISTINCT p FROM ProductEntity p JOIN p.variants v WHERE v.skuId IN :skuIds")
   List<ProductEntity> findAllBySkuIdIn(Collection<String> skuIds);
 

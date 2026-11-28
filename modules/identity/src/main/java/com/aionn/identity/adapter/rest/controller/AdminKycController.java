@@ -70,11 +70,12 @@ public class AdminKycController {
 
     @GetMapping
     @Operation(summary = "List KYC profiles by status (admin)",
-            description = "List KYC profiles in a given status, ordered by submitted date desc")
+            description = "List KYC profiles in a given status, optionally filtered by id, user or document type, ordered by submitted date desc")
     public ResponseEntity<ApiResponse<List<KycResponse>>> listByStatus(
             @RequestParam(defaultValue = "SUBMITTED") KycStatus status,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "50") @Min(1) @Max(AdminValidationConstants.ADMIN_KYC_LIST_MAX_LIMIT) int limit) {
-        var result = listAdminKycQueryPort.execute(status, limit);
+        var result = listAdminKycQueryPort.execute(status, search, limit);
         return ResponseEntity.ok(ApiResponse.success(
                 kycDtoMapper.toResponses(result), "KYC profiles fetched"));
     }

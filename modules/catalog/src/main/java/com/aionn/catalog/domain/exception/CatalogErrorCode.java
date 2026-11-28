@@ -56,6 +56,7 @@ public enum CatalogErrorCode {
     // Product Q&A
     QUESTION_NOT_FOUND("CATALOG_601", "Product question not found"),
     QUESTION_FORBIDDEN("CATALOG_602", "Action on question is not allowed for current user"),
+    QUESTION_ALREADY_EXISTS("CATALOG_603", "User has already asked a question about this product"),
 
     // Collections
     COLLECTION_NOT_FOUND("CATALOG_701", "Collection not found"),

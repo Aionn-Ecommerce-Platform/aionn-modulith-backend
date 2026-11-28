@@ -2,6 +2,7 @@ package com.aionn.shipping.application.service;
 
 import java.math.BigDecimal;
 
+import com.aionn.shipping.application.dto.common.PageResult;
 import com.aionn.shipping.application.dto.rate.command.ConfigureRateCommand;
 import com.aionn.shipping.application.dto.rate.command.UpdateRateCommand;
 import com.aionn.shipping.application.policy.ShippingDefaultsPolicy;
@@ -10,6 +11,7 @@ import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.model.ShippingRate;
 import com.aionn.sharedkernel.application.port.EventPublisher;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +42,7 @@ public class ShippingRateService {
                 orDefault(command.baseWeightGram(), defaultsPolicy.defaultBaseWeightGram()),
                 orDefault(command.stepWeightGram(), defaultsPolicy.defaultStepWeightGram()),
                 command.stepFee() == null ? BigDecimal.ZERO : command.stepFee(),
-                command.maxFee(), command.freeShippingThreshold(),
+                command.maxFee(), null,
                 command.expressExtraFee() == null ? BigDecimal.ZERO : command.expressExtraFee(),
                 command.expressEtaDays(), clock);
         ShippingRate saved;
@@ -60,14 +62,13 @@ public class ShippingRateService {
         rate.updateExpress(command.expressExtraFee(), command.expressEtaDays(), clock);
         if (command.baseWeightGram() != null || command.stepWeightGram() != null
                 || command.stepFee() != null || command.maxFee() != null
-                || command.freeShippingThreshold() != null) {
+               ) {
             rate.updateWeightLadder(
                     orDefault(command.baseWeightGram(), rate.getBaseWeightGram()),
                     orDefault(command.stepWeightGram(), rate.getStepWeightGram()),
                     command.stepFee() == null ? rate.getStepFee() : command.stepFee(),
                     command.maxFee() == null ? rate.getMaxFee() : command.maxFee(),
-                    command.freeShippingThreshold() == null
-                            ? rate.getFreeShippingThreshold() : command.freeShippingThreshold(),
+                    rate.getFreeShippingThreshold(),
                     clock);
         }
         ShippingRate saved = shippingRatePersistencePort.save(rate);
@@ -79,6 +80,11 @@ public class ShippingRateService {
     public ShippingRate get(String rateId) {
         return shippingRatePersistencePort.findById(rateId)
                 .orElseThrow(() -> new ShippingException(ShippingErrorCode.RATE_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<ShippingRate> list(String zoneCode, OffsetPagination pagination) {
+        return shippingRatePersistencePort.searchByZone(zoneCode, pagination);
     }
 
     private static int orDefault(Integer value, int fallback) {

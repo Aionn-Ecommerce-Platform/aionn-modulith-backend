@@ -30,5 +30,30 @@ public interface WarehouseRepository extends JpaRepository<WarehouseEntity, Stri
     long countByMerchantId(String merchantId);
 
     long countByMerchantIdAndStatus(String merchantId, String status);
+
+    @Query(value = """
+            SELECT w.* FROM warehouses w
+            LEFT JOIN merchants m ON m.merchant_id = w.merchant_id
+            WHERE (:status = '' OR w.status = :status)
+              AND (w.warehouse_id ILIKE :search
+                   OR w.merchant_id ILIKE :search
+                   OR COALESCE(w.pickup_name, '') ILIKE :search
+                   OR COALESCE(w.address, '') ILIKE :search
+                   OR COALESCE(m.name, '') ILIKE :search)
+            ORDER BY w.created_at DESC
+            """, countQuery = """
+            SELECT COUNT(*) FROM warehouses w
+            LEFT JOIN merchants m ON m.merchant_id = w.merchant_id
+            WHERE (:status = '' OR w.status = :status)
+              AND (w.warehouse_id ILIKE :search
+                   OR w.merchant_id ILIKE :search
+                   OR COALESCE(w.pickup_name, '') ILIKE :search
+                   OR COALESCE(w.address, '') ILIKE :search
+                   OR COALESCE(m.name, '') ILIKE :search)
+            """, nativeQuery = true)
+    Page<WarehouseEntity> searchAll(
+            @Param("status") String status,
+            @Param("search") String search,
+            Pageable pageable);
 }
 

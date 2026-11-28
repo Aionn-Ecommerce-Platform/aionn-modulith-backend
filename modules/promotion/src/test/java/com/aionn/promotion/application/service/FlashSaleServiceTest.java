@@ -327,10 +327,18 @@ class FlashSaleServiceTest {
 
     @Test
     void listByStatusRaisesLimitFloor() {
-        when(flashSaleRegistrationPersistencePort.findByStatus(FlashSaleRegistrationStatus.PENDING, 1))
+        when(flashSaleRegistrationPersistencePort.findByStatus(FlashSaleRegistrationStatus.PENDING, null, 1))
                 .thenReturn(List.of(pending()));
 
-        assertThat(service().listByStatus(FlashSaleRegistrationStatus.PENDING, -5)).hasSize(1);
+        assertThat(service().listByStatus(FlashSaleRegistrationStatus.PENDING, null, -5)).hasSize(1);
+    }
+
+    @Test
+    void listByStatusTrimsSearch() {
+        when(flashSaleRegistrationPersistencePort.findByStatus(FlashSaleRegistrationStatus.PENDING, "sku-1", 100))
+                .thenReturn(List.of(pending()));
+
+        assertThat(service().listByStatus(FlashSaleRegistrationStatus.PENDING, "  sku-1  ", 100)).hasSize(1);
     }
 
     @Test

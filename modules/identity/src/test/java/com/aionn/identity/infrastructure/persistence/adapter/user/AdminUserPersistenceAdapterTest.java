@@ -80,7 +80,7 @@ class AdminUserPersistenceAdapterTest {
         when(identityUserDomainMapper.toDomain(entity)).thenReturn(user);
 
         PageResult<IdentityUser> result = adapter.findUsersWithFilters(
-                UserStatus.ACTIVE, UserRole.BUYER, OffsetPagination.of(0, 10));
+                UserStatus.ACTIVE, UserRole.BUYER, null, OffsetPagination.of(0, 10));
 
         assertThat(result.content()).containsExactly(user);
         assertThat(result.page()).isZero();

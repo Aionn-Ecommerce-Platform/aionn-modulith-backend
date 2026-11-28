@@ -14,6 +14,8 @@ public interface ProductReviewRepository extends JpaRepository<ProductReviewEnti
 
     boolean existsByUserIdAndOrderIdAndSkuId(String userId, String orderId, String skuId);
 
+    boolean existsByUserIdAndProductId(String userId, String productId);
+
     Page<ProductReviewEntity> findByProductIdAndStatus(String productId, String status, Pageable pageable);
 
     long countByProductIdAndStatus(String productId, String status);
@@ -53,6 +55,37 @@ public interface ProductReviewRepository extends JpaRepository<ProductReviewEnti
     Page<ProductReviewEntity> findByStatus(String status, Pageable pageable);
 
     long countByStatus(String status);
+
+    @Query("SELECT r FROM ProductReviewEntity r WHERE "
+            + "(:status IS NULL OR r.status = :status) "
+            + "AND (:rating IS NULL OR r.rating = :rating) "
+            + "AND (:hasSearch = false OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.userId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+    Page<ProductReviewEntity> searchAdminReviews(@Param("status") String status,
+            @Param("rating") Integer rating,
+            @Param("hasSearch") boolean hasSearch,
+            @Param("search") String search,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(r) FROM ProductReviewEntity r WHERE "
+            + "(:status IS NULL OR r.status = :status) "
+            + "AND (:rating IS NULL OR r.rating = :rating) "
+            + "AND (:hasSearch = false OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR LOWER(r.userId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+    long countAdminReviews(@Param("status") String status,
+            @Param("rating") Integer rating,
+            @Param("hasSearch") boolean hasSearch,
+            @Param("search") String search);
 
     @Query("SELECT COALESCE(AVG(r.rating), 0.0) FROM ProductReviewEntity r WHERE r.productId = :productId AND r.status = 'VISIBLE'")
     double getAverageRating(String productId);

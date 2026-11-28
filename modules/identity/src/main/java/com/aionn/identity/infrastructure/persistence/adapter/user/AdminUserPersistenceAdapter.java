@@ -38,9 +38,11 @@ public class AdminUserPersistenceAdapter implements AdminUserPersistencePort {
 
     @Override
     public PageResult<IdentityUser> findUsersWithFilters(UserStatus status, UserRole role,
-            OffsetPagination pagination) {
+            String search, OffsetPagination pagination) {
         Pageable pageable = PageRequest.of(pagination.page(), pagination.size());
-        Page<IdentityUser> page = userRepository.findUsersWithFilters(status, role, pageable)
+        Page<IdentityUser> page = (search == null
+                ? userRepository.findUsersWithFilters(status, role, pageable)
+                : userRepository.findUsersWithFiltersAndSearch(status, role, search, pageable))
                 .map(identityUserDomainMapper::toDomain);
         List<IdentityUser> content = page.getContent();
         return new PageResult<>(content, pagination.page(), pagination.size(), page.getTotalElements());

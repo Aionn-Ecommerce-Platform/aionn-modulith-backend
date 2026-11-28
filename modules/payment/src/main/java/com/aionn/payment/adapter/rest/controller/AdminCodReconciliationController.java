@@ -1,6 +1,8 @@
 package com.aionn.payment.adapter.rest.controller;
 
 import com.aionn.payment.adapter.rest.dto.payout.request.ReconcileCodRequest;
+import com.aionn.payment.adapter.rest.dto.payout.response.CodReconciliationResponse;
+import com.aionn.payment.adapter.rest.mapper.payout.PayoutDtoMapper;
 import com.aionn.payment.application.dto.payout.result.CodReconciliationResult;
 import com.aionn.payment.application.service.CodReconciliationService;
 import com.aionn.platform.web.response.ApiResponse;
@@ -28,23 +30,25 @@ import java.util.List;
 public class AdminCodReconciliationController {
 
     private final CodReconciliationService codReconciliationService;
+    private final PayoutDtoMapper payoutDtoMapper;
 
     @GetMapping
     @Operation(summary = "List COD reconciliation records")
-    public ResponseEntity<ApiResponse<List<CodReconciliationResult>>> list(
+    public ResponseEntity<ApiResponse<List<CodReconciliationResponse>>> list(
             @RequestParam(required = false) String status) {
         return ResponseEntity.ok(ApiResponse.success(
-                codReconciliationService.list(status), "COD reconciliations fetched"));
+                payoutDtoMapper.toCodResponses(codReconciliationService.list(status)),
+                "COD reconciliations fetched"));
     }
 
     @PostMapping("/{codId}/reconcile")
     @Operation(summary = "Record carrier COD remittance")
-    public ResponseEntity<ApiResponse<CodReconciliationResult>> reconcile(
+    public ResponseEntity<ApiResponse<CodReconciliationResponse>> reconcile(
             @PathVariable String codId,
             @Valid @RequestBody ReconcileCodRequest request) {
+        CodReconciliationResult result = codReconciliationService.reconcile(
+                codId, request.collectedAmount(), request.carrierFee(), request.remittanceRef(), request.note());
         return ResponseEntity.ok(ApiResponse.success(
-                codReconciliationService.reconcile(codId, request.collectedAmount(),
-                        request.carrierFee(), request.remittanceRef(), request.note()),
-                "COD reconciliation updated"));
+                payoutDtoMapper.toCodResponse(result), "COD reconciliation updated"));
     }
 }

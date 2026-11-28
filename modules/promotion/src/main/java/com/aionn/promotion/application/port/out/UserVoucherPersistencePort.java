@@ -24,6 +24,8 @@ public interface UserVoucherPersistencePort {
 
     Optional<UserVoucher> findByReservedOrderIdForUpdate(String orderId);
 
+    List<UserVoucher> findAllByReservedOrderIdForUpdate(String orderId);
+
     long countByUserAndCampaign(String userId, String campaignId);
 
     long countByUserClaimedSince(String userId, Instant since);

@@ -153,7 +153,7 @@ class KycPersistenceAdapterTest {
                 .thenReturn(List.of(entity));
         when(mapper.toDomain(entity)).thenReturn(profile);
 
-        assertThat(adapter.findByStatus(KycStatus.SUBMITTED, 500)).containsExactly(profile);
+        assertThat(adapter.findByStatus(KycStatus.SUBMITTED, null, 500)).containsExactly(profile);
 
         ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
         verify(kycRepository).findByStatusOrderBySubmittedAtDesc(eq("SUBMITTED"), captor.capture());

@@ -99,7 +99,7 @@ class VoucherControllerWebTest {
                                 "uv-1", code, "user-1", status, null,
                                 null, "VND",
                                 now, null, null, null, null, now,
-                                new BigDecimal("50000"), "VND", "PLATFORM", "ORDER_DISCOUNT",
+                                new BigDecimal("50000"), "VND", "PLATFORM", "ORDER_DISCOUNT", null,
                                 now.plusSeconds(86400), null, 100, 0);
         }
 

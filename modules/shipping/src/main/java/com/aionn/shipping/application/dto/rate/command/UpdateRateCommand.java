@@ -12,11 +12,10 @@ public record UpdateRateCommand(
         Integer stepWeightGram,
         BigDecimal stepFee,
         BigDecimal maxFee,
-        BigDecimal freeShippingThreshold,
         BigDecimal expressExtraFee,
         Integer expressEtaDays) implements Command {
 
     public UpdateRateCommand(String rateId, BigDecimal baseFee, String condition) {
-        this(rateId, baseFee, condition, null, null, null, null, null, null, null);
+        this(rateId, baseFee, condition, null, null, null, null, null, null);
     }
 }

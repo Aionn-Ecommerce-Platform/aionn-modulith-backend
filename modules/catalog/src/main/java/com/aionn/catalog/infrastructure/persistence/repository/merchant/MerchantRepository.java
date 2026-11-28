@@ -5,7 +5,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface MerchantRepository extends JpaRepository<MerchantEntity, String> {
@@ -13,6 +16,24 @@ public interface MerchantRepository extends JpaRepository<MerchantEntity, String
   Optional<MerchantEntity> findByOwnerId(String ownerId);
 
   boolean existsByOwnerId(String ownerId);
+
+  long countByStatus(String status);
+
+  @Query(value = """
+      SELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(*) AS count
+        FROM merchants
+       WHERE created_at >= :from AND created_at < :to
+       GROUP BY to_char(created_at, 'YYYY-MM-DD')
+       ORDER BY day
+      """, nativeQuery = true)
+  List<MerchantSignupCount> countSignupsByDay(@Param("from") Instant from,
+      @Param("to") Instant to);
+
+  interface MerchantSignupCount {
+    String getDay();
+
+    Long getCount();
+  }
 
   @Query(value = """
       SELECT m.*

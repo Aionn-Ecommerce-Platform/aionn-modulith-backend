@@ -40,6 +40,12 @@ public class MfaService {
     private final IdentityMetricsPort identityMetrics;
 
     private final Clock clock;
+
+    public MfaResult getState(String userId) {
+        var user = getUserSecurityData(userId);
+        return new MfaResult(user.mfaEnabled(), List.of());
+    }
+
     public MfaSetupResult initiateSetup(
             String userId,
             String password,
