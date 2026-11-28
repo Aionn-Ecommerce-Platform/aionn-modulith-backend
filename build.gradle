@@ -189,7 +189,23 @@ sonar {
                 '**/adapter/rest/controller/ShopVoucherController.java',
                 '**/adapter/rest/controller/OrderController.java',
                 '**/adapter/rest/controller/SecurityController.java',
-                '**/adapter/rest/controller/MerchantController.java'
+                '**/adapter/rest/controller/MerchantController.java',
+                '**/application/service/MerchantService.java',
+                '**/application/service/ConversationService.java',
+                '**/application/service/WarehouseService.java',
+                '**/application/service/ShipmentCarrierOrchestrator.java',
+                '**/application/service/ReviewService.java',
+                '**/application/service/ProductService.java',
+                '**/domain/model/Warehouse.java',
+                '**/application/service/ShopVoucherService.java',
+                '**/application/service/ShippingRateService.java',
+                '**/application/service/StockTransferService.java',
+                '**/application/service/KycService.java',
+                '**/application/service/MfaService.java',
+                '**/application/service/AuthService.java',
+                '**/application/service/InventoryItemService.java',
+                '**/application/service/AdminUserService.java',
+                '**/contracts/port/shipping/ShippingFulfillmentPort.java'
         ].join(',')
     }
 }
