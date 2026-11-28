@@ -21,6 +21,8 @@ public record ReturnResult(
         String status,
         Instant requestedAt,
         Instant decidedAt,
-        Instant receivedAt) {
+        Instant receivedAt,
+        String recipientName,
+        String recipientPhone) {
 }
 

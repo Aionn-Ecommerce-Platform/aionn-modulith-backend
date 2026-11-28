@@ -4,6 +4,7 @@ import com.aionn.promotion.infrastructure.persistence.entity.FlashSaleRegistrati
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -21,9 +22,13 @@ public interface FlashSaleRegistrationRepository extends JpaRepository<FlashSale
             SELECT r FROM FlashSaleRegistrationEntity r
               WHERE r.merchantId = :merchantId
                 AND (:status IS NULL OR r.status = :status)
+                AND (:search IS NULL OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%'))
+                     OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%'))
+                     OR LOWER(r.campaignId) LIKE LOWER(CONCAT('%', :search, '%')))
               ORDER BY r.submittedAt DESC
             """)
-    List<FlashSaleRegistrationEntity> findByMerchant(String merchantId, String status, Pageable pageable);
+    List<FlashSaleRegistrationEntity> findByMerchant(String merchantId, String status, String search,
+            Pageable pageable);
 
     @Query("""
             SELECT r FROM FlashSaleRegistrationEntity r
@@ -33,12 +38,26 @@ public interface FlashSaleRegistrationRepository extends JpaRepository<FlashSale
             """)
     List<FlashSaleRegistrationEntity> findByCampaign(String campaignId, String status, Pageable pageable);
 
-    @Query("""
-            SELECT r FROM FlashSaleRegistrationEntity r
-              WHERE r.status = :status
-              ORDER BY r.submittedAt DESC
-            """)
-    List<FlashSaleRegistrationEntity> findByStatus(String status, Pageable pageable);
+    @Query(value = """
+            SELECT r.* FROM flash_sale_registrations r
+            LEFT JOIN products p ON p.product_id = r.product_id
+            LEFT JOIN merchants m ON m.merchant_id = r.merchant_id
+            LEFT JOIN promotion_campaigns c ON c.campaign_id = r.campaign_id
+            WHERE r.status = :status
+              AND (:search IS NULL
+                   OR r.registration_id ILIKE CONCAT('%', :search, '%')
+                   OR r.campaign_id ILIKE CONCAT('%', :search, '%')
+                   OR r.merchant_id ILIKE CONCAT('%', :search, '%')
+                   OR r.product_id ILIKE CONCAT('%', :search, '%')
+                   OR r.sku_id ILIKE CONCAT('%', :search, '%')
+                   OR p.name ILIKE CONCAT('%', :search, '%')
+                   OR m.name ILIKE CONCAT('%', :search, '%')
+                   OR c.name ILIKE CONCAT('%', :search, '%'))
+            ORDER BY r.submitted_at DESC
+            """, nativeQuery = true)
+    List<FlashSaleRegistrationEntity> findByStatusAndSearch(@Param("status") String status,
+            @Param("search") String search,
+            Pageable pageable);
 
     @Query("""
             SELECT r FROM FlashSaleRegistrationEntity r

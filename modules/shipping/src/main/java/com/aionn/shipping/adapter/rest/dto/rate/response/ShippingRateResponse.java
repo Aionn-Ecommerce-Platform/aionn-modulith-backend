@@ -13,7 +13,6 @@ public record ShippingRateResponse(
         int stepWeightGram,
         BigDecimal stepFee,
         BigDecimal maxFee,
-        BigDecimal freeShippingThreshold,
         BigDecimal expressExtraFee,
         Integer expressEtaDays,
         Instant createdAt,

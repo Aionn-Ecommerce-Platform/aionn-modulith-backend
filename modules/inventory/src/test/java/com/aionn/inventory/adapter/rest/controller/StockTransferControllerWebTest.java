@@ -18,6 +18,7 @@ import com.aionn.inventory.application.port.in.transfer.CancelTransferInputPort;
 import com.aionn.inventory.application.port.in.transfer.CompleteTransferInputPort;
 import com.aionn.inventory.application.port.in.transfer.GetTransferInputPort;
 import com.aionn.inventory.application.port.in.transfer.InitiateTransferInputPort;
+import com.aionn.inventory.application.port.in.transfer.ListTransfersInputPort;
 import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ class StockTransferControllerWebTest {
     @Mock private CompleteTransferInputPort completeTransferInputPort;
     @Mock private CancelTransferInputPort cancelTransferInputPort;
     @Mock private GetTransferInputPort getTransferInputPort;
+    @Mock private ListTransfersInputPort listTransfersInputPort;
 
     private MockMvc mockMvc;
     private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -58,6 +60,7 @@ class StockTransferControllerWebTest {
                 completeTransferInputPort,
                 cancelTransferInputPort,
                 getTransferInputPort,
+                listTransfersInputPort,
                 Mappers.getMapper(StockTransferDtoMapper.class)
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)

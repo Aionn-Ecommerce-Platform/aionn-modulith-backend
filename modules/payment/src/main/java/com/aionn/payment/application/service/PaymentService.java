@@ -84,13 +84,36 @@ public class PaymentService {
             return replayInitiation(existing.get(), command);
         }
 
-        var order = orderQueryPort.findOrderSummary(command.orderId())
-                .filter(summary -> summary.userId().equals(command.userId()))
-                .orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
+        String effectiveOrderId = effectiveOrderId(command);
+        List<String> requestedOrderIds = requestedOrderIds(command);
+        if (requestedOrderIds.isEmpty()) {
+            throw new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND,
+                    "A payment requires an orderId or a list of orderIds");
+        }
+
+        List<OrderQueryPort.OrderSummary> orders = requestedOrderIds.stream()
+                .map(id -> orderQueryPort.findOrderSummary(id)
+                        .filter(summary -> summary.userId().equals(command.userId()))
+                        .orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND)))
+                .toList();
+        String currency = orders.get(0).currency();
+        if (orders.stream().anyMatch(order -> order.currency() == null
+                || !order.currency().equalsIgnoreCase(currency))) {
+            throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT,
+                    "All orders in a payment group must use the same currency");
+        }
+        if (orders.stream().anyMatch(order -> order.totalAmount() == null)) {
+            throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT,
+                    "Every order in a payment group must have a total amount");
+        }
+        BigDecimal totalAmount = orders.stream()
+                .map(OrderQueryPort.OrderSummary::totalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        String merchantId = orders.get(0).merchantId();
 
         // A new idempotency key must not create a second charge for an order that
         // is already paid; return the successful payment instead.
-        var alreadyPaid = paymentPersistencePort.findByOrderId(command.orderId()).stream()
+        var alreadyPaid = paymentPersistencePort.findByOrderId(effectiveOrderId).stream()
                 .filter(p -> p.getStatus() == PaymentStatus.PAID)
                 .findFirst();
         if (alreadyPaid.isPresent()) {
@@ -108,8 +131,8 @@ public class PaymentService {
         });
 
         Instant now = clock.instant();
-        Money amount = Money.of(order.totalAmount(), order.currency());
-        Payment payment = Payment.initiate(IdGenerator.ulid(), command.orderId(), command.userId(),
+        Money amount = Money.of(totalAmount, currency);
+        Payment payment = Payment.initiate(IdGenerator.ulid(), effectiveOrderId, command.userId(),
                 command.paymentMethodId(), amount, command.gateway(), command.idempotencyKey(), now);
         Payment saved;
         try {
@@ -132,14 +155,14 @@ public class PaymentService {
         PaymentProviderClient client = providerRouter.route(command.gateway());
         PaymentProviderClient.Authorization auth = client.authorize(
                 new PaymentProviderClient.AuthorizationRequest(
-                        saved.getPaymentId(), command.orderId(), command.userId(),
-                        order.merchantId(),
+                        saved.getPaymentId(), effectiveOrderId, command.userId(),
+                        merchantId,
                         method == null ? null : method.getGatewayToken(),
-                        order.totalAmount(), order.currency(), command.idempotencyKey(), null));
+                        totalAmount, currency, command.idempotencyKey(), null));
 
         if (auth.captured()) {
             Payment confirmed = confirm(new ConfirmPaymentCommand(
-                    saved.getPaymentId(), auth.transactionNo(), order.totalAmount(), order.currency()));
+                    saved.getPaymentId(), auth.transactionNo(), totalAmount, currency));
             return new PaymentInitiation(confirmed, null);
         } else if (auth.declineCode() != null) {
             Payment failed = fail(new FailPaymentCommand(saved.getPaymentId(),
@@ -385,7 +408,7 @@ public class PaymentService {
         boolean sameMethod = command.paymentMethodId() == null
                 ? priorPayment.getPaymentMethodId() == null
                 : command.paymentMethodId().equals(priorPayment.getPaymentMethodId());
-        if (!priorPayment.getOrderId().equals(command.orderId())
+        if (!priorPayment.getOrderId().equals(effectiveOrderId(command))
                 || !priorPayment.getUserId().equals(command.userId())
                 || priorPayment.getGateway() != command.gateway()
                 || !sameMethod) {
@@ -393,6 +416,25 @@ public class PaymentService {
                     "Idempotency key was already used with a different payment request");
         }
         return new PaymentInitiation(priorPayment, null);
+    }
+
+    private static String effectiveOrderId(InitiatePaymentCommand command) {
+        return command.groupId() != null && !command.groupId().isBlank()
+                ? command.groupId().trim()
+                : command.orderId();
+    }
+
+    private static List<String> requestedOrderIds(InitiatePaymentCommand command) {
+        if (command.orderIds() != null && !command.orderIds().isEmpty()) {
+            return command.orderIds().stream()
+                    .filter(id -> id != null && !id.isBlank())
+                    .map(String::trim)
+                    .distinct()
+                    .toList();
+        }
+        return command.orderId() == null || command.orderId().isBlank()
+                ? List.of()
+                : List.of(command.orderId().trim());
     }
 
     private <T> T inTransaction(Supplier<T> work) {

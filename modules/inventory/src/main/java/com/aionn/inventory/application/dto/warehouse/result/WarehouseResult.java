@@ -6,9 +6,13 @@ public record WarehouseResult(
         String warehouseId,
         String merchantId,
         String address,
+        String pickupName,
+        String pickupPhone,
+        String provinceCode,
+        String districtCode,
+        String wardCode,
         int priorityLevel,
         String status,
         Instant createdAt,
         Instant updatedAt) {
 }
-

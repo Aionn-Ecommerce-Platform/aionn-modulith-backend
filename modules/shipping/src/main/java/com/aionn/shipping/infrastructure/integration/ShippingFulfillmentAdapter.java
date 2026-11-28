@@ -3,6 +3,8 @@ package com.aionn.shipping.infrastructure.integration;
 import com.aionn.shipping.domain.model.Shipment;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.command.CreateShipmentCommand;
@@ -12,6 +14,7 @@ import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort
 import com.aionn.shipping.application.service.ShipmentCarrierOrchestrator;
 import com.aionn.shipping.application.service.ShipmentService;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
+import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
 import com.aionn.contracts.port.shipping.ShippingFulfillmentPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +30,7 @@ public class ShippingFulfillmentAdapter implements ShippingFulfillmentPort {
     private final ShipmentService shipmentService;
     private final RegisterShipmentInputPort registerShipmentInputPort;
     private final ShipmentCarrierOrchestrator shipmentCarrierOrchestrator;
+    private final WarehousePickupQueryPort warehousePickupQueryPort;
 
     @Override
     public QuoteResult quote(String orderId, String merchantId, Address address, String currency,
@@ -37,10 +41,16 @@ public class ShippingFulfillmentAdapter implements ShippingFulfillmentPort {
     @Override
     public QuoteResult quote(String orderId, String merchantId, Address address, String currency,
             List<Parcel> parcels, BigDecimal goodsSubtotal, String serviceCode) {
-        ShippingQuoteResult result = shipmentService.quote(new QuoteShippingCommand(
-                orderId, toShipmentAddress(address), toCommandParcels(parcels), goodsSubtotal, currency,
-                serviceCode));
-        return new QuoteResult(result.fee(), result.currency());
+        BigDecimal total = BigDecimal.ZERO;
+        String quotedCurrency = currency;
+        for (Map.Entry<String, List<Parcel>> entry : groupByWarehouse(parcels).entrySet()) {
+            ShippingQuoteResult result = shipmentService.quote(new QuoteShippingCommand(
+                    orderId, pickupOrigin(entry.getKey(), merchantId), toShipmentAddress(address),
+                    toCommandParcels(entry.getValue()), goodsSubtotal, currency, serviceCode));
+            total = total.add(result.fee() == null ? BigDecimal.ZERO : result.fee());
+            quotedCurrency = result.currency() == null ? quotedCurrency : result.currency();
+        }
+        return new QuoteResult(total, quotedCurrency);
     }
 
     @Override
@@ -113,8 +123,38 @@ public class ShippingFulfillmentAdapter implements ShippingFulfillmentPort {
         }
         return parcels.stream()
                 .map(p -> new QuoteShippingCommand.Parcel(
-                        p.skuId(), p.weightGram(), p.lengthCm(), p.widthCm(), p.heightCm(), p.qty()))
+                        p.skuId(), p.weightGram(), p.lengthCm(), p.widthCm(), p.heightCm(),
+                        p.qty(), p.warehouseId()))
                 .toList();
+    }
+
+    private Map<String, List<Parcel>> groupByWarehouse(List<Parcel> parcels) {
+        Map<String, List<Parcel>> groups = new LinkedHashMap<>();
+        if (parcels == null) {
+            return groups;
+        }
+        for (Parcel parcel : parcels) {
+            String key = parcel.warehouseId() == null ? "" : parcel.warehouseId();
+            groups.computeIfAbsent(key, ignored -> new ArrayList<>()).add(parcel);
+        }
+        return groups;
+    }
+
+    private ShipmentAddress pickupOrigin(String warehouseId, String merchantId) {
+        if (warehouseId == null || warehouseId.isBlank()) {
+            return null;
+        }
+        return warehousePickupQueryPort.findPickupAddress(warehouseId)
+                .filter(pickup -> merchantId == null || merchantId.equals(pickup.merchantId()))
+                .map(pickup -> new ShipmentAddress(
+                        pickup.name(),
+                        pickup.phone(),
+                        pickup.addressLine(),
+                        pickup.wardCode(),
+                        pickup.districtCode(),
+                        pickup.provinceCode(),
+                        "VN"))
+                .orElse(null);
     }
 
     private ShipmentAddress toShipmentAddress(Address addr) {

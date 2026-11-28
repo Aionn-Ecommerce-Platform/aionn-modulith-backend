@@ -10,6 +10,9 @@ import com.aionn.catalog.application.dto.merchant.query.ListMerchantsQuery;
 import com.aionn.catalog.application.port.in.merchant.UpdateGlobalCommissionRateInputPort;
 import com.aionn.catalog.application.port.in.merchant.UpdateMerchantCommissionRateInputPort;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
@@ -32,6 +35,7 @@ import com.aionn.catalog.application.dto.merchant.result.MerchantResult;
 import com.aionn.catalog.application.port.in.merchant.ActivateMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.CloseMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantByOwnerInputPort;
+import com.aionn.catalog.application.port.in.merchant.GetMerchantAnalyticsInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.ListMerchantsInputPort;
 import com.aionn.catalog.application.port.in.merchant.RegisterMerchantInputPort;
@@ -81,6 +85,8 @@ class MerchantControllerWebTest {
         @Mock
         private ListMerchantsInputPort listMerchantsInputPort;
         @Mock
+        private GetMerchantAnalyticsInputPort getMerchantAnalyticsInputPort;
+        @Mock
         private UpdateGlobalCommissionRateInputPort updateGlobalCommissionRateInputPort;
         @Mock
         private UpdateMerchantCommissionRateInputPort updateMerchantCommissionRateInputPort;
@@ -93,9 +99,10 @@ class MerchantControllerWebTest {
                 MerchantController controller = new MerchantController(
                                 registerMerchantInputPort, updateMerchantProfileInputPort, suspendMerchantInputPort,
                                 activateMerchantInputPort, closeMerchantInputPort, getMerchantByOwnerInputPort,
-                                getMerchantInputPort, listMerchantsInputPort,
+                                getMerchantInputPort, listMerchantsInputPort, getMerchantAnalyticsInputPort,
                                 Mappers.getMapper(MerchantDtoMapper.class),
-                                updateGlobalCommissionRateInputPort, updateMerchantCommissionRateInputPort);
+                                updateGlobalCommissionRateInputPort, updateMerchantCommissionRateInputPort,
+                                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new CatalogExceptionHandler())
                                 .setCustomArgumentResolvers(
@@ -252,5 +259,22 @@ class MerchantControllerWebTest {
                                                                 new BigDecimal("0.0800")))))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.data.merchantId").value("m-1"));
+        }
+
+        @Test
+        void adminAnalyticsReturnsTotalsAndTrend() throws Exception {
+                when(getMerchantAnalyticsInputPort.execute(any(), any()))
+                                .thenReturn(new com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult(
+                                                50, 50, 0, 0,
+                                                List.of(new com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult.SignupPoint(
+                                                                "2026-11-01", 2))));
+
+                mockMvc.perform(get("/api/v1/catalog/merchants/admin/analytics")
+                                .param("from", "2026-10-01")
+                                .param("to", "2026-10-31")
+                                .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN")))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.total").value(50))
+                                .andExpect(jsonPath("$.data.signupTrend[0].count").value(2));
         }
 }

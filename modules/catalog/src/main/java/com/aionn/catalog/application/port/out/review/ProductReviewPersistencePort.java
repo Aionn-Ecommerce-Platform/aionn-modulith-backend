@@ -16,6 +16,8 @@ public interface ProductReviewPersistencePort {
 
     boolean existsByUserIdAndOrderIdAndSkuId(String userId, String orderId, String skuId);
 
+    boolean existsByUserIdAndProductId(String userId, String productId);
+
     List<ProductReview> findByProductIdAndStatus(String productId, ReviewStatus status, OffsetPagination pagination);
 
     long countByProductIdAndStatus(String productId, ReviewStatus status);
@@ -28,13 +30,19 @@ public interface ProductReviewPersistencePort {
 
     long countByUserId(String userId);
 
-    List<ProductReview> findByMerchantId(String merchantId, Boolean replied, OffsetPagination pagination);
+    List<ProductReview> findByMerchantId(String merchantId, Boolean replied, String search,
+            OffsetPagination pagination);
 
-    long countByMerchantId(String merchantId, Boolean replied);
+    long countByMerchantId(String merchantId, Boolean replied, String search);
 
     List<ProductReview> findByStatus(ReviewStatus status, OffsetPagination pagination);
 
     long countByStatus(ReviewStatus status);
+
+    List<ProductReview> searchAdminReviews(String search, ReviewStatus status, Integer rating,
+            OffsetPagination pagination);
+
+    long countAdminReviews(String search, ReviewStatus status, Integer rating);
 
     double getAverageRating(String productId);
 

@@ -194,7 +194,14 @@ public interface ProductDtoMapper {
         }
 
         default ListProductsByStatusQuery toListByStatusQuery(ProductStatus status, int page, int size) {
-                return new ListProductsByStatusQuery(status, OffsetPagination.of(page, size));
+                return toListByStatusQuery(status, null, page, size);
+        }
+
+        default ListProductsByStatusQuery toListByStatusQuery(ProductStatus status, String search, int page,
+                        int size) {
+                return new ListProductsByStatusQuery(status,
+                                search == null || search.isBlank() ? null : search.trim(),
+                                OffsetPagination.of(page, size));
         }
 
         default SearchProductsQuery toSearchQuery(String keyword, int page, int size) {

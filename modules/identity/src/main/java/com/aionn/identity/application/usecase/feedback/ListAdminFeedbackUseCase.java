@@ -19,8 +19,8 @@ public class ListAdminFeedbackUseCase implements ListAdminFeedbackQueryPort {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResult<FeedbackResult> execute(FeedbackStatus status, int page, int size) {
-        var result = feedbackService.adminList(status, page, size);
+    public PageResult<FeedbackResult> execute(FeedbackStatus status, String search, int page, int size) {
+        var result = feedbackService.adminList(status, search, page, size);
         var items = result.content().stream()
                 .map(feedbackResultMapper::toResult)
                 .toList();

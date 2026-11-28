@@ -159,15 +159,15 @@ class InventoryItemPersistenceAdapterTest {
     void findByWarehouseMapsResults() {
         InventoryItemEntity entity = new InventoryItemEntity();
         InventoryItem domain = InventoryItem.initialize(KEY, 100, FIXED);
-        when(jpa.findByIdWarehouseIdOrderByIdSkuIdAsc(eq(WAREHOUSE_ID), any(PageRequest.class)))
+        when(jpa.searchByWarehouse(eq(WAREHOUSE_ID), eq("%"), eq(""), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
-        assertThat(adapter.findByWarehouse(WAREHOUSE_ID, OffsetPagination.of(0, 10)).content())
+        assertThat(adapter.findByWarehouse(WAREHOUSE_ID, null, null, OffsetPagination.of(0, 10)).content())
                 .containsExactly(domain);
 
         ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
-        verify(jpa).findByIdWarehouseIdOrderByIdSkuIdAsc(eq(WAREHOUSE_ID), captor.capture());
+        verify(jpa).searchByWarehouse(eq(WAREHOUSE_ID), eq("%"), eq(""), captor.capture());
         assertThat(captor.getValue().getPageNumber()).isZero();
         assertThat(captor.getValue().getPageSize()).isEqualTo(10);
         assertThat(captor.getValue().getSort().isUnsorted()).isTrue();
@@ -175,7 +175,8 @@ class InventoryItemPersistenceAdapterTest {
 
     @Test
     void availabilityIsAskedForInOneQueryRatherThanPerSku() {
-        // This runs on the recommendation read path outside the cache, over every SKU of an overfetched
+        // This runs on the recommendation read path outside the cache, over every SKU
+        // of an overfetched
         // slate, so a per-SKU lookup turns one request into a few hundred round trips.
         when(jpa.findAvailableSkuIds(any(), any())).thenReturn(List.of("SKU_1", "SKU_2"));
 
@@ -195,7 +196,8 @@ class InventoryItemPersistenceAdapterTest {
 
     @Test
     void blankSkuIdsAreDroppedBeforeBinding() {
-        // A slate can carry a null SKU where a product has no variant; binding it would match nothing and
+        // A slate can carry a null SKU where a product has no variant; binding it would
+        // match nothing and
         // only spend a parameter.
         when(jpa.findAvailableSkuIds(any(), any())).thenReturn(List.of("SKU_1"));
 
@@ -213,7 +215,8 @@ class InventoryItemPersistenceAdapterTest {
 
     @Test
     void aSkuRequestedTwiceIsBoundOnce() {
-        // Several products in one slate can share a SKU, and repeats only waste the parameter budget.
+        // Several products in one slate can share a SKU, and repeats only waste the
+        // parameter budget.
         when(jpa.findAvailableSkuIds(any(), any())).thenReturn(List.of("SKU_1"));
 
         adapter.findAvailableSkus(List.of("SKU_1", "SKU_1", "SKU_1"));
@@ -225,7 +228,8 @@ class InventoryItemPersistenceAdapterTest {
 
     @Test
     void aSkuSetLargerThanTheParameterBudgetIsSplitAcrossQueries() {
-        // Postgres caps bind parameters at 65535; a large page must not be allowed to approach it.
+        // Postgres caps bind parameters at 65535; a large page must not be allowed to
+        // approach it.
         List<String> skuIds = new ArrayList<>();
         for (int index = 0; index < 2500; index++) {
             skuIds.add("SKU_" + index);
@@ -255,5 +259,3 @@ class InventoryItemPersistenceAdapterTest {
         assertThat(adapter.findAvailableSkus(skuIds)).containsExactly("SKU_0", "SKU_1199");
     }
 }
-
-

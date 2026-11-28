@@ -20,7 +20,7 @@ public interface AgentResultMapper {
 
     default AgentIdentityResult toCreatedIdentityResult(AgentIdentity agentIdentity, String apiKey) {
         AgentIdentityResult base = toIdentityResult(agentIdentity);
-        return new AgentIdentityResult(base.agentId(), apiKey, base.permissions(), base.status(),
+        return new AgentIdentityResult(base.agentId(), base.name(), apiKey, base.permissions(), base.status(),
                 base.expiryAt(), base.createdAt());
     }
 

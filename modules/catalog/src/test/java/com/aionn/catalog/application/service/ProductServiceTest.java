@@ -16,6 +16,7 @@ import com.aionn.catalog.application.dto.search.ProductSearchResult;
 import com.aionn.catalog.application.mapper.ProductSearchDocumentMapper;
 import com.aionn.catalog.application.port.out.attribute.AttributeTemplatePersistencePort;
 import com.aionn.catalog.application.port.out.integration.CatalogIntegrationEventPublisherPort;
+import com.aionn.contracts.port.inventory.InventoryReadinessPort;
 import com.aionn.catalog.application.port.out.product.ProductSoldCounterPersistencePort;
 import com.aionn.catalog.application.port.out.product.UserBrowsingHistoryPersistencePort;
 import com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort;
@@ -72,6 +73,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -130,6 +132,8 @@ class ProductServiceTest {
         private EventPublisher eventPublisher;
         @Mock
         private CatalogIntegrationEventPublisherPort integrationEventPublisher;
+        @Mock
+        private InventoryReadinessPort inventoryReadinessPort;
 
         @Spy
         private Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
@@ -149,6 +153,8 @@ class ProductServiceTest {
                 lenient().when(merchantPersistencePort.findById(MERCHANT_ID))
                                 .thenReturn(Optional.of(activeMerchant));
                 lenient().when(productClonePolicy.nameSuffix()).thenReturn(" (Copy)");
+                lenient().when(inventoryReadinessPort.findSkusWithoutInventory(any()))
+                                .thenReturn(Set.of());
                 sampleResult = new ProductResult(
                                 PRODUCT_ID, MERCHANT_ID, "Widget", null,
                                 List.of(), List.of(), List.of(), Map.of(),
@@ -212,7 +218,8 @@ class ProductServiceTest {
 
     @Test
     void merchantStatsAggregatesCounters() {
-        when(productPersistencePort.countByMerchant(MERCHANT_ID)).thenReturn(5L);
+        when(productPersistencePort.countByMerchantExcludingStatus(MERCHANT_ID, ProductStatus.DELETED))
+                .thenReturn(5L);
         when(productPersistencePort.countByMerchantAndStatus(MERCHANT_ID, ProductStatus.PUBLISHED))
                 .thenReturn(3L);
         when(productPersistencePort.countVariantsByMerchant(MERCHANT_ID)).thenReturn(9L);
@@ -428,6 +435,22 @@ class ProductServiceTest {
 
                 assertThat(product.getStatus()).isEqualTo(ProductStatus.PUBLISHED);
                 verify(eventPublisher).publish(anyCollection());
+        }
+
+        @Test
+        void publishRejectsVariantsWithoutInventoryRecord() {
+                Product product = publishableProduct();
+                when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+                when(inventoryReadinessPort.findSkusWithoutInventory(any()))
+                                .thenReturn(Set.of("sku-1"));
+
+                assertThatThrownBy(() -> productService.publish(
+                                new PublishProductCommand(PRODUCT_ID, MERCHANT_ID)))
+                                .isInstanceOf(CatalogException.class)
+                                .extracting("errorCode")
+                                .isEqualTo(CatalogErrorCode.PRODUCT_PUBLISH_REQUIREMENTS.getCode());
+
+                verify(productPersistencePort, never()).save(any());
         }
 
         @Test

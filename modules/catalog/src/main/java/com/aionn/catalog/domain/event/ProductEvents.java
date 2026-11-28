@@ -83,6 +83,14 @@ public final class ProductEvents {
             Instant occurredAt) implements CatalogEvent {
     }
 
+    public record ProductDeleted(
+            String productId,
+            String merchantId,
+            List<String> skuIds,
+            Instant deletedAt,
+            Instant occurredAt) implements CatalogEvent {
+    }
+
     public record ProductCloned(
             String sourceId,
             String targetId,

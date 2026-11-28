@@ -10,36 +10,39 @@ import java.util.Optional;
 
 public interface VoucherPersistencePort {
 
-    Voucher save(Voucher voucher);
+        Voucher save(Voucher voucher);
 
-    Optional<Voucher> findByCode(String voucherCode);
+        Optional<Voucher> findByCode(String voucherCode);
 
-    Optional<Voucher> lockByCode(String voucherCode);
+        Optional<Voucher> lockByCode(String voucherCode);
 
-    List<Voucher> findByCampaignId(String campaignId, int limit);
+        List<Voucher> findByCampaignId(String campaignId, int limit);
 
-    List<Voucher> findByCampaignId(String campaignId, VoucherType type, int limit);
+        List<Voucher> findByCampaignId(String campaignId, VoucherType type, int limit);
 
-    List<Voucher> findByMerchantId(String merchantId, int limit);
+        List<Voucher> findByMerchantId(String merchantId, int limit);
 
-    List<Voucher> findByMerchantId(String merchantId, VoucherType type, int limit);
+        List<Voucher> searchByMerchantId(String merchantId, String search, Boolean active,
+                        BigDecimal minDiscount, BigDecimal maxDiscount, int limit);
 
-    List<Voucher> findAvailableByCampaignId(String campaignId, VoucherType type, Instant now, int limit);
+        List<Voucher> findByMerchantId(String merchantId, VoucherType type, int limit);
 
-    List<Voucher> findAvailableByMerchantId(String merchantId, VoucherType type, Instant now, int limit);
+        List<Voucher> findAvailableByCampaignId(String campaignId, VoucherType type, Instant now, int limit);
 
-    List<MerchantVoucherRow> findMerchantVoucherRows(String merchantId);
+        List<Voucher> findAvailableByMerchantId(String merchantId, VoucherType type, Instant now, int limit);
 
-    VoucherSummary countAvailable(Instant now);
+        List<MerchantVoucherRow> findMerchantVoucherRows(String merchantId);
 
-    record MerchantVoucherRow(
-            String voucherCode,
-            String campaignId,
-            int usageLimit,
-            int usedCount,
-            BigDecimal discountAmount) {
-    }
+        VoucherSummary countAvailable(Instant now);
 
-    record VoucherSummary(long platform, long shop, long shipping) {
-    }
+        record MerchantVoucherRow(
+                        String voucherCode,
+                        String campaignId,
+                        int usageLimit,
+                        int usedCount,
+                        BigDecimal discountAmount) {
+        }
+
+        record VoucherSummary(long platform, long shop, long shipping) {
+        }
 }

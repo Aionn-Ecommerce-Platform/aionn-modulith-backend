@@ -20,8 +20,8 @@ public class ListAdminKycUseCase implements ListAdminKycQueryPort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<KycResult> execute(KycStatus status, int limit) {
-        return kycService.adminListByStatus(status, limit).stream()
+    public List<KycResult> execute(KycStatus status, String search, int limit) {
+        return kycService.adminListByStatus(status, search, limit).stream()
                 .map(kycResultMapper::toResult)
                 .toList();
     }

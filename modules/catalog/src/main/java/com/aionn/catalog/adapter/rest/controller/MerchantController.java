@@ -3,6 +3,7 @@ package com.aionn.catalog.adapter.rest.controller;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.AdminReasonRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.RegisterMerchantRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateMerchantProfileRequest;
+import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantAnalyticsResponse;
 import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantResponse;
 import com.aionn.catalog.adapter.rest.support.session.CurrentAdminId;
 import com.aionn.catalog.adapter.rest.support.session.CurrentOwnerId;
@@ -10,6 +11,7 @@ import com.aionn.catalog.application.dto.merchant.result.MerchantResult;
 import com.aionn.catalog.application.port.in.merchant.ActivateMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.CloseMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantByOwnerInputPort;
+import com.aionn.catalog.application.port.in.merchant.GetMerchantAnalyticsInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.ListMerchantsInputPort;
 import com.aionn.catalog.application.port.in.merchant.RegisterMerchantInputPort;
@@ -36,6 +38,9 @@ import com.aionn.catalog.application.port.in.merchant.UpdateMerchantCommissionRa
 import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateCommissionRateRequest;
 import com.aionn.catalog.application.dto.common.PageResult;
 import com.aionn.platform.web.response.PageMetadata;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -52,9 +57,11 @@ public class MerchantController {
         private final GetMerchantByOwnerInputPort getMerchantByOwnerInputPort;
         private final GetMerchantInputPort getMerchantInputPort;
         private final ListMerchantsInputPort listMerchantsInputPort;
+        private final GetMerchantAnalyticsInputPort getMerchantAnalyticsInputPort;
         private final MerchantDtoMapper merchantDtoMapper;
         private final UpdateGlobalCommissionRateInputPort updateGlobalCommissionRateInputPort;
         private final UpdateMerchantCommissionRateInputPort updateMerchantCommissionRateInputPort;
+        private final Clock clock;
 
         @PostMapping
         @PreAuthorize("isAuthenticated()")
@@ -122,6 +129,29 @@ public class MerchantController {
                 return ResponseEntity.ok(ApiResponse.success(
                                 merchantDtoMapper.toResponse(getMerchantByOwnerInputPort.execute(merchantDtoMapper.toGetByOwnerQuery(ownerId))),
                                 "Merchant fetched"));
+        }
+
+        @GetMapping("/admin/analytics")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "Merchant signup analytics", description = "Totals and daily signup trend for admin dashboards")
+        public ResponseEntity<ApiResponse<MerchantAnalyticsResponse>> analytics(
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+                LocalDate end = to != null ? to : LocalDate.now(clock);
+                LocalDate start = from != null ? from : end.minusDays(29);
+                if (start.isAfter(end)) {
+                        LocalDate swap = start;
+                        start = end;
+                        end = swap;
+                }
+                var result = getMerchantAnalyticsInputPort.execute(start, end);
+                var response = new MerchantAnalyticsResponse(
+                                result.total(), result.active(), result.suspended(), result.closed(),
+                                result.signupTrend().stream()
+                                                .map(point -> new MerchantAnalyticsResponse.SignupPoint(
+                                                                point.date(), point.count()))
+                                                .toList());
+                return ResponseEntity.ok(ApiResponse.success(response, "Merchant analytics fetched"));
         }
 
         @GetMapping("/{merchantId}")

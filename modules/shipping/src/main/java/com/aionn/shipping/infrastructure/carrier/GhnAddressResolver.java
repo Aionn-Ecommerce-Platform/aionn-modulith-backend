@@ -69,7 +69,8 @@ public class GhnAddressResolver {
                 "ward", vn.wardName(), vn.wardCode(), " in district " + vn.districtName()));
         String ghnWardCode = ward.get("WardCode").asText();
 
-        return new ResolvedGhn(provinceId, districtId, ghnWardCode);
+        return new ResolvedGhn(provinceId, districtId, ghnWardCode,
+                vn.provinceName(), vn.districtName(), vn.wardName());
     }
 
     private static ShippingException noMatch(String level, String name, String code, String scope) {
@@ -242,6 +243,7 @@ public class GhnAddressResolver {
         }
     }
 
-    public record ResolvedGhn(int provinceId, int districtId, String wardCode) {
+    public record ResolvedGhn(int provinceId, int districtId, String wardCode,
+            String provinceName, String districtName, String wardName) {
     }
 }

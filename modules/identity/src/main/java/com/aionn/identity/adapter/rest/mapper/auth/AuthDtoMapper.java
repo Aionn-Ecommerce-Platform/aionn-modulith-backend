@@ -84,6 +84,8 @@ public interface AuthDtoMapper {
 
     SocialLinkResponse toSocialLinkResponse(SocialLinkResult result);
 
+    List<SocialLinkResponse> toSocialLinkResponses(List<SocialLinkResult> results);
+
     AuthSessionResponse toAuthSessionResponse(AuthSessionResult result);
 
     List<AuthSessionResponse> toAuthSessionResponses(List<AuthSessionResult> results);

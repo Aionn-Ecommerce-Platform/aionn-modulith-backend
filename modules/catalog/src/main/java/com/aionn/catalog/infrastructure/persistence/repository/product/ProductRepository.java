@@ -22,6 +22,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
       SELECT p.* FROM products p
       LEFT JOIN product_sold_counters s ON s.product_id = p.product_id
       WHERE p.merchant_id = :merchantId
+        AND (CAST(:status AS text) IS NOT NULL OR p.status <> 'DELETED')
         AND (CAST(:status AS text) IS NULL OR p.status = CAST(:status AS text))
         AND (CAST(:searchPattern AS text) IS NULL OR LOWER(p.name) LIKE CAST(:searchPattern AS text))
         AND (CAST(:categoryCsv AS text) = ''
@@ -54,6 +55,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
   @Query(value = """
       SELECT COUNT(*) FROM products p
       WHERE p.merchant_id = :merchantId
+        AND (CAST(:status AS text) IS NOT NULL OR p.status <> 'DELETED')
         AND (CAST(:status AS text) IS NULL OR p.status = CAST(:status AS text))
         AND (CAST(:searchPattern AS text) IS NULL OR LOWER(p.name) LIKE CAST(:searchPattern AS text))
         AND (CAST(:categoryCsv AS text) = ''
@@ -74,6 +76,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
   @Query("""
       SELECT COUNT(v) FROM ProductVariantEntity v
        WHERE v.product.merchantId = :merchantId
+         AND v.product.status <> 'DELETED'
       """)
   long countVariantsByMerchant(@Param("merchantId") String merchantId);
 
@@ -89,10 +92,27 @@ public interface ProductRepository extends JpaRepository<ProductEntity, String> 
 
   long countByMerchantIdAndStatus(String merchantId, String status);
 
+  long countByMerchantIdAndStatusNot(String merchantId, String status);
+
   @EntityGraph(attributePaths = { "variants", "translations" })
   Page<ProductEntity> findByStatus(String status, Pageable pageable);
 
   long countByStatus(String status);
+
+  @EntityGraph(attributePaths = { "variants", "translations" })
+  @Query("SELECT p FROM ProductEntity p WHERE p.status = :status "
+      + "AND (:search IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.merchantId) LIKE LOWER(CONCAT('%', :search, '%')))")
+  Page<ProductEntity> searchByStatus(@Param("status") String status,
+      @Param("search") String search,
+      Pageable pageable);
+
+  @Query("SELECT COUNT(p) FROM ProductEntity p WHERE p.status = :status "
+      + "AND (:search IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
+      + "OR LOWER(p.merchantId) LIKE LOWER(CONCAT('%', :search, '%')))")
+  long countByStatusAndSearch(@Param("status") String status, @Param("search") String search);
 
   @EntityGraph(attributePaths = { "variants", "translations" })
   @Query("SELECT DISTINCT p FROM ProductEntity p JOIN p.variants v WHERE v.skuId IN :skuIds")

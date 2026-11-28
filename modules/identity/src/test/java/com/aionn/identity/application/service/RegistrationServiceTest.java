@@ -226,7 +226,7 @@ class RegistrationServiceTest {
                                 "alice",
                                 "verify-token",
                                 "198.51.100.20",
-                                "JUnit/1.0"));
+                                "JUnit/1.0", true));
 
                 ArgumentCaptor<IdentityUser> userCaptor = ArgumentCaptor.forClass(IdentityUser.class);
                 verify(userPersistencePort).save(userCaptor.capture());
@@ -281,7 +281,7 @@ class RegistrationServiceTest {
                                                 "alice",
                                                 "wrong-token",
                                                 "198.51.100.20",
-                                                "JUnit/1.0")));
+                                                "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.VERIFICATION_TOKEN_INVALID.getCode());
                 verify(registrationLockManager).unlockAfterCompletion("+84912345678", "lock-1");
@@ -452,7 +452,7 @@ class RegistrationServiceTest {
                 assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "missing", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
         }
 
         @Test
@@ -469,7 +469,7 @@ class RegistrationServiceTest {
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "reg-1", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.REGISTRATION_IN_PROGRESS.getCode());
                 verify(userPersistencePort, never()).save(any());
@@ -489,7 +489,7 @@ class RegistrationServiceTest {
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "reg-1", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.REGISTRATION_SESSION_EXPIRED.getCode());
                 verify(registrationLockManager).unlockAfterCompletion("+84912345678", "lock-1");
@@ -511,7 +511,7 @@ class RegistrationServiceTest {
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "reg-1", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.USERNAME_ALREADY_EXISTS.getCode());
                 verify(userPersistencePort, never()).save(any());

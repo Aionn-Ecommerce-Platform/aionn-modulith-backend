@@ -47,6 +47,11 @@ public class VoucherApplyAdapter implements VoucherApplyPort {
         if (!voucher.appliesToMerchant(merchantId)) {
             return new Discount(BigDecimal.ZERO, currency, false, "voucher-wrong-shop");
         }
+        // Free-shipping vouchers are platform-only; shop freeship is not supported.
+        if (voucher.isFreeShipping()
+                && voucher.getScope() != com.aionn.promotion.domain.valueobject.VoucherScope.PLATFORM) {
+            return new Discount(BigDecimal.ZERO, currency, false, "shop-freeship-not-supported", true);
+        }
 
         UserVoucher uv = userVoucherPersistencePort.findByUserAndCodeForUpdate(userId, voucherCode).orElse(null);
         if (uv != null && uv.getStatus() == UserVoucherStatus.APPLIED) {
@@ -138,24 +143,25 @@ public class VoucherApplyAdapter implements VoucherApplyPort {
     @Override
     @Transactional
     public void release(String userId, String orderId, String reason) {
-        userVoucherPersistencePort.findByReservedOrderIdForUpdate(orderId)
-                .filter(uv -> uv.getUserId().equals(userId))
-                .ifPresent(uv -> {
-                    if (uv.getStatus() != UserVoucherStatus.APPLIED
-                            && uv.getStatus() != UserVoucherStatus.RESERVED) {
-                        return;
-                    }
-                    Voucher voucher = voucherPersistencePort.lockByCode(uv.getVoucherCode()).orElse(null);
-                    if (voucher != null) {
-                        if (uv.getStatus() == UserVoucherStatus.APPLIED) {
-                            voucher.releaseCommittedSlot(clock);
-                        } else {
-                            voucher.releaseSlot(clock);
-                        }
-                        voucherPersistencePort.save(voucher);
-                    }
-                    uv.release(reason, clock);
-                    userVoucherPersistencePort.save(uv);
-                });
+        for (UserVoucher uv : userVoucherPersistencePort.findAllByReservedOrderIdForUpdate(orderId)) {
+            if (!uv.getUserId().equals(userId)) {
+                continue;
+            }
+            if (uv.getStatus() != UserVoucherStatus.APPLIED
+                    && uv.getStatus() != UserVoucherStatus.RESERVED) {
+                continue;
+            }
+            Voucher voucher = voucherPersistencePort.lockByCode(uv.getVoucherCode()).orElse(null);
+            if (voucher != null) {
+                if (uv.getStatus() == UserVoucherStatus.APPLIED) {
+                    voucher.releaseCommittedSlot(clock);
+                } else {
+                    voucher.releaseSlot(clock);
+                }
+                voucherPersistencePort.save(voucher);
+            }
+            uv.release(reason, clock);
+            userVoucherPersistencePort.save(uv);
+        }
     }
 }

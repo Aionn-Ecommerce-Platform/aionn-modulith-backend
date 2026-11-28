@@ -18,6 +18,7 @@ public record VoucherResult(
         int usageLimit,
         int usedCount,
         int reservedCount,
+        boolean active,
         Instant validFrom,
         Instant validUntil,
         Instant createdAt,

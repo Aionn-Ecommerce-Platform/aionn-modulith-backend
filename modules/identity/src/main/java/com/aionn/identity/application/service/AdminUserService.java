@@ -97,14 +97,15 @@ public class AdminUserService {
     }
 
     @Transactional(readOnly = true)
-    public UserListResult listUsers(UserStatus status, UserRole role, int page, int size) {
+    public UserListResult listUsers(UserStatus status, UserRole role, String search, int page, int size) {
         OffsetPagination pagination = OffsetPagination.safe(page, size);
+        String normalizedSearch = normalizeSearch(search);
 
-        log.debug("Listing users status={}, role={}, page={}, size={}", status, role,
-                pagination.page(), pagination.size());
+        log.debug("Listing users status={}, role={}, search={}, page={}, size={}", status, role,
+                normalizedSearch, pagination.page(), pagination.size());
 
         PageResult<IdentityUser> userPage = adminUserPersistencePort.findUsersWithFilters(
-                status, role, pagination);
+                status, role, normalizedSearch, pagination);
 
         var users = userPage.content().stream()
                 .map(user -> new UserListResult.UserSummary(
@@ -147,6 +148,14 @@ public class AdminUserService {
                     "Roles must not contain null values");
         }
         return roles;
+    }
+
+    private static String normalizeSearch(String search) {
+        if (search == null) {
+            return null;
+        }
+        String trimmed = search.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static UserStatus requireStatus(UserStatus status) {

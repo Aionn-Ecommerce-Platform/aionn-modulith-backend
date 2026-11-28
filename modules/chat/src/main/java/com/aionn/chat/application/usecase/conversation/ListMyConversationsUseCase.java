@@ -17,8 +17,8 @@ public class ListMyConversationsUseCase implements ListMyConversationsQueryPort 
     private final ChatConversationPolicy conversationPolicy;
 
     @Override
-    public List<ConversationResult> execute(String userId, boolean includeArchived, int limit) {
+    public List<ConversationResult> execute(String userId, boolean includeArchived, String search, int limit) {
         int safeLimit = Math.clamp(limit, 1, conversationPolicy.listMaxLimit());
-        return conversationService.listForUser(userId, includeArchived, safeLimit);
+        return conversationService.listForUser(userId, includeArchived, search, safeLimit);
     }
 }

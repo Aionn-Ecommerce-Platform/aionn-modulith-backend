@@ -19,6 +19,7 @@ import com.aionn.catalog.application.port.in.review.DeleteReviewInputPort;
 import com.aionn.catalog.application.port.in.review.GetMyReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetMerchantReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetAdminProductReviewsInputPort;
+import com.aionn.catalog.application.port.in.review.GetAdminReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetProductRatingSummaryInputPort;
 import com.aionn.catalog.application.port.in.review.GetReportedReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetReviewsByProductInputPort;
@@ -28,6 +29,7 @@ import com.aionn.catalog.application.port.in.review.ReportReviewInputPort;
 import com.aionn.catalog.application.port.in.review.RestoreReviewInputPort;
 import com.aionn.catalog.application.port.in.review.SubmitReviewInputPort;
 import com.aionn.catalog.application.port.in.review.UpdateReviewInputPort;
+import com.aionn.catalog.domain.valueobject.ReviewStatus;
 import com.aionn.platform.web.response.ApiResponse;
 import com.aionn.platform.web.response.PageMetadata;
 import io.swagger.v3.oas.annotations.Operation;
@@ -68,6 +70,7 @@ public class ReviewController {
         private final GetMyReviewsInputPort getMyReviewsInputPort;
         private final GetMerchantReviewsInputPort getMerchantReviewsInputPort;
         private final GetAdminProductReviewsInputPort getAdminProductReviewsInputPort;
+        private final GetAdminReviewsInputPort getAdminReviewsInputPort;
         private final GetReportedReviewsInputPort getReportedReviewsInputPort;
         private final GetProductRatingSummaryInputPort getProductRatingSummaryInputPort;
         private final CheckReviewEligibilityInputPort checkReviewEligibilityInputPort;
@@ -207,15 +210,34 @@ public class ReviewController {
         public ResponseEntity<ApiResponse<List<ReviewResponse>>> merchantReviews(
                         @CurrentOwnerId String ownerId,
                         @RequestParam(required = false) Boolean replied,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
                 PageResult<ReviewResult> result = getMerchantReviewsInputPort.execute(
-                                reviewDtoMapper.toMerchantReviewsQuery(ownerId, replied, page, size));
+                                reviewDtoMapper.toMerchantReviewsQuery(ownerId, replied, search, page, size));
                 List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
                                 responses,
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                                 "Merchant reviews fetched"));
+        }
+
+        @GetMapping("/admin/reviews")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "List all reviews for moderation")
+        public ResponseEntity<ApiResponse<List<ReviewResponse>>> adminReviews(
+                        @RequestParam(required = false) String search,
+                        @RequestParam(required = false) ReviewStatus status,
+                        @RequestParam(required = false) @Min(1) @Max(5) Integer rating,
+                        @RequestParam(defaultValue = "0") @Min(0) int page,
+                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+                PageResult<ReviewResult> result = getAdminReviewsInputPort.execute(
+                                reviewDtoMapper.toAdminReviewsQuery(search, status, rating, page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
+                return ResponseEntity.ok(ApiResponse.successWithPaging(
+                                responses,
+                                PageMetadata.of(result.page(), result.size(), result.totalElements()),
+                                "Reviews fetched for moderation"));
         }
 
         @GetMapping("/admin/reviews/reported")

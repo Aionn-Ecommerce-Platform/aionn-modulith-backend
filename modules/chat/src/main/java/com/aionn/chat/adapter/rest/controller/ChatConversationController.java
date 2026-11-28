@@ -2,17 +2,24 @@ package com.aionn.chat.adapter.rest.controller;
 
 import com.aionn.chat.adapter.rest.dto.conversation.request.JoinSupportRequest;
 import com.aionn.chat.adapter.rest.dto.conversation.request.StartConversationRequest;
+import com.aionn.chat.adapter.rest.dto.conversation.request.StartSupportConversationRequest;
 import com.aionn.chat.adapter.rest.dto.conversation.response.ConversationResponse;
 import com.aionn.chat.adapter.rest.mapper.conversation.ConversationDtoMapper;
 import com.aionn.chat.application.port.in.conversation.ArchiveConversationInputPort;
 import com.aionn.chat.application.port.in.conversation.GetConversationQueryPort;
 import com.aionn.chat.application.port.in.conversation.GetUnreadCountsQueryPort;
 import com.aionn.chat.application.port.in.conversation.JoinSupportInputPort;
+import com.aionn.chat.application.port.in.conversation.ListAdminConversationsQueryPort;
 import com.aionn.chat.application.port.in.conversation.ListMyConversationsQueryPort;
 import com.aionn.chat.application.port.in.conversation.MarkConversationReadInputPort;
 import com.aionn.chat.application.port.in.conversation.StartConversationInputPort;
+import com.aionn.chat.application.port.in.conversation.StartSupportConversationInputPort;
 import com.aionn.chat.application.port.in.conversation.UnarchiveConversationInputPort;
+import com.aionn.chat.application.dto.common.PageResult;
+import com.aionn.chat.application.dto.conversation.result.ConversationResult;
 import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +42,7 @@ import java.util.Map;
 public class ChatConversationController {
 
         private final StartConversationInputPort startConversationInputPort;
+        private final StartSupportConversationInputPort startSupportConversationInputPort;
         private final ListMyConversationsQueryPort listMyConversationsQueryPort;
         private final GetConversationQueryPort getConversationQueryPort;
         private final MarkConversationReadInputPort markConversationReadInputPort;
@@ -42,6 +50,7 @@ public class ChatConversationController {
         private final UnarchiveConversationInputPort unarchiveConversationInputPort;
         private final JoinSupportInputPort joinSupportInputPort;
         private final GetUnreadCountsQueryPort getUnreadCountsQueryPort;
+        private final ListAdminConversationsQueryPort listAdminConversationsQueryPort;
         private final ConversationDtoMapper dtoMapper;
 
         @PostMapping
@@ -55,15 +64,27 @@ public class ChatConversationController {
                                 "Conversation ready"));
         }
 
+        @PostMapping("/support")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<ConversationResponse>> startSupport(
+                        @CurrentUserId String userId,
+                        @RequestBody(required = false) StartSupportConversationRequest request) {
+                return ResponseEntity.ok(ApiResponse.success(
+                                dtoMapper.toResponse(startSupportConversationInputPort.execute(
+                                                dtoMapper.toStartSupportCommand(userId, request))),
+                                "Support conversation ready"));
+        }
+
         @GetMapping
         @PreAuthorize("isAuthenticated()")
         public ResponseEntity<ApiResponse<List<ConversationResponse>>> listMine(
                         @CurrentUserId String userId,
                         @RequestParam(defaultValue = "false") boolean includeArchived,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "50") int limit) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 dtoMapper.toResponses(listMyConversationsQueryPort.execute(
-                                                userId, includeArchived, limit)),
+                                                userId, includeArchived, search, limit)),
                                 "Conversations fetched"));
         }
 
@@ -72,6 +93,21 @@ public class ChatConversationController {
         public ResponseEntity<ApiResponse<Map<String, Long>>> getUnreadCounts(@CurrentUserId String userId) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 getUnreadCountsQueryPort.execute(userId), "Unread counts fetched"));
+        }
+
+        @GetMapping("/admin")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        public ResponseEntity<ApiResponse<List<ConversationResponse>>> listAllForAdmin(
+                        @RequestParam(required = false) String search,
+                        @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(defaultValue = "20") int size) {
+                OffsetPagination safe = OffsetPagination.safe(page, size);
+                PageResult<ConversationResult> result = listAdminConversationsQueryPort.execute(
+                                search, safe.page(), safe.size());
+                List<ConversationResponse> conversations = dtoMapper.toResponses(result.content());
+                PageMetadata paging = PageMetadata.of(result.page(), result.size(), result.totalElements());
+                return ResponseEntity.ok(ApiResponse.successWithPaging(
+                                conversations, paging, "Conversations fetched"));
         }
 
         @GetMapping("/{conversationId}")
@@ -118,7 +154,7 @@ public class ChatConversationController {
         }
 
         @PostMapping("/{conversationId}/support")
-        @PreAuthorize("hasAuthority('ROLE_CS_ADMIN')")
+        @PreAuthorize("hasAnyAuthority('ROLE_CS_ADMIN','ROLE_SYSTEM_ADMIN')")
         public ResponseEntity<ApiResponse<ConversationResponse>> joinSupport(
                         @CurrentUserId String userId,
                         @PathVariable String conversationId,

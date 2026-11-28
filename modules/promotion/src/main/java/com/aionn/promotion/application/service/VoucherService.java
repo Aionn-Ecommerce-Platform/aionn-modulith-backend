@@ -201,23 +201,24 @@ public class VoucherService {
      * reservation was found.
      */
     public int releaseByOrder(String orderId, String reason) {
-        UserVoucher uv = userVoucherPersistencePort.findByReservedOrderIdForUpdate(orderId).orElse(null);
-        if (uv == null) {
-            return 0;
-        }
-        Voucher voucher = voucherPersistencePort.lockByCode(uv.getVoucherCode()).orElse(null);
-        if (voucher != null) {
-            if (uv.getStatus() == UserVoucherStatus.APPLIED) {
-                voucher.releaseCommittedSlot(clock);
-            } else {
-                voucher.releaseSlot(clock);
+        List<UserVoucher> vouchers = userVoucherPersistencePort.findAllByReservedOrderIdForUpdate(orderId);
+        int released = 0;
+        for (UserVoucher uv : vouchers) {
+            Voucher voucher = voucherPersistencePort.lockByCode(uv.getVoucherCode()).orElse(null);
+            if (voucher != null) {
+                if (uv.getStatus() == UserVoucherStatus.APPLIED) {
+                    voucher.releaseCommittedSlot(clock);
+                } else {
+                    voucher.releaseSlot(clock);
+                }
+                voucherPersistencePort.save(voucher);
             }
-            voucherPersistencePort.save(voucher);
+            uv.release(reason, clock);
+            userVoucherPersistencePort.save(uv);
+            eventPublisher.publish(uv.pullEvents());
+            released++;
         }
-        uv.release(reason, clock);
-        userVoucherPersistencePort.save(uv);
-        eventPublisher.publish(uv.pullEvents());
-        return 1;
+        return released;
     }
 
     public int releaseExpiredReservations(Instant now, int batchSize) {
@@ -293,7 +294,7 @@ public class VoucherService {
                 base.reservedOrderId(), base.appliedAmount(), base.currency(), base.claimedAt(),
                 base.reservedAt(), base.reservedExpiresAt(), base.appliedAt(), base.releasedAt(),
                 base.updatedAt(), voucher.getDiscountAmount().amount(), voucher.getDiscountAmount().currency(),
-                voucher.getScope().name(), voucher.getType().name(), voucher.getValidUntil(), minOrderValue,
+                voucher.getScope().name(), voucher.getType().name(), voucher.getMerchantId(), voucher.getValidUntil(), minOrderValue,
                 voucher.getUsageLimit(), voucher.getUsedCount());
     }
 

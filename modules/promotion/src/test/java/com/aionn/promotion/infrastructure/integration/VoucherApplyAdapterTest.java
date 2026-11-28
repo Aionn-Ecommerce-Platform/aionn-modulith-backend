@@ -66,7 +66,7 @@ class VoucherApplyAdapterTest {
         UserVoucher applied = captor.getAllValues().get(captor.getAllValues().size() - 1);
         assertThat(applied.getStatus()).isEqualTo(UserVoucherStatus.APPLIED);
 
-        when(userVoucherPersistencePort.findByReservedOrderIdForUpdate("order-1")).thenReturn(Optional.of(applied));
+        when(userVoucherPersistencePort.findAllByReservedOrderIdForUpdate("order-1")).thenReturn(List.of(applied));
         adapter.release("user-1", "order-1", "placement-failed");
 
         assertThat(voucher.getUsedCount()).isZero();

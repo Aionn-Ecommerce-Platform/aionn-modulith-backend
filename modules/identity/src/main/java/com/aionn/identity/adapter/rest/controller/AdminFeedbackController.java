@@ -69,12 +69,13 @@ public class AdminFeedbackController {
 
     @GetMapping
     @Operation(summary = "List feedbacks (admin)",
-            description = "List feedbacks paginated, optionally filtered by status")
+            description = "List feedbacks paginated, optionally filtered by status and a search over subject, content, contact email or user id")
     public ResponseEntity<ApiResponse<List<FeedbackResponse>>> list(
             @RequestParam(required = false) FeedbackStatus status,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(AdminValidationConstants.ADMIN_PAGE_MAX_SIZE) int size) {
-        PageResult<FeedbackResult> result = listAdminFeedbackQueryPort.execute(status, page, size);
+        PageResult<FeedbackResult> result = listAdminFeedbackQueryPort.execute(status, search, page, size);
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 feedbackDtoMapper.toResponses(result.content()),
                 feedbackDtoMapper.toPageMetadata(result),

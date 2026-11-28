@@ -195,7 +195,7 @@ class FlashSaleControllerWebTest {
 
     @Test
     void listMineUsesDefaultLimit() throws Exception {
-        when(listMyFlashSaleRegistrationsInputPort.execute("owner-1", null, 100))
+        when(listMyFlashSaleRegistrationsInputPort.execute("owner-1", null, null, 100))
                 .thenReturn(List.of(sample("reg-1", "PENDING")));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations/mine"))
@@ -206,7 +206,7 @@ class FlashSaleControllerWebTest {
     @Test
     void listMinePassesStatusFilter() throws Exception {
         when(listMyFlashSaleRegistrationsInputPort.execute("owner-1",
-                FlashSaleRegistrationStatus.APPROVED, 5))
+                FlashSaleRegistrationStatus.APPROVED, null, 5))
                 .thenReturn(List.of(sample("reg-1", "APPROVED")));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations/mine")
@@ -225,13 +225,26 @@ class FlashSaleControllerWebTest {
     @Test
     void listByStatusReturnsRegistrations() throws Exception {
         when(listFlashSaleRegistrationsByStatusInputPort.execute(
-                FlashSaleRegistrationStatus.PENDING, 100))
+                FlashSaleRegistrationStatus.PENDING, null, 100))
                 .thenReturn(List.of(sample("reg-1", "PENDING"), sample("reg-2", "PENDING")));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations")
                 .param("status", "PENDING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[1].registrationId").value("reg-2"));
+    }
+
+    @Test
+    void listByStatusPassesSearchParam() throws Exception {
+        when(listFlashSaleRegistrationsByStatusInputPort.execute(
+                FlashSaleRegistrationStatus.PENDING, "sku-1", 100))
+                .thenReturn(List.of(sample("reg-1", "PENDING")));
+
+        mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations")
+                .param("status", "PENDING")
+                .param("search", "sku-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].registrationId").value("reg-1"));
     }
 
     @Test

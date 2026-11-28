@@ -53,6 +53,7 @@ import com.aionn.catalog.domain.model.ProductVariant;
 import com.aionn.catalog.domain.valueobject.BrandStatus;
 import com.aionn.catalog.domain.valueobject.MerchantStatus;
 import com.aionn.catalog.domain.valueobject.ProductStatus;
+import com.aionn.contracts.port.inventory.InventoryReadinessPort;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.domain.vo.Money;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
@@ -71,6 +72,7 @@ import java.util.List;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -94,6 +96,7 @@ public class ProductService {
     private final SearchIndexBatchPolicy searchIndexBatchPolicy;
     private final EventPublisher eventPublisher;
     private final CatalogIntegrationEventPublisherPort integrationEventPublisher;
+    private final InventoryReadinessPort inventoryReadinessPort;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -138,7 +141,9 @@ public class ProductService {
                 clock.instant(),
                 clock.instant(),
                 0L,
-                source.translations());
+                source.translations(),
+                null,
+                null);
         Product saved = productPersistencePort.save(clone);
         eventPublisher.publish(clone.pullEvents());
         return saved;
@@ -152,7 +157,11 @@ public class ProductService {
                         ? null
                         : new ProductVariant.ParcelDimensions(
                                 command.weightGram(), command.lengthCm(), command.widthCm(), command.heightCm());
-        product.defineVariant(command.skuId(), command.attributeValues(), price, parcel, clock);
+        product.defineVariant(
+                command.skuId() == null || command.skuId().isBlank()
+                        ? IdGenerator.ulid()
+                        : command.skuId(),
+                command.attributeValues(), price, parcel, clock);
         Product saved = productPersistencePort.save(product);
         eventPublisher.publish(product.pullEvents());
         return saved;
@@ -315,6 +324,7 @@ public class ProductService {
     public Product publish(PublishProductCommand command) {
         requireActiveMerchant(command.actorId());
         Product product = ownedBy(command.productId(), command.actorId());
+        ensureInventoryInitialized(product);
         product.publish(command.actorId(), clock);
         Product saved = productPersistencePort.save(product);
         eventPublisher.publish(product.pullEvents());
@@ -323,10 +333,26 @@ public class ProductService {
 
     public Product submitForReview(SubmitForReviewCommand command) {
         Product product = ownedBy(command.productId(), command.merchantId());
+        ensureInventoryInitialized(product);
         product.submitForReview(command.merchantId(), clock);
         Product saved = productPersistencePort.save(product);
         eventPublisher.publish(product.pullEvents());
         return saved;
+    }
+
+    private void ensureInventoryInitialized(Product product) {
+        List<String> skuIds = product.variants().stream()
+                .map(ProductVariant::skuId)
+                .toList();
+        if (skuIds.isEmpty()) {
+            return;
+        }
+        Set<String> missing = inventoryReadinessPort.findSkusWithoutInventory(skuIds);
+        if (missing != null && !missing.isEmpty()) {
+            throw new CatalogException(CatalogErrorCode.PRODUCT_PUBLISH_REQUIREMENTS,
+                    "Cannot publish: SKU(s) " + String.join(", ", missing)
+                            + " have no inventory record. Initialize stock first.");
+        }
     }
 
     public Product withdrawReview(WithdrawReviewCommand command) {
@@ -399,7 +425,7 @@ public class ProductService {
 
     public MerchantProductStats merchantStats(String merchantId) {
         return new MerchantProductStats(
-                productPersistencePort.countByMerchant(merchantId),
+                productPersistencePort.countByMerchantExcludingStatus(merchantId, ProductStatus.DELETED),
                 productPersistencePort.countByMerchantAndStatus(merchantId, ProductStatus.PUBLISHED),
                 productPersistencePort.countVariantsByMerchant(merchantId),
                 productPersistencePort.sumSoldCountByMerchant(merchantId));
@@ -409,6 +435,13 @@ public class ProductService {
     public PageResult<Product> listByStatus(ProductStatus status, OffsetPagination pagination) {
         List<Product> content = productPersistencePort.listByStatus(status, pagination);
         long total = productPersistencePort.countByStatus(status);
+        return new PageResult<>(content, pagination.page(), pagination.size(), total);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination) {
+        List<Product> content = productPersistencePort.listByStatus(status, search, pagination);
+        long total = productPersistencePort.countByStatus(status, search);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 

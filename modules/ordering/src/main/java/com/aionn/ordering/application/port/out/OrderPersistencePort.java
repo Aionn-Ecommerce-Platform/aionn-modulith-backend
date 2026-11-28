@@ -18,6 +18,12 @@ public interface OrderPersistencePort {
 
     Optional<Order> findByIdOrOrderSn(String idOrSn);
 
+    /** All sub-orders belonging to a multi-merchant checkout group. */
+    List<Order> findByParentOrderId(String parentOrderId);
+
+    /** Pessimistic read lock for approving every sub-order of a group at once. */
+    List<Order> findByParentOrderIdForUpdate(String parentOrderId);
+
     List<Order> findByUser(String userId, int limit);
 
     List<Order> findByUser(String userId, int page, int limit);
@@ -57,6 +63,16 @@ public interface OrderPersistencePort {
             String search,
             Instant from,
             Instant to);
+
+    List<Order> searchAdminOrders(
+            List<String> statuses,
+            String search,
+            int page,
+            int limit);
+
+    long countSearchAdminOrders(
+            List<String> statuses,
+            String search);
 
     List<OrderStatusCount> countByMerchantGroupByStatus(String merchantId);
 

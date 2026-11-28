@@ -49,7 +49,9 @@ class GhnCarrierClientTest {
     @BeforeEach
     void setUp() {
         stub = GhnStubServer.start();
-        when(addressResolver.resolve(any())).thenReturn(new GhnAddressResolver.ResolvedGhn(201, 1454, "21211"));
+        when(addressResolver.resolve(any())).thenReturn(
+                new GhnAddressResolver.ResolvedGhn(201, 1454, "21211",
+                        "TP. Hồ Chí Minh", "Quận 7", "Phường Tân Phú"));
         when(defaultsPolicy.defaultCurrency()).thenReturn("VND");
     }
 

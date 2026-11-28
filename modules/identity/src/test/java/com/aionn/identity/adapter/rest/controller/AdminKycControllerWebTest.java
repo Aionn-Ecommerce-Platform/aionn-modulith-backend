@@ -104,7 +104,7 @@ class AdminKycControllerWebTest {
         KycResult r = sampleResult("SUBMITTED");
         KycResponse resp = sampleResponse("SUBMITTED");
 
-        when(listAdminKycQueryPort.execute(KycStatus.SUBMITTED, 50)).thenReturn(List.of(r));
+        when(listAdminKycQueryPort.execute(KycStatus.SUBMITTED, null, 50)).thenReturn(List.of(r));
         when(kycDtoMapper.toResponses(List.of(r))).thenReturn(List.of(resp));
 
         mockMvc.perform(get("/api/v1/admin/kyc")

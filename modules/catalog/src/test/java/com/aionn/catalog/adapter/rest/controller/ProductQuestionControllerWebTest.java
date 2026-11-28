@@ -118,7 +118,7 @@ class ProductQuestionControllerWebTest {
 
         @Test
         void listByMerchantReturnsTheMerchantsQuestions() throws Exception {
-                when(questionService.listByMerchant(MERCHANT_ID, true, 0, 20))
+                when(questionService.listByMerchant(MERCHANT_ID, true, null, 0, 20))
                                 .thenReturn(new ProductQuestionService.QuestionPage(List.of(result()), 1L));
 
                 mockMvc.perform(get("/api/v1/catalog/merchant/questions")

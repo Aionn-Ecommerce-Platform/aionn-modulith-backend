@@ -6,5 +6,5 @@ import com.aionn.promotion.domain.valueobject.FlashSaleRegistrationStatus;
 import java.util.List;
 
 public interface ListFlashSaleRegistrationsByStatusInputPort {
-    List<FlashSaleRegistrationResult> execute(FlashSaleRegistrationStatus status, int limit);
+    List<FlashSaleRegistrationResult> execute(FlashSaleRegistrationStatus status, String search, int limit);
 }

@@ -71,13 +71,13 @@ class AdminOrderReturnControllerWebTest {
 
         private static ReturnResult sampleResult() {
                 return new ReturnResult("ret-1", "order-1", "user-1", "merch-1", "OTHER", "broken", null, List.of(), null, null, null, null, null,
-                                "REQUESTED", Instant.now(), null, null);
+                                "REQUESTED", Instant.now(), null, null, null, null);
         }
 
         private static OrderReturnResponse sampleResponse() {
                 return new OrderReturnResponse("ret-1", "order-1", "user-1", "merch-1", "OTHER", "broken", null, List.of(), null, null, null,
                                 null, null,
-                                "REQUESTED", Instant.now(), null, null);
+                                "REQUESTED", Instant.now(), null, null, null, null);
         }
 
         @Test

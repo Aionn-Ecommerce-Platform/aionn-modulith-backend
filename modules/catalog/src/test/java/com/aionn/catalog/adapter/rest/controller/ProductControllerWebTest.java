@@ -160,6 +160,10 @@ class ProductControllerWebTest {
         @Mock
         private RestoreProductInputPort restoreProductInputPort;
         @Mock
+        private com.aionn.catalog.application.port.in.product.DeleteProductInputPort deleteProductInputPort;
+        @Mock
+        private com.aionn.catalog.application.port.in.product.UndeleteProductInputPort undeleteProductInputPort;
+        @Mock
         private GetProductInputPort getProductInputPort;
         @Mock
         private GetProductsBySkuIdsInputPort getProductsBySkuIdsInputPort;
@@ -205,7 +209,7 @@ class ProductControllerWebTest {
                                 assignBrandInputPort,
                                 assignCategoriesInputPort, defineAttributesInputPort, publishProductInputPort,
                                 submitForReviewInputPort, productService, withdrawReviewInputPort, rejectProductInputPort, deactivateProductInputPort,
-                                restoreProductInputPort, getProductInputPort, getProductsBySkuIdsInputPort,
+                                restoreProductInputPort, deleteProductInputPort, undeleteProductInputPort, getProductInputPort, getProductsBySkuIdsInputPort,
                                 listProductsByMerchantInputPort, listProductsByStatusInputPort,
                                 removeVariantInputPort, updateMediaInputPort, updateDescriptionInputPort,
                                 updateProductContentInputPort,
@@ -643,5 +647,27 @@ class ProductControllerWebTest {
 
                 verify(searchProductCatalogInputPort).execute(
                                 any(ProductSearchCriteria.class), isNull());
+        }
+
+        @Test
+        void deleteProductReturnsOk() throws Exception {
+                when(deleteProductInputPort.execute(any(com.aionn.catalog.application.dto.product.command.DeleteProductCommand.class)))
+                                .thenReturn(sample());
+
+                mockMvc.perform(post("/api/v1/catalog/products/" + PRODUCT_ID + "/delete")
+                                .with(TestAuth.authMerchant("owner-1", MERCHANT_ID)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.productId").value(PRODUCT_ID));
+        }
+
+        @Test
+        void undeleteProductReturnsOk() throws Exception {
+                when(undeleteProductInputPort.execute(any(com.aionn.catalog.application.dto.product.command.UndeleteProductCommand.class)))
+                                .thenReturn(sample());
+
+                mockMvc.perform(post("/api/v1/catalog/products/" + PRODUCT_ID + "/undelete")
+                                .with(TestAuth.authMerchant("owner-1", MERCHANT_ID)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.productId").value(PRODUCT_ID));
         }
 }

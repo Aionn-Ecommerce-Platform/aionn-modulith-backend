@@ -3,6 +3,7 @@ package com.aionn.identity.adapter.rest.controller;
 import com.aionn.identity.adapter.rest.dto.auth.request.LinkSocialRequest;
 import com.aionn.identity.adapter.rest.dto.auth.response.SocialLinkResponse;
 import com.aionn.identity.adapter.rest.mapper.auth.AuthDtoMapper;
+import com.aionn.identity.application.port.in.auth.GetSocialLinksQueryPort;
 import com.aionn.identity.application.port.in.auth.LinkSocialInputPort;
 import com.aionn.identity.application.port.in.auth.UnlinkSocialInputPort;
 import com.aionn.platform.web.response.ApiResponse;
@@ -17,6 +18,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/auth/social-links")
 @RequiredArgsConstructor
@@ -25,7 +28,17 @@ public class SocialController {
 
 	private final LinkSocialInputPort linkSocialInputPort;
 	private final UnlinkSocialInputPort unlinkSocialInputPort;
+	private final GetSocialLinksQueryPort getSocialLinksQueryPort;
 	private final AuthDtoMapper authDtoMapper;
+
+	@GetMapping
+	@PreAuthorize("isAuthenticated()")
+	@Operation(summary = "List linked social accounts", description = "List social provider accounts linked to the authenticated user")
+	public ResponseEntity<ApiResponse<List<SocialLinkResponse>>> listSocialLinks(Authentication authentication) {
+		var result = getSocialLinksQueryPort.execute(authentication.getName());
+		return ResponseEntity.ok(ApiResponse.success(
+				authDtoMapper.toSocialLinkResponses(result), "Social accounts"));
+	}
 
 	@PostMapping
 	@PreAuthorize("isAuthenticated()")

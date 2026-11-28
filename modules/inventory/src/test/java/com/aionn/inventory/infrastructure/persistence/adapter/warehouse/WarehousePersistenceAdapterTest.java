@@ -70,7 +70,7 @@ class WarehousePersistenceAdapterTest {
     void findByMerchantOrderByPriorityMapsResults() {
         WarehouseEntity entity = new WarehouseEntity();
         Warehouse domain = Warehouse.create(WAREHOUSE_ID, MERCHANT_ID, "addr", 1, FIXED_CLOCK);
-        when(jpa.findByMerchantIdOrderByPriorityLevelAsc(MERCHANT_ID)).thenReturn(List.of(entity));
+        when(jpa.findByMerchantIdOrderByPriorityLevelDesc(MERCHANT_ID)).thenReturn(List.of(entity));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
         assertThat(adapter.findByMerchantOrderByPriority(MERCHANT_ID)).containsExactly(domain);

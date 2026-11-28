@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -21,5 +22,13 @@ public class ListMyShopVouchersUseCase implements ListMyShopVouchersInputPort {
     @Transactional(readOnly = true)
     public List<VoucherResult> execute(String ownerId, int limit) {
         return voucherResultMapper.toResults(shopVoucherService.listMine(ownerId, limit));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VoucherResult> search(String ownerId, String search, Boolean active,
+            BigDecimal minDiscount, BigDecimal maxDiscount, int limit) {
+        return voucherResultMapper.toResults(shopVoucherService.searchMine(ownerId, search, active,
+                minDiscount, maxDiscount, limit));
     }
 }

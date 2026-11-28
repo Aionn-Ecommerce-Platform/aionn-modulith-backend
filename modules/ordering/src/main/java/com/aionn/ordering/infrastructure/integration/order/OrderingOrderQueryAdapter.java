@@ -54,6 +54,15 @@ public class OrderingOrderQueryAdapter implements OrderQueryPort {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean hasOpenOrdersForSkus(Collection<String> skuIds) {
+        if (skuIds == null || skuIds.isEmpty()) {
+            return false;
+        }
+        return orderJpaRepository.countByItemSkuIdsAndStatusNotIn(skuIds, TERMINAL_STATUSES) > 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<ReviewablePurchase> findReviewablePurchase(String userId, String orderId, String skuId) {
         if (userId == null || orderId == null || skuId == null) {
             return Optional.empty();
@@ -162,7 +171,8 @@ public class OrderingOrderQueryAdapter implements OrderQueryPort {
                         e.getMerchantId(),
                         e.getTotalAmount(),
                         e.getCurrency(),
-                        e.getStatus()));
+                        e.getStatus(),
+                        e.getPaymentMethodId()));
     }
 
     @Override

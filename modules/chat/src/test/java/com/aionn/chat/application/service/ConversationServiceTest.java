@@ -10,10 +10,12 @@ import com.aionn.chat.domain.exception.ChatErrorCode;
 import com.aionn.chat.domain.exception.ChatException;
 import com.aionn.chat.domain.model.Conversation;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.identity.SupportAgentQueryPort;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -51,6 +53,8 @@ class ConversationServiceTest {
         @Mock
         private MerchantQueryPort merchantQueryPort;
         @Mock
+        private SupportAgentQueryPort supportAgentQueryPort;
+        @Mock
         private ChatResultMapper mapper;
         @Mock
         private EventPublisher eventPublisher;
@@ -64,7 +68,7 @@ class ConversationServiceTest {
                 when(merchantQueryPort.findOwnerIdByMerchantId(anyString()))
                                 .thenReturn(Optional.of("owner-1"));
                 return new ConversationService(conversationPersistencePort, messagePersistencePort,
-                                merchantQueryPort, mapper, eventPublisher, participantResolver,
+                                merchantQueryPort, supportAgentQueryPort, mapper, eventPublisher, participantResolver,
                                 conversationPolicy, CLOCK);
         }
 
@@ -123,8 +127,29 @@ class ConversationServiceTest {
         }
 
         @Test
-        void startOrGetRejectsUnknownMerchant() {
+        void supportConversationIncludesEveryActiveSupportAgent() {
                 mapperEchoes();
+                identityResolver();
+                when(conversationPersistencePort.findByBuyerAndMerchant(
+                                "buyer-1", Conversation.SUPPORT_PEER_ID)).thenReturn(Optional.empty());
+                when(supportAgentQueryPort.findActiveSupportAgents()).thenReturn(List.of(
+                                new SupportAgentQueryPort.SupportAgent("cs-1", "Agent One", null),
+                                new SupportAgentQueryPort.SupportAgent("cs-2", "Agent Two", null)));
+                when(conversationPersistencePort.save(any(Conversation.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+
+                service().startOrGetSupport(new ConversationCommands.StartSupportConversation(
+                                "buyer-1", "Buyer", null, "buyer-1"));
+
+                ArgumentCaptor<Conversation> captor = ArgumentCaptor.forClass(Conversation.class);
+                verify(conversationPersistencePort).save(captor.capture());
+                assertThat(captor.getValue().participants())
+                                .extracting(participant -> participant.userId())
+                                .containsExactlyInAnyOrder("buyer-1", "cs-1", "cs-2");
+        }
+
+        @Test
+        void startOrGetRejectsUnknownMerchant() {                mapperEchoes();
                 identityResolver();
                 ConversationService service = service();
                 when(merchantQueryPort.findOwnerIdByMerchantId("mer-1"))
@@ -245,13 +270,13 @@ class ConversationServiceTest {
                 mapperEchoes();
                 identityResolver();
                 when(participantResolver.merchantIdOrNull("owner-1")).thenReturn("mer-1");
-                when(conversationPersistencePort.findByParticipant("owner-1", "mer-1", true, 25))
+                when(conversationPersistencePort.findByParticipant("owner-1", "mer-1", true, null, 25))
                                 .thenReturn(List.of(conversation()));
                 when(messagePersistencePort.countUnreadForConversations(any()))
                                 .thenReturn(Map.of("conv-1", 0L));
 
-                assertThat(service().listForUser("owner-1", true, 25)).hasSize(1);
-                verify(conversationPersistencePort).findByParticipant("owner-1", "mer-1", true, 25);
+                assertThat(service().listForUser("owner-1", true, null, 25)).hasSize(1);
+                verify(conversationPersistencePort).findByParticipant("owner-1", "mer-1", true, null, 25);
                 verify(messagePersistencePort).countUnreadForConversations(any());
         }
 
@@ -262,7 +287,7 @@ class ConversationServiceTest {
                 Conversation second = Conversation.start("conv-2", "buyer-1", "Buyer", null,
                                 "mer-2", "Shop2", null, "buyer-1", CLOCK);
                 when(participantResolver.merchantIdOrNull("buyer-1")).thenReturn(null);
-                when(conversationPersistencePort.findByParticipant("buyer-1", null, false, 100))
+                when(conversationPersistencePort.findByParticipant("buyer-1", null, false, null, 100))
                                 .thenReturn(List.of(first, second));
                 when(messagePersistencePort.countUnreadForConversations(any()))
                                 .thenReturn(Map.of("conv-1", 3L, "conv-2", 0L));

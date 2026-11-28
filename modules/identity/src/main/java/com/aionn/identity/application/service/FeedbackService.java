@@ -52,8 +52,8 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public PageResult<Feedback> adminList(FeedbackStatus status, int page, int size) {
-        return feedbackPersistencePort.findAdminPage(status, page, size);
+    public PageResult<Feedback> adminList(FeedbackStatus status, String search, int page, int size) {
+        return feedbackPersistencePort.findAdminPage(status, trimToNull(search), page, size);
     }
 
     @Transactional(readOnly = true)

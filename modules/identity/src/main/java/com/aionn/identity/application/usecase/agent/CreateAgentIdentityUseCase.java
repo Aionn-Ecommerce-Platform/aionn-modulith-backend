@@ -19,7 +19,7 @@ public class CreateAgentIdentityUseCase implements CreateAgentIdentityInputPort 
     @Override
     @Transactional
     public AgentIdentityResult execute(CreateAgentIdentityCommand command) {
-        var created = agentService.create(command.ownerUserId());
+        var created = agentService.create(command.ownerUserId(), command.agentName());
         return agentResultMapper.toCreatedIdentityResult(created.agent(), created.apiKey());
     }
 }

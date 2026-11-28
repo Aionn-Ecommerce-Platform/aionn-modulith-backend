@@ -21,6 +21,9 @@ import java.util.Set;
 @Getter
 public class Conversation extends AggregateRoot {
 
+    /** Reserved peer id for the Aionn customer-support inbox. */
+    public static final String SUPPORT_PEER_ID = "AIONN_SUPPORT";
+
     private final String conversationId;
     private final String buyerId;
     private final String merchantId;
@@ -108,6 +111,23 @@ public class Conversation extends AggregateRoot {
         return c;
     }
 
+    public static Conversation startSupport(
+            String conversationId,
+            String buyerId,
+            String buyerDisplayName,
+            String buyerAvatarUrl,
+            String startedBy,
+            Clock clock) {
+        Instant now = clock.instant();
+        Participant buyer = new Participant(buyerId, ParticipantRole.BUYER,
+                buyerDisplayName, buyerAvatarUrl, now, null);
+        Conversation c = new Conversation(conversationId, buyerId, SUPPORT_PEER_ID,
+                List.of(buyer), null, null, null, null, null, false, now, now);
+        c.registerEvent(new ChatEvents.ConversationStarted(conversationId,
+                List.of(buyerId), startedBy, now));
+        return c;
+    }
+
     public Participant requireParticipant(String userId) {
         return participants.stream()
                 .filter(p -> p.userId().equals(userId))
@@ -128,6 +148,7 @@ public class Conversation extends AggregateRoot {
                 .findFirst();
         if (existing.isPresent())
             return;
+
         Instant now = clock.instant();
         participants.add(new Participant(supportUserId, ParticipantRole.SUPPORT,
                 displayName, avatarUrl, now, null));

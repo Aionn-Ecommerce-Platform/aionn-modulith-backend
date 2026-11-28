@@ -262,6 +262,42 @@ class SettlementServiceTest {
     }
 
     @Test
+    void codOrderCompletionWaitsForReconciliation() {
+        OrderQueryPort.OrderSummary summary = new OrderQueryPort.OrderSummary(
+                "order-cod", "user-1", "merch-1", BigDecimal.valueOf(100), "VND",
+                "COMPLETED", "COD");
+        when(orderQueryPort.findOrderSummary("order-cod")).thenReturn(Optional.of(summary));
+
+        service.onOrderCompleted("order-cod");
+
+        verify(balanceRepo, never()).lockForUpdate(anyString(), anyString());
+        verify(ledgerRepo, never()).save(any());
+    }
+
+    @Test
+    void codRemittanceReleasesPendingBalance() {
+        OrderQueryPort.OrderSummary summary = new OrderQueryPort.OrderSummary(
+                "order-cod", "user-1", "merch-1", BigDecimal.valueOf(100), "VND",
+                "COMPLETED", "COD");
+        SettlementLedgerEntry sale = new SettlementLedgerEntry("sle-1", "merch-1", "order-cod", "pay-1", null,
+                SettlementLedgerEntry.SettlementKind.SALE, BigDecimal.valueOf(100), BigDecimal.valueOf(5),
+                BigDecimal.valueOf(95), BigDecimal.valueOf(95), BigDecimal.ZERO, BigDecimal.ZERO,
+                "VND", null, clock.instant());
+        when(orderQueryPort.findOrderSummary("order-cod")).thenReturn(Optional.of(summary));
+        when(ledgerRepo.findByOrder("order-cod")).thenReturn(List.of(sale));
+        MerchantBalance balance = new MerchantBalance("merch-1", "VND",
+                BigDecimal.valueOf(95), BigDecimal.ZERO, 0L, clock.instant(), clock.instant());
+        when(balanceRepo.lockForUpdate("merch-1", "VND")).thenReturn(Optional.of(balance));
+
+        service.releaseCod("order-cod");
+
+        assertEquals(BigDecimal.ZERO, balance.getPending());
+        assertEquals(BigDecimal.valueOf(95), balance.getAvailable());
+        verify(balanceRepo).save(balance);
+        verify(ledgerRepo).save(any());
+    }
+
+    @Test
     void duplicateRefundEffectDoesNotMutateBalance() {
         when(ledgerRepo.existsById(anyString())).thenReturn(true);
 

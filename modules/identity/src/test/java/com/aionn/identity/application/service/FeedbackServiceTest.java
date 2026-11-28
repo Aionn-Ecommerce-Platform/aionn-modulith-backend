@@ -99,9 +99,9 @@ class FeedbackServiceTest {
     @Test
     void adminListDelegatesToPort() {
         PageResult<Feedback> page = new PageResult<>(List.of(sampleFeedback()), 0, 20, 1);
-        when(feedbackPersistencePort.findAdminPage(FeedbackStatus.OPEN, 0, 20)).thenReturn(page);
+        when(feedbackPersistencePort.findAdminPage(FeedbackStatus.OPEN, null, 0, 20)).thenReturn(page);
 
-        PageResult<Feedback> result = feedbackService.adminList(FeedbackStatus.OPEN, 0, 20);
+        PageResult<Feedback> result = feedbackService.adminList(FeedbackStatus.OPEN, null, 0, 20);
 
         assertThat(result).isSameAs(page);
     }

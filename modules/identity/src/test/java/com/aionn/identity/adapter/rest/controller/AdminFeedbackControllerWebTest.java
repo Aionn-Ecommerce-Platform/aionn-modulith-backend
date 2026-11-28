@@ -113,7 +113,7 @@ class AdminFeedbackControllerWebTest {
         FeedbackResponse resp1 = sampleResponse("fb-1", "OPEN", null, null, null);
         PageResult<FeedbackResult> page = new PageResult<>(List.of(r1), 0, 20, 1L);
 
-        when(listAdminFeedbackQueryPort.execute(FeedbackStatus.OPEN, 0, 20)).thenReturn(page);
+        when(listAdminFeedbackQueryPort.execute(FeedbackStatus.OPEN, null, 0, 20)).thenReturn(page);
         when(feedbackDtoMapper.toResponses(page.content())).thenReturn(List.of(resp1));
         when(feedbackDtoMapper.toPageMetadata(page)).thenReturn(new PageMetadata(0, 20, 1L, 1));
 

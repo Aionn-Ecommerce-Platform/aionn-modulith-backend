@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
@@ -277,11 +278,11 @@ class InventoryItemServiceTest {
 
                 PageResult<InventoryItem> page = new PageResult<>(
                                 List.of(), 0, 10, 0, 0);
-                when(itemRepository.findByWarehouse(eq("WH_1"), any())).thenReturn(page);
+                when(itemRepository.findByWarehouse(eq("WH_1"), isNull(), isNull(), any())).thenReturn(page);
 
-                service.listByWarehouse("owner-1", "WH_1",
+                service.listByWarehouse("owner-1", "WH_1", null, null,
                                 OffsetPagination.of(0, 10));
 
-                verify(itemRepository).findByWarehouse(eq("WH_1"), any());
+                verify(itemRepository).findByWarehouse(eq("WH_1"), isNull(), isNull(), any());
         }
 }

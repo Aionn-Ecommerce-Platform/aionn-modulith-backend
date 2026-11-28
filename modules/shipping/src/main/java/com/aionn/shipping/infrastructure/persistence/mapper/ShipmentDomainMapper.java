@@ -4,6 +4,7 @@ import com.aionn.shipping.domain.model.Shipment;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
 import com.aionn.shipping.domain.valueobject.ShipmentStatus;
+import com.aionn.shipping.domain.valueobject.ShipmentType;
 import com.aionn.shipping.infrastructure.persistence.entity.ShipmentEntity;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,9 @@ public class ShipmentDomainMapper {
                                 e.getToWardCode(), e.getToDistrictId(), e.getToProvinceCode(), e.getToCountryCode());
                 ShipmentDimensions dimensions = new ShipmentDimensions(
                                 e.getWeightGram(), e.getLengthCm(), e.getWidthCm(), e.getHeightCm());
+                ShipmentAddress origin = e.getFromAddressLine() == null ? null : new ShipmentAddress(
+                                e.getFromFullName(), e.getFromPhone(), e.getFromAddressLine(),
+                                e.getFromWardCode(), e.getFromDistrictId(), e.getFromProvinceCode(), "VN");
                 return new Shipment(
                                 e.getShipmentId(), e.getOrderId(), e.getMerchantId(), e.getUserId(),
                                 address, dimensions,
@@ -28,7 +32,9 @@ public class ShipmentDomainMapper {
                                 e.getCreatedAt(), e.getUpdatedAt(),
                                 e.getRegisteredAt(), e.getPickedAt(), e.getInTransitAt(),
                                 e.getOutForDeliveryAt(), e.getDeliveredAt(),
-                                e.getCancelledAt(), e.getReturnedAt());
+                                e.getCancelledAt(), e.getReturnedAt(), e.getWarehouseId(),
+                                ShipmentType.valueOf(e.getShipmentType() == null ? "OUTBOUND" : e.getShipmentType()),
+                                e.getReturnId(), origin);
         }
 
         public ShipmentEntity toEntity(Shipment s, ShipmentEntity existing) {
@@ -51,6 +57,17 @@ public class ShipmentDomainMapper {
                                                 .toCountryCode(s.getAddress().countryCode())
                                                 .build();
                 entity.setTrackingCode(s.getTrackingCode());
+                entity.setWarehouseId(s.getWarehouseId());
+                entity.setShipmentType(s.getType().name());
+                entity.setReturnId(s.getReturnId());
+                if (s.getOrigin() != null) {
+                        entity.setFromFullName(s.getOrigin().fullName());
+                        entity.setFromPhone(s.getOrigin().phone());
+                        entity.setFromAddressLine(s.getOrigin().addressLine());
+                        entity.setFromWardCode(s.getOrigin().wardCode());
+                        entity.setFromDistrictId(s.getOrigin().districtId());
+                        entity.setFromProvinceCode(s.getOrigin().provinceCode());
+                }
                 entity.setCarrierOrderId(s.getCarrierOrderId());
                 entity.setLabelUrl(s.getLabelUrl());
                 entity.setCodAmount(s.getCodAmount());

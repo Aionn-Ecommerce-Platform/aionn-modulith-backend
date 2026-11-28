@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 
 import com.aionn.ordering.application.dto.returns.command.ApproveReturnCommand;
@@ -234,6 +235,11 @@ public class OrderReturnService {
     @Transactional(readOnly = true)
     public List<OrderReturn> listMerchant(String merchantId, int limit) {
         return orderReturnPersistencePort.findByMerchantId(merchantId, limit);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Order> findOrderForReturn(OrderReturn orderReturn) {
+        return orderPersistencePort.findById(orderReturn.getOrderId());
     }
 
     public record ReturnPage(List<OrderReturn> content, long totalElements) {

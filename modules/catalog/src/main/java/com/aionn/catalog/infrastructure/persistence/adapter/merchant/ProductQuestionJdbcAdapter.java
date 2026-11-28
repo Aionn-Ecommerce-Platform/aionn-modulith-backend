@@ -59,34 +59,72 @@ public class ProductQuestionJdbcAdapter implements ProductQuestionPersistencePor
     }
 
     @Override
-    public List<Question> findByMerchant(String merchantId, Boolean answered, int offset, int limit) {
+    public boolean existsByProductIdAndUserId(String productId, String userId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM product_questions WHERE product_id = ? AND user_id = ?)",
+                Boolean.class, productId, userId);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
+    public List<Question> findByMerchant(String merchantId, Boolean answered, String search, int offset, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT q.* FROM product_questions q
                   JOIN products p ON p.product_id = q.product_id
                  WHERE p.merchant_id = ?
                 """);
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(merchantId);
         if (Boolean.TRUE.equals(answered)) {
             sql.append(" AND q.answer IS NOT NULL");
         } else if (Boolean.FALSE.equals(answered)) {
             sql.append(" AND q.answer IS NULL");
         }
+        if (search != null && !search.isBlank()) {
+            sql.append("""
+                     AND (q.question ILIKE ? OR q.answer ILIKE ? OR p.name ILIKE ?
+                          OR q.product_id ILIKE ? OR q.user_id ILIKE ?)
+                    """);
+            String pattern = "%" + search.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+        }
         sql.append(" ORDER BY q.created_at DESC LIMIT ? OFFSET ?");
-        return jdbcTemplate.query(sql.toString(), MAPPER, merchantId, limit, offset);
+        params.add(limit);
+        params.add(offset);
+        return jdbcTemplate.query(sql.toString(), MAPPER, params.toArray());
     }
 
     @Override
-    public long countByMerchant(String merchantId, Boolean answered) {
+    public long countByMerchant(String merchantId, Boolean answered, String search) {
         StringBuilder sql = new StringBuilder("""
                 SELECT COUNT(*) FROM product_questions q
                   JOIN products p ON p.product_id = q.product_id
                  WHERE p.merchant_id = ?
                 """);
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(merchantId);
         if (Boolean.TRUE.equals(answered)) {
             sql.append(" AND q.answer IS NOT NULL");
         } else if (Boolean.FALSE.equals(answered)) {
             sql.append(" AND q.answer IS NULL");
         }
-        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, merchantId);
+        if (search != null && !search.isBlank()) {
+            sql.append("""
+                     AND (q.question ILIKE ? OR q.answer ILIKE ? OR p.name ILIKE ?
+                          OR q.product_id ILIKE ? OR q.user_id ILIKE ?)
+                    """);
+            String pattern = "%" + search.trim() + "%";
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+        }
+        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
         return count == null ? 0L : count;
     }
 

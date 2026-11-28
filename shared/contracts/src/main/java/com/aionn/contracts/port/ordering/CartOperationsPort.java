@@ -20,6 +20,8 @@ public interface CartOperationsPort {
 
     CartSnapshot clearCart(String cartId, String userId);
 
+    void removeSkuFromCarts(java.util.Collection<String> skuIds);
+
     record CartSnapshot(
             String cartId,
             String userId,

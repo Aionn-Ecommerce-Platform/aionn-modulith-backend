@@ -104,6 +104,37 @@ public class PayoutService {
                 return payoutRepo.save(payout);
         }
 
+        public MerchantPayout cancelPayout(String ownerId, String payoutId) {
+                String merchantId = merchantQueryPort.findMerchantIdByOwnerId(ownerId)
+                                .orElseThrow(() -> new PaymentException(PaymentErrorCode.METHOD_FORBIDDEN,
+                                                NO_MERCHANT_FOR_USER));
+                MerchantPayout payout = locked(payoutId);
+                if (!payout.getMerchantId().equals(merchantId)) {
+                        throw new PaymentException(PaymentErrorCode.PAYMENT_FORBIDDEN,
+                                        "Payout does not belong to this merchant");
+                }
+                if (payout.getStatus() == PayoutStatus.CANCELLED) {
+                        return payout;
+                }
+
+                Instant now = clock.instant();
+                payout.cancel();
+
+                MerchantBalance balance = balanceRepo.lockForUpdate(payout.getMerchantId(), payout.getCurrency())
+                                .orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_INVALID_STATE,
+                                                "Balance row missing for cancelled payout"));
+                balance.creditAvailable(payout.getAmount(), now);
+                balanceRepo.save(balance);
+
+                ledgerRepo.save(new SettlementLedgerEntry(
+                                "SLE_" + IdGenerator.ulid(),
+                                payout.getMerchantId(), null, null, payoutId,
+                                SettlementKind.PAYOUT_REVERSAL, payout.getAmount(), BigDecimal.ZERO,
+                                payout.getAmount(), BigDecimal.ZERO, payout.getAmount(), BigDecimal.ZERO,
+                                payout.getCurrency(), "payout cancelled by merchant", now));
+                return payoutRepo.save(payout);
+        }
+
         @Transactional(readOnly = true)
         public MerchantBalance getBalanceForOwner(String ownerId, String currency) {
                 String merchantId = merchantQueryPort.findMerchantIdByOwnerId(ownerId)

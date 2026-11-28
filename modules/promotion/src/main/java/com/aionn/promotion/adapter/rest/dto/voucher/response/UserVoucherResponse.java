@@ -21,6 +21,7 @@ public record UserVoucherResponse(
         String voucherCurrency,
         String voucherScope,
         String voucherType,
+        String merchantId,
         Instant voucherValidUntil,
         BigDecimal minOrderValue,
         int voucherUsageLimit,

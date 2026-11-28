@@ -64,10 +64,24 @@ public class SettlementService {
     }
 
     public void onOrderCompleted(String orderId) {
-        String effectId = effectId("MOVE", orderId);
-        if (ledgerRepo.existsById(effectId)) return;
         OrderQueryPort.OrderSummary order = orderQueryPort.findOrderSummary(orderId).orElse(null);
         if (order == null) return;
+        if (isCod(order)) {
+            // COD orders stay pending until the carrier remittance is reconciled.
+            return;
+        }
+        moveToAvailable(orderId, order);
+    }
+
+    public void releaseCod(String orderId) {
+        OrderQueryPort.OrderSummary order = orderQueryPort.findOrderSummary(orderId).orElse(null);
+        if (order == null || !isCod(order)) return;
+        moveToAvailable(orderId, order);
+    }
+
+    private void moveToAvailable(String orderId, OrderQueryPort.OrderSummary order) {
+        String effectId = effectId("MOVE", orderId);
+        if (ledgerRepo.existsById(effectId)) return;
         SettlementLedgerEntry sale = findSaleEntry(orderId);
         if (sale == null) return;
 
@@ -100,7 +114,12 @@ public class SettlementService {
                 order.merchantId(), orderId, sale.getPaymentId(), null,
                 SettlementKind.MOVE_AVAILABLE, amountToMove, BigDecimal.ZERO, amountToMove,
                 amountToMove.negate(), amountToMove, BigDecimal.ZERO,
-                order.currency(), null, now));
+                order.currency(), isCod(order) ? "COD reconciled" : null, now));
+    }
+
+    private static boolean isCod(OrderQueryPort.OrderSummary order) {
+        return order.paymentMethodId() != null
+                && "COD".equalsIgnoreCase(order.paymentMethodId());
     }
 
     public void onPaymentRefunded(String orderId, String paymentId, String refundId,

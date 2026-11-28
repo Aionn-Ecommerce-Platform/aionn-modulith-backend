@@ -141,6 +141,11 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
     }
 
     @Override
+    public long countByMerchantExcludingStatus(String merchantId, ProductStatus status) {
+        return jpa.countByMerchantIdAndStatusNot(merchantId, status.name());
+    }
+
+    @Override
     public long countByMerchantAndStatus(String merchantId, ProductStatus status) {
         return jpa.countByMerchantIdAndStatus(merchantId, status.name());
     }
@@ -159,6 +164,34 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
     @Override
     public long countByStatus(ProductStatus status) {
         return jpa.countByStatus(status.name());
+    }
+
+    @Override
+    public List<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination) {
+        String normalized = normalizeSearch(search);
+        if (normalized == null) {
+            return listByStatus(status, pagination);
+        }
+        return jpa.searchByStatus(status.name(), normalized,
+                PageRequest.of(pagination.page(), pagination.size(),
+                        Sort.by(Sort.Direction.DESC, TypedPropertyPath.path(ProductEntity::getCreatedAt))
+                                .and(Sort.by(Sort.Direction.ASC, TypedPropertyPath.path(ProductEntity::getProductId)))))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countByStatus(ProductStatus status, String search) {
+        String normalized = normalizeSearch(search);
+        if (normalized == null) {
+            return countByStatus(status);
+        }
+        return jpa.countByStatusAndSearch(status.name(), normalized);
+    }
+
+    private static String normalizeSearch(String search) {
+        return search == null || search.isBlank() ? null : search.trim();
     }
 
     @Override

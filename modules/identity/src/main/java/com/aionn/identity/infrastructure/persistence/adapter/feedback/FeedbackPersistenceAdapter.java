@@ -40,13 +40,15 @@ public class FeedbackPersistenceAdapter implements FeedbackPersistencePort {
     }
 
     @Override
-    public PageResult<Feedback> findAdminPage(FeedbackStatus status, int page, int size) {
+    public PageResult<Feedback> findAdminPage(FeedbackStatus status, String search, int page, int size) {
         int safeSize = Math.clamp(size, 1, AdminValidationConstants.ADMIN_PAGE_MAX_SIZE);
         int safePage = Math.max(0, page);
         PageRequest pageRequest = PageRequest.of(safePage, safeSize);
-        var result = status != null
-                ? repository.findByStatusOrderByCreatedAtDesc(status, pageRequest)
-                : repository.findAllByOrderByCreatedAtDesc(pageRequest);
+        var result = search != null
+                ? repository.findByFiltersAndSearch(status, search, pageRequest)
+                : status != null
+                        ? repository.findByStatusOrderByCreatedAtDesc(status, pageRequest)
+                        : repository.findAllByOrderByCreatedAtDesc(pageRequest);
         return new PageResult<>(
                 result.getContent().stream().map(feedbackDomainMapper::toDomain).toList(),
                 result.getNumber(),

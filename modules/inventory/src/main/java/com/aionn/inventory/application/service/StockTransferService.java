@@ -3,6 +3,7 @@ package com.aionn.inventory.application.service;
 import com.aionn.inventory.application.dto.transfer.command.CancelTransferCommand;
 import com.aionn.inventory.application.dto.transfer.command.CompleteTransferCommand;
 import com.aionn.inventory.application.dto.transfer.command.InitiateTransferCommand;
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.port.out.InventoryItemPersistencePort;
 import com.aionn.inventory.application.port.out.StockAdjustmentPersistencePort;
 import com.aionn.inventory.application.port.out.StockTransferPersistencePort;
@@ -16,6 +17,7 @@ import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.domain.valueobject.AdjustmentType;
 import com.aionn.inventory.domain.valueobject.InventoryItemKey;
 import com.aionn.sharedkernel.application.port.EventPublisher;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
@@ -131,6 +133,13 @@ public class StockTransferService {
         @Transactional(readOnly = true)
         public StockTransfer getOwned(String ownerId, String transferId) {
                 return ownedByOwner(transferId, ownerId);
+        }
+
+        @Transactional(readOnly = true)
+        public PageResult<StockTransfer> listForOwner(
+                        String ownerId, String status, OffsetPagination pagination) {
+                String merchantId = requireMerchantIdForOwner(ownerId);
+                return stockTransferPersistencePort.findByMerchant(merchantId, status, pagination);
         }
 
         private StockTransfer ownedByOwner(String transferId, String ownerId) {

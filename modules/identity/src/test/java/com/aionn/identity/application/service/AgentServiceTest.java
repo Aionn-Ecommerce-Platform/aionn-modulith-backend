@@ -58,11 +58,12 @@ class AgentServiceTest {
         when(agentPersistencePort.save(any(AgentIdentity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AgentService.Created created = agentService.create(OWNER_ID);
+        AgentService.Created created = agentService.create(OWNER_ID, "do mixieee");
         AgentIdentity result = created.agent();
 
         assertThat(result.getId()).isNotNull();
         assertThat(result.getOwnerId()).isEqualTo(OWNER_ID);
+        assertThat(result.getName()).isEqualTo("do mixieee");
         assertThat(created.apiKey()).isNotBlank();
         assertThat(result.getKeyHash())
                 .isEqualTo(com.aionn.sharedkernel.util.Sha256Hasher.hexDigest(created.apiKey()));

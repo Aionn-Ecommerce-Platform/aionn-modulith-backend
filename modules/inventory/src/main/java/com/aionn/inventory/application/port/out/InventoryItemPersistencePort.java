@@ -33,9 +33,21 @@ public interface InventoryItemPersistencePort {
      */
     Set<String> findAvailableSkus(Collection<String> skuIds);
 
-    PageResult<InventoryItem> findByWarehouse(String warehouseId, OffsetPagination pagination);
+    PageResult<InventoryItem> findByWarehouse(
+            String warehouseId, String search, String stockStatus, OffsetPagination pagination);
 
     List<LowStockItem> findLowStockForMerchant(String merchantId);
+
+    WarehouseStats summarizeByWarehouse(String warehouseId);
+
+    record WarehouseStats(
+            long totalSkus,
+            long physicalQty,
+            long availableQty,
+            long reservedQty,
+            long lowStockSkus,
+            long lockedSkus) {
+    }
 
     PageResult<InventoryItem> findAllLowStock(OffsetPagination pagination);
 

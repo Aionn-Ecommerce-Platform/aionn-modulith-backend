@@ -9,13 +9,16 @@ import com.aionn.chat.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.chat.adapter.rest.support.session.CurrentUserIdArgumentResolver;
 import com.aionn.chat.application.dto.conversation.command.ConversationCommands;
 import com.aionn.chat.application.dto.conversation.result.ConversationResult;
+import com.aionn.chat.application.dto.common.PageResult;
 import com.aionn.chat.application.port.in.conversation.ArchiveConversationInputPort;
 import com.aionn.chat.application.port.in.conversation.GetConversationQueryPort;
 import com.aionn.chat.application.port.in.conversation.GetUnreadCountsQueryPort;
 import com.aionn.chat.application.port.in.conversation.JoinSupportInputPort;
+import com.aionn.chat.application.port.in.conversation.ListAdminConversationsQueryPort;
 import com.aionn.chat.application.port.in.conversation.ListMyConversationsQueryPort;
 import com.aionn.chat.application.port.in.conversation.MarkConversationReadInputPort;
 import com.aionn.chat.application.port.in.conversation.StartConversationInputPort;
+import com.aionn.chat.application.port.in.conversation.StartSupportConversationInputPort;
 import com.aionn.chat.application.port.in.conversation.UnarchiveConversationInputPort;
 import com.aionn.chat.domain.exception.ChatErrorCode;
 import com.aionn.chat.domain.exception.ChatException;
@@ -56,6 +59,8 @@ class ChatConversationControllerWebTest {
         @Mock
         private StartConversationInputPort startConversationInputPort;
         @Mock
+        private StartSupportConversationInputPort startSupportConversationInputPort;
+        @Mock
         private ListMyConversationsQueryPort listMyConversationsQueryPort;
         @Mock
         private GetConversationQueryPort getConversationQueryPort;
@@ -69,15 +74,19 @@ class ChatConversationControllerWebTest {
         private JoinSupportInputPort joinSupportInputPort;
         @Mock
         private GetUnreadCountsQueryPort getUnreadCountsQueryPort;
+        @Mock
+        private ListAdminConversationsQueryPort listAdminConversationsQueryPort;
 
         private MockMvc mockMvc;
 
         @BeforeEach
         void setUp() {
                 ChatConversationController controller = new ChatConversationController(
-                                startConversationInputPort, listMyConversationsQueryPort, getConversationQueryPort,
+                                startConversationInputPort, startSupportConversationInputPort,
+                                listMyConversationsQueryPort, getConversationQueryPort,
                                 markConversationReadInputPort, archiveConversationInputPort,
                                 unarchiveConversationInputPort, joinSupportInputPort, getUnreadCountsQueryPort,
+                                listAdminConversationsQueryPort,
                                 Mappers.getMapper(ConversationDtoMapper.class));
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -106,6 +115,19 @@ class ChatConversationControllerWebTest {
         }
 
         @Test
+        void listAllForAdminReturnsPagedConversations() throws Exception {
+                when(listAdminConversationsQueryPort.execute("shop", 0, 20))
+                                .thenReturn(new PageResult<>(List.of(sample("conv-1", false, 0)), 0, 20, 1));
+
+                mockMvc.perform(get("/api/v1/chat/conversations/admin")
+                                .param("search", "shop"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data[0].conversationId").value("conv-1"))
+                                .andExpect(jsonPath("$.paging.totalElements").value(1))
+                                .andExpect(jsonPath("$.paging.totalPages").value(1));
+        }
+
+        @Test
         void startUsesCurrentUserAsBuyerAndStarter() throws Exception {
                 when(startConversationInputPort.execute(any(ConversationCommands.StartConversation.class)))
                                 .thenReturn(sample("conv-1", false, 0));
@@ -131,6 +153,29 @@ class ChatConversationControllerWebTest {
         }
 
         @Test
+        void startSupportUsesCurrentUserAsBuyerAndStarter() throws Exception {
+                when(startSupportConversationInputPort.execute(any(ConversationCommands.StartSupportConversation.class)))
+                                .thenReturn(sample("conv-support", false, 0));
+
+                mockMvc.perform(post("/api/v1/chat/conversations/support")
+                                .contentType(APPLICATION_JSON)
+                                .content("""
+                                                {
+                                                  "buyerDisplayName": "Buyer"
+                                                }
+                                                """))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.conversationId").value("conv-support"))
+                                .andExpect(jsonPath("$.message").value("Support conversation ready"));
+
+                ArgumentCaptor<ConversationCommands.StartSupportConversation> captor = ArgumentCaptor
+                                .forClass(ConversationCommands.StartSupportConversation.class);
+                verify(startSupportConversationInputPort).execute(captor.capture());
+                assertThat(captor.getValue().buyerId()).isEqualTo("buyer-1");
+                assertThat(captor.getValue().startedBy()).isEqualTo("buyer-1");
+        }
+
+        @Test
         void startRejectsBlankMerchantId() throws Exception {
                 mockMvc.perform(post("/api/v1/chat/conversations")
                                 .contentType(APPLICATION_JSON)
@@ -144,7 +189,7 @@ class ChatConversationControllerWebTest {
 
         @Test
         void listMineUsesDefaults() throws Exception {
-                when(listMyConversationsQueryPort.execute("buyer-1", false, 50))
+                when(listMyConversationsQueryPort.execute("buyer-1", false, null, 50))
                                 .thenReturn(List.of(sample("conv-1", false, 2)));
 
                 mockMvc.perform(get("/api/v1/chat/conversations"))
@@ -152,19 +197,19 @@ class ChatConversationControllerWebTest {
                                 .andExpect(jsonPath("$.data[0].conversationId").value("conv-1"))
                                 .andExpect(jsonPath("$.data[0].unreadCount").value(2));
 
-                verify(listMyConversationsQueryPort).execute("buyer-1", false, 50);
+                verify(listMyConversationsQueryPort).execute("buyer-1", false, null, 50);
         }
 
         @Test
         void listMinePassesRawLimitToUseCase() throws Exception {
-                when(listMyConversationsQueryPort.execute("buyer-1", true, 9999)).thenReturn(List.of());
+                when(listMyConversationsQueryPort.execute("buyer-1", true, null, 9999)).thenReturn(List.of());
 
                 mockMvc.perform(get("/api/v1/chat/conversations")
                                 .param("includeArchived", "true")
                                 .param("limit", "9999"))
                                 .andExpect(status().isOk());
 
-                verify(listMyConversationsQueryPort).execute("buyer-1", true, 9999);
+                verify(listMyConversationsQueryPort).execute("buyer-1", true, null, 9999);
         }
 
         @Test

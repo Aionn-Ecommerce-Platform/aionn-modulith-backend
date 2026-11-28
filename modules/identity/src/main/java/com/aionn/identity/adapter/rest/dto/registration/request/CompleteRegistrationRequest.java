@@ -1,5 +1,6 @@
 package com.aionn.identity.adapter.rest.dto.registration.request;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -18,7 +19,10 @@ public record CompleteRegistrationRequest(
         String username,
 
         @NotBlank(message = "Verification token is required")
-        String verificationToken
+        String verificationToken,
+
+        @AssertTrue(message = "You must accept the terms of service and privacy policy")
+        boolean acceptedTerms
 ) {
 }
 

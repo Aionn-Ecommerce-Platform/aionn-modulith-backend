@@ -74,6 +74,13 @@ public class UserVoucherPersistenceAdapter implements UserVoucherPersistencePort
     }
 
     @Override
+    public List<UserVoucher> findAllByReservedOrderIdForUpdate(String orderId) {
+        return jpa.findAllByReservedOrderIdForUpdate(orderId).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public long countByUserAndCampaign(String userId, String campaignId) {
         return jpa.countByUserAndCampaign(userId, campaignId);
     }

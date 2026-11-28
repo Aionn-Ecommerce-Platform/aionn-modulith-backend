@@ -15,9 +15,11 @@ public interface ProductQuestionPersistencePort {
 
     long countByProduct(String productId);
 
-    List<Question> findByMerchant(String merchantId, Boolean answered, int offset, int limit);
+    boolean existsByProductIdAndUserId(String productId, String userId);
 
-    long countByMerchant(String merchantId, Boolean answered);
+    List<Question> findByMerchant(String merchantId, Boolean answered, String search, int offset, int limit);
+
+    long countByMerchant(String merchantId, Boolean answered, String search);
 
     boolean answer(String questionId, String merchantId, String answer, Instant answeredAt);
 

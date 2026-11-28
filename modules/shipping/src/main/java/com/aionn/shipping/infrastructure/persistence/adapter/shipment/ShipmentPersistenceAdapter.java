@@ -47,6 +47,11 @@ public class ShipmentPersistenceAdapter implements ShipmentPersistencePort {
     }
 
     @Override
+    public List<Shipment> findByReturnId(String returnId) {
+        return jpa.findByReturnId(returnId).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
     public Optional<Shipment> findByIdForUpdate(String shipmentId) {
         return jpa.findByIdForUpdate(shipmentId).map(mapper::toDomain);
     }

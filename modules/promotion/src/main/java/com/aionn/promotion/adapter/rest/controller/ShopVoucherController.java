@@ -1,6 +1,7 @@
 package com.aionn.promotion.adapter.rest.controller;
 
 import com.aionn.promotion.adapter.rest.dto.voucher.request.IssueVoucherRequest;
+import com.aionn.promotion.adapter.rest.dto.voucher.request.SetVoucherActiveRequest;
 import com.aionn.promotion.adapter.rest.dto.voucher.response.VoucherResponse;
 import com.aionn.promotion.adapter.rest.dto.voucher.response.MerchantVoucherAnalyticsResponse;
 import com.aionn.promotion.adapter.rest.mapper.voucher.VoucherDtoMapper;
@@ -9,6 +10,7 @@ import com.aionn.promotion.application.port.in.analytics.GetMerchantVoucherAnaly
 import com.aionn.promotion.application.port.in.voucher.IssueShopVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListMyShopVouchersInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListShopVouchersByMerchantInputPort;
+import com.aionn.promotion.application.port.in.voucher.SetShopVoucherActiveInputPort;
 import com.aionn.promotion.domain.valueobject.VoucherType;
 import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +40,7 @@ public class ShopVoucherController {
         private final IssueShopVoucherInputPort issueShopVoucherInputPort;
         private final ListMyShopVouchersInputPort listMyShopVouchersInputPort;
         private final ListShopVouchersByMerchantInputPort listShopVouchersByMerchantInputPort;
+        private final SetShopVoucherActiveInputPort setShopVoucherActiveInputPort;
         private final GetMerchantVoucherAnalyticsInputPort getMerchantVoucherAnalyticsInputPort;
         private final VoucherDtoMapper dtoMapper;
 
@@ -66,10 +69,28 @@ public class ShopVoucherController {
         @Operation(summary = "List vouchers issued by the authenticated merchant")
         public ResponseEntity<ApiResponse<List<VoucherResponse>>> listMine(
                         @CurrentUserId String ownerId,
+                        @RequestParam(required = false) String search,
+                        @RequestParam(required = false) Boolean active,
+                        @RequestParam(required = false) java.math.BigDecimal discountMin,
+                        @RequestParam(required = false) java.math.BigDecimal discountMax,
                         @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
                 return ResponseEntity.ok(ApiResponse.success(
-                                dtoMapper.toResponses(listMyShopVouchersInputPort.execute(ownerId, limit)),
+                                dtoMapper.toResponses(listMyShopVouchersInputPort.search(
+                                                ownerId, search, active, discountMin, discountMax, limit)),
                                 "Shop vouchers fetched"));
+        }
+
+        @PostMapping("/{voucherCode}/status")
+        @PreAuthorize("hasAuthority('ROLE_MERCHANT')")
+        @Operation(summary = "Activate or deactivate a shop voucher")
+        public ResponseEntity<ApiResponse<VoucherResponse>> setActive(
+                        @CurrentUserId String ownerId,
+                        @PathVariable String voucherCode,
+                        @Valid @RequestBody SetVoucherActiveRequest request) {
+                return ResponseEntity.ok(ApiResponse.success(
+                                dtoMapper.toResponse(setShopVoucherActiveInputPort.execute(
+                                                ownerId, voucherCode, request.active())),
+                                request.active() ? "Voucher activated" : "Voucher deactivated"));
         }
 
         @GetMapping("/merchant/{merchantId}")

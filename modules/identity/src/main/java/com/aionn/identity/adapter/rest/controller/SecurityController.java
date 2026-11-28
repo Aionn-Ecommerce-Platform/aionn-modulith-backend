@@ -40,6 +40,7 @@ public class SecurityController {
 	private final InitiateMfaSetupInputPort initiateMfaSetupInputPort;
 	private final EnableMfaInputPort enableMfaInputPort;
 	private final DisableMfaInputPort disableMfaInputPort;
+	private final GetMfaStateQueryPort getMfaStateQueryPort;
 	private final RegenerateBackupCodesInputPort regenerateBackupCodesInputPort;
 	private final GetSecurityAuditLogsQueryPort getSecurityAuditLogsQueryPort;
 	private final SecurityDtoMapper securityDtoMapper;
@@ -76,6 +77,15 @@ public class SecurityController {
 			@Valid @RequestBody CompletePasswordResetRequest request) {
 		completePasswordResetInputPort.execute(securityDtoMapper.toCompletePasswordResetCommand(clientIp, request));
 		return ResponseEntity.ok(ApiResponse.success("Password reset completed"));
+	}
+
+	@GetMapping("/mfa")
+	@PreAuthorize("isAuthenticated()")
+	@Operation(summary = "Get MFA state", description = "Check whether multi-factor authentication is enabled for the authenticated user")
+	public ResponseEntity<ApiResponse<MfaResponse>> getMfaState(Authentication authentication) {
+		var result = getMfaStateQueryPort.execute(authentication.getName());
+		return noStoreResponseFactory.ok(
+				ApiResponse.success(securityDtoMapper.toMfaResponse(result), "MFA state"));
 	}
 
 	@PostMapping("/mfa/setup")

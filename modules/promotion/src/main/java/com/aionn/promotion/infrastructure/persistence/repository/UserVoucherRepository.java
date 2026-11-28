@@ -35,6 +35,10 @@ public interface UserVoucherRepository extends JpaRepository<UserVoucherEntity, 
     @Query("SELECT uv FROM UserVoucherEntity uv WHERE uv.reservedOrderId = :orderId")
     Optional<UserVoucherEntity> findByReservedOrderIdForUpdate(@Param("orderId") String orderId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT uv FROM UserVoucherEntity uv WHERE uv.reservedOrderId = :orderId")
+    List<UserVoucherEntity> findAllByReservedOrderIdForUpdate(@Param("orderId") String orderId);
+
     @Query("""
             SELECT COUNT(uv) FROM UserVoucherEntity uv
               JOIN VoucherEntity v ON uv.voucherCode = v.voucherCode

@@ -29,5 +29,7 @@ public record ShipmentResult(
                 Instant cancelledAt,
                 Instant returnedAt,
                 Instant createdAt,
-                Instant updatedAt) {
+                Instant updatedAt,
+                String type,
+                String returnId) {
 }

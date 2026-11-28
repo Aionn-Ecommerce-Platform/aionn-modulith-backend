@@ -37,6 +37,8 @@ public enum CatalogErrorCode {
     PRODUCT_CATEGORY_REQUIRED("CATALOG_308", "Product must belong to at least one category"),
     PRODUCT_BULK_TOO_LARGE("CATALOG_309", "Bulk price update exceeds the allowed batch size"),
     PRODUCT_LAST_VARIANT("CATALOG_310", "Cannot remove the last variant of a published product"),
+    PRODUCT_HAS_OPEN_ORDERS("CATALOG_311", "Cannot delete a product with open orders"),
+    PRODUCT_IN_FLASH_SALE("CATALOG_312", "Cannot delete a product while it is in an active flash sale"),
 
     // Attribute templates
     ATTRIBUTE_TEMPLATE_NOT_FOUND("CATALOG_401", "Attribute template not found"),
@@ -54,6 +56,7 @@ public enum CatalogErrorCode {
     // Product Q&A
     QUESTION_NOT_FOUND("CATALOG_601", "Product question not found"),
     QUESTION_FORBIDDEN("CATALOG_602", "Action on question is not allowed for current user"),
+    QUESTION_ALREADY_EXISTS("CATALOG_603", "User has already asked a question about this product"),
 
     // Collections
     COLLECTION_NOT_FOUND("CATALOG_701", "Collection not found"),

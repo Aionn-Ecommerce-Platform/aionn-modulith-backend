@@ -73,10 +73,13 @@ public class KycPersistenceAdapter implements KycPersistencePort {
     }
 
     @Override
-    public List<KycProfile> findByStatus(KycStatus status, int limit) {
+    public List<KycProfile> findByStatus(KycStatus status, String search, int limit) {
         int safeLimit = Math.clamp(limit, 1, AdminValidationConstants.ADMIN_KYC_LIST_MAX_LIMIT);
-        return kycRepository
-                .findByStatusOrderBySubmittedAtDesc(status.name(), PageRequest.of(0, safeLimit))
+        PageRequest pageRequest = PageRequest.of(0, safeLimit);
+        var entities = search == null
+                ? kycRepository.findByStatusOrderBySubmittedAtDesc(status.name(), pageRequest)
+                : kycRepository.searchByStatus(status.name(), search, pageRequest);
+        return entities
                 .stream()
                 .map(mapper::toDomain)
                 .toList();

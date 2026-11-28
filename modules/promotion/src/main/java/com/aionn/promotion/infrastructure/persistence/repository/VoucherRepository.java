@@ -26,6 +26,22 @@ public interface VoucherRepository extends JpaRepository<VoucherEntity, String> 
 
     @Query("""
             SELECT v FROM VoucherEntity v
+             WHERE v.merchantId = :merchantId
+               AND (:search IS NULL OR LOWER(v.voucherCode) LIKE LOWER(CONCAT('%', :search, '%')))
+               AND (:active IS NULL OR v.active = :active)
+               AND (:minDiscount IS NULL OR v.discountAmount >= :minDiscount)
+               AND (:maxDiscount IS NULL OR v.discountAmount < :maxDiscount)
+             ORDER BY v.createdAt DESC
+            """)
+    List<VoucherEntity> searchByMerchantId(@Param("merchantId") String merchantId,
+            @Param("search") String search,
+            @Param("active") Boolean active,
+            @Param("minDiscount") BigDecimal minDiscount,
+            @Param("maxDiscount") BigDecimal maxDiscount,
+            Pageable pageable);
+
+    @Query("""
+            SELECT v FROM VoucherEntity v
              WHERE v.campaignId = :campaignId
                AND (:type IS NULL OR v.type = :type)
              ORDER BY v.createdAt DESC
@@ -51,6 +67,7 @@ public interface VoucherRepository extends JpaRepository<VoucherEntity, String> 
                AND (v.validFrom IS NULL OR v.validFrom <= :now)
                AND (v.validUntil IS NULL OR v.validUntil > :now)
                AND (v.usedCount + v.reservedCount) < v.usageLimit
+               AND v.active = true
                AND EXISTS (
                      SELECT 1 FROM PromotionCampaignEntity c
                       WHERE c.campaignId = v.campaignId
@@ -72,6 +89,7 @@ public interface VoucherRepository extends JpaRepository<VoucherEntity, String> 
                AND (v.validFrom IS NULL OR v.validFrom <= :now)
                AND (v.validUntil IS NULL OR v.validUntil > :now)
                AND (v.usedCount + v.reservedCount) < v.usageLimit
+               AND v.active = true
              ORDER BY v.createdAt DESC
             """)
     List<VoucherEntity> findAvailableByMerchantId(@Param("merchantId") String merchantId,
@@ -89,11 +107,13 @@ public interface VoucherRepository extends JpaRepository<VoucherEntity, String> 
                         AND c.endDate > :now)
                     AND (v.validFrom IS NULL OR v.validFrom <= :now)
                     AND (v.validUntil IS NULL OR v.validUntil > :now)
-                    AND (v.usedCount + v.reservedCount) < v.usageLimit)
+                    AND (v.usedCount + v.reservedCount) < v.usageLimit
+                    AND v.active = true)
                 OR (v.scope = com.aionn.promotion.domain.valueobject.VoucherScope.SHOP
                     AND (v.validFrom IS NULL OR v.validFrom <= :now)
                     AND (v.validUntil IS NULL OR v.validUntil > :now)
-                    AND (v.usedCount + v.reservedCount) < v.usageLimit)
+                    AND (v.usedCount + v.reservedCount) < v.usageLimit
+                    AND v.active = true)
              GROUP BY v.type, v.scope
             """)
     List<Object[]> countAvailable(@Param("now") Instant now);

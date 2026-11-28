@@ -26,6 +26,7 @@ import com.aionn.catalog.application.dto.review.query.CheckReviewEligibilityQuer
 import com.aionn.catalog.application.dto.review.query.GetMyReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetMerchantReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetAdminProductReviewsQuery;
+import com.aionn.catalog.application.dto.review.query.GetAdminReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetProductRatingSummaryQuery;
 import com.aionn.catalog.application.dto.review.query.GetReportedReviewsQuery;
 import com.aionn.catalog.application.dto.review.query.GetReviewsByProductQuery;
@@ -38,6 +39,7 @@ import com.aionn.catalog.application.port.in.review.DeleteReviewInputPort;
 import com.aionn.catalog.application.port.in.review.GetMyReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetMerchantReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetAdminProductReviewsInputPort;
+import com.aionn.catalog.application.port.in.review.GetAdminReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetProductRatingSummaryInputPort;
 import com.aionn.catalog.application.port.in.review.GetReportedReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetReviewsByProductInputPort;
@@ -106,6 +108,8 @@ class ReviewControllerWebTest {
     @Mock
     private GetAdminProductReviewsInputPort getAdminProductReviewsInputPort;
     @Mock
+    private GetAdminReviewsInputPort getAdminReviewsInputPort;
+    @Mock
     private GetReportedReviewsInputPort getReportedReviewsInputPort;
     @Mock
     private GetProductRatingSummaryInputPort getProductRatingSummaryInputPort;
@@ -122,7 +126,8 @@ class ReviewControllerWebTest {
                 merchantReplyReviewInputPort, reportReviewInputPort, hideReviewInputPort,
                 adminDeleteReviewInputPort, restoreReviewInputPort,
                 getReviewsByProductInputPort, getMyReviewsInputPort, getMerchantReviewsInputPort,
-                getAdminProductReviewsInputPort, getReportedReviewsInputPort,
+                getAdminProductReviewsInputPort, getAdminReviewsInputPort,
+                getReportedReviewsInputPort,
                 getProductRatingSummaryInputPort, checkReviewEligibilityInputPort,
                 Mappers.getMapper(ReviewDtoMapper.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -301,6 +306,20 @@ class ReviewControllerWebTest {
                 .thenReturn(new PageResult<>(List.of(sample()), 0, 20, 1));
 
         mockMvc.perform(get("/api/v1/catalog/admin/products/" + PRODUCT_ID + "/reviews")
+                .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].reviewId").value(REVIEW_ID));
+    }
+
+    @Test
+    void adminReviewsReturnsGlobalModerationList() throws Exception {
+        when(getAdminReviewsInputPort.execute(any(GetAdminReviewsQuery.class)))
+                .thenReturn(new PageResult<>(List.of(sample()), 0, 20, 1));
+
+        mockMvc.perform(get("/api/v1/catalog/admin/reviews")
+                .param("search", "phone")
+                .param("status", "REPORTED")
+                .param("rating", "5")
                 .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].reviewId").value(REVIEW_ID));

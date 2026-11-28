@@ -366,13 +366,11 @@ class AuthServiceTest {
         when(passwordHasher.matches("pw", "hash")).thenReturn(true);
         when(userPersistencePort.findById(USER_ID)).thenReturn(Optional.of(activeUser()));
         when(userSecurityPort.findById(USER_ID)).thenReturn(Optional.of(security(true, "secret")));
-        when(authPolicy.maxFailedLoginAttempts()).thenReturn(5);
 
         assertErrorCode(IdentityErrorCode.OTP_REQUIRED,
                 () -> authService.login(new LoginCommand("u@example.com", "pw", null, "ip", "ua")));
 
-        verify(userSecurityPort).recordFailedLoginAttempt(
-                eq(USER_ID), eq(5), any(Instant.class));
+        verify(userSecurityPort, never()).recordFailedLoginAttempt(eq(USER_ID), eq(5), any(Instant.class));
     }
 
     @Test

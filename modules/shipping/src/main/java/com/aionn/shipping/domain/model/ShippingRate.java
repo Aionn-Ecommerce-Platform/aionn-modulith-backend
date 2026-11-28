@@ -161,9 +161,6 @@ public class ShippingRate extends AggregateRoot {
      * waives it.
      */
     public BigDecimal feeFor(int chargeableWeightGram, BigDecimal goodsSubtotal) {
-        if (isFreeShipping(goodsSubtotal)) {
-            return BigDecimal.ZERO;
-        }
         if (stepFee == null || stepFee.signum() == 0 || stepWeightGram <= 0) {
             return baseFee;
         }

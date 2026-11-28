@@ -95,32 +95,19 @@ public class OrderService {
             throw new OrderingException(OrderingErrorCode.CART_EMPTY);
         }
 
-        List<Map.Entry<String, Integer>> cartLines = cart.snapshot();
-        List<PlaceOrderHeadlessCommand.Line> lines;
-        boolean hasExplicitSelection = command.selectedSkuIds() != null && !command.selectedSkuIds().isEmpty();
-        if (hasExplicitSelection) {
-            Set<String> selectedSkuIds = new HashSet<>(command.selectedSkuIds());
-            lines = cartLines.stream()
-                    .filter(e -> selectedSkuIds.contains(e.getKey()))
-                    .map(e -> new PlaceOrderHeadlessCommand.Line(e.getKey(), e.getValue()))
-                    .toList();
-            if (lines.size() != selectedSkuIds.size()) {
-                throw new OrderingException(OrderingErrorCode.CART_ITEM_NOT_FOUND,
-                        "One or more selected cart items are no longer available in the cart");
-            }
-        } else {
-            lines = cartLines.stream()
-                    .map(e -> new PlaceOrderHeadlessCommand.Line(e.getKey(), e.getValue()))
-                    .toList();
-        }
-        if (lines.isEmpty()) {
-            throw new OrderingException(OrderingErrorCode.CART_EMPTY);
-        }
+        List<PlaceOrderHeadlessCommand.Line> lines = resolveCartLines(cart, command.selectedSkuIds());
 
         Order result = placeFromLines(
                 command.userId(),
                 lines,
-                cart.getVoucherCode(),
+                command.platformVoucherCode() != null
+                        ? command.platformVoucherCode()
+                        : cart.getVoucherCode(),
+                command.shopVoucherCode(),
+                command.shippingVoucherCode(),
+                command.shopVoucherCodes(),
+                command.notesByMerchant(),
+                command.shippingServicesByMerchant(),
                 command.paymentMethodId(),
                 command.currency(),
                 command.shippingAddressSnapshot(), command.idempotencyKey(), command.note(),
@@ -133,6 +120,61 @@ public class OrderService {
         return result;
     }
 
+    /**
+     * Multi-merchant checkout: one sub-order per merchant under a shared group id,
+     * paid by one group payment. Single-merchant selections are accepted as a group
+     * of one so callers do not need to branch.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public GroupPlacement placeGroupOrder(PlaceOrderCommand command) {
+        validatePaymentSelection(command.gateway(), command.paymentMethodId());
+        Cart cart = cartService.loadOwned(command.userId());
+        if (cart.isEmpty()) {
+            throw new OrderingException(OrderingErrorCode.CART_EMPTY);
+        }
+        List<PlaceOrderHeadlessCommand.Line> lines = resolveCartLines(cart, command.selectedSkuIds());
+        GroupPlacement placement = placeGroupFromLines(
+                command.userId(),
+                lines,
+                command.platformVoucherCode() != null ? command.platformVoucherCode() : cart.getVoucherCode(),
+                command.shopVoucherCode(),
+                command.shippingVoucherCode(),
+                command.shopVoucherCodes(),
+                command.notesByMerchant(),
+                command.shippingServicesByMerchant(),
+                command.paymentMethodId(),
+                command.currency(),
+                command.shippingAddressSnapshot(), command.idempotencyKey(), command.note(),
+                command.shippingService());
+        transactionTemplate.executeWithoutResult(status -> removePurchasedItemsFromCart(command.userId(), lines));
+        return placement;
+    }
+
+    private List<PlaceOrderHeadlessCommand.Line> resolveCartLines(Cart cart, List<String> selectedSkuIds) {
+        List<Map.Entry<String, Integer>> cartLines = cart.snapshot();
+        List<PlaceOrderHeadlessCommand.Line> lines;
+        boolean hasExplicitSelection = selectedSkuIds != null && !selectedSkuIds.isEmpty();
+        if (hasExplicitSelection) {
+            Set<String> selected = new HashSet<>(selectedSkuIds);
+            lines = cartLines.stream()
+                    .filter(e -> selected.contains(e.getKey()))
+                    .map(e -> new PlaceOrderHeadlessCommand.Line(e.getKey(), e.getValue()))
+                    .toList();
+            if (lines.size() != selected.size()) {
+                throw new OrderingException(OrderingErrorCode.CART_ITEM_NOT_FOUND,
+                        "One or more selected cart items are no longer available in the cart");
+            }
+        } else {
+            lines = cartLines.stream()
+                    .map(e -> new PlaceOrderHeadlessCommand.Line(e.getKey(), e.getValue()))
+                    .toList();
+        }
+        if (lines.isEmpty()) {
+            throw new OrderingException(OrderingErrorCode.CART_EMPTY);
+        }
+        return lines;
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Order placeOrderHeadless(PlaceOrderHeadlessCommand command) {
         if (command.lines() == null || command.lines().isEmpty()) {
@@ -143,6 +185,11 @@ public class OrderService {
                 command.userId(),
                 command.lines(),
                 command.voucherCode(),
+                null,
+                null,
+                null,
+                null,
+                null,
                 command.paymentMethodId(),
                 command.currency(),
                 command.shippingAddressSnapshot(), command.idempotencyKey(), command.note(),
@@ -152,7 +199,12 @@ public class OrderService {
     private Order placeFromLines(
             String userId,
             List<PlaceOrderHeadlessCommand.Line> lines,
-            String voucherCode,
+            String platformVoucherCode,
+            String shopVoucherCode,
+            String shippingVoucherCode,
+            Map<String, String> shopVoucherCodes,
+            Map<String, String> notesByMerchant,
+            Map<String, String> shippingServicesByMerchant,
             String paymentMethodId,
             String requestCurrency,
             ShippingAddress shippingAddress,
@@ -185,10 +237,26 @@ public class OrderService {
                 throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
                         "SKU " + line.skuId() + " is not available for sale");
             }
+            if (skuInfo.warehouseId() == null || skuInfo.warehouseId().isBlank()) {
+                throw new OrderingException(OrderingErrorCode.ORDER_RESERVATION_FAILED,
+                        "No warehouse has available stock for SKU " + line.skuId());
+            }
         }
 
         CatalogPricingGateway.SkuPricing first = pricing.values().iterator().next();
         String merchantId = first.merchantId();
+        String effectiveShopVoucherCode = shopVoucherCodes != null
+                && shopVoucherCodes.containsKey(merchantId)
+                        ? shopVoucherCodes.get(merchantId)
+                        : shopVoucherCode;
+        String effectiveNote = notesByMerchant != null
+                && notesByMerchant.containsKey(merchantId)
+                        ? notesByMerchant.get(merchantId)
+                        : note;
+        String effectiveShippingService = shippingServicesByMerchant != null
+                && shippingServicesByMerchant.containsKey(merchantId)
+                        ? shippingServicesByMerchant.get(merchantId)
+                        : shippingService;
         String pricingCurrency = first.currency();
         for (CatalogPricingGateway.SkuPricing p : pricing.values()) {
             if (!merchantId.equals(p.merchantId())) {
@@ -210,7 +278,9 @@ public class OrderService {
                 ? "legacy:" + IdGenerator.ulid()
                 : requestedIdempotencyKey.trim();
         String requestHash = placementRequestHash(
-                userId, lines, voucherCode, paymentMethodId, currency, shippingAddress);
+                userId, lines, platformVoucherCode, shopVoucherCode, shippingVoucherCode,
+                shopVoucherCodes, notesByMerchant, shippingServicesByMerchant,
+                paymentMethodId, currency, shippingAddress);
         OrderPlacementOperationPort.Operation operation = placementOperationPort.start(
                 userId, idempotencyKey, requestHash, IdGenerator.ulid());
         String orderId = operation.orderId();
@@ -227,7 +297,7 @@ public class OrderService {
         List<ShippingGateway.Parcel> parcels = toParcels(lines, pricing);
         Money goodsSubtotal = linesSubtotal(lines, pricing, currency);
         Money shippingFee = quoteShippingFee(orderId, merchantId, shippingAddress, currency, parcels,
-                goodsSubtotal.amount(), shippingService);
+                goodsSubtotal.amount(), effectiveShippingService);
         Map<String, Integer> flashSaleQuantities = new LinkedHashMap<>();
         for (PlaceOrderHeadlessCommand.Line line : lines) {
             String registrationId = pricing.get(line.skuId()).flashSaleRegistrationId();
@@ -289,13 +359,29 @@ public class OrderService {
             placed = transactionTemplate.execute(status -> {
                 Money discountedSubtotal = subtotal;
                 Money discountedShipping = shippingFee;
-                if (voucherCode != null) {
-                    List<String> orderCategoryIds = pricing.values().stream()
-                            .flatMap(sku -> sku.categoryIds().stream())
-                            .distinct()
-                            .toList();
+                List<String> orderCategoryIds = pricing.values().stream()
+                        .flatMap(sku -> sku.categoryIds().stream())
+                        .distinct()
+                        .toList();
+                Set<String> appliedCodes = new HashSet<>();
+                boolean shippingVoucherApplied = false;
+                for (String rawCode : new String[] {
+                        platformVoucherCode, effectiveShopVoucherCode, shippingVoucherCode }) {
+                    if (rawCode == null || rawCode.isBlank()) {
+                        continue;
+                    }
+                    String code = rawCode.trim();
+                    if (!appliedCodes.add(code)) {
+                        throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                "Duplicate voucher code: " + code);
+                    }
+                    boolean isShippingSlot = code.equals(
+                            shippingVoucherCode == null ? null : shippingVoucherCode.trim());
+                    BigDecimal conditionBase = isShippingSlot
+                            ? subtotal.amount()
+                            : discountedSubtotal.amount();
                     VoucherGateway.Discount discount = voucherGateway.apply(
-                            userId, merchantId, voucherCode, orderId, subtotal.amount(), currency,
+                            userId, merchantId, code, orderId, conditionBase, currency,
                             orderCategoryIds);
                     if (!discount.valid()) {
                         throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
@@ -303,12 +389,21 @@ public class OrderService {
                     }
                     validateVoucherDiscount(discount, currency);
                     if (discount.freeShipping()) {
-                        // A free-shipping voucher waives the fee, capped by its own amount.
-                        BigDecimal waived = discount.amount().min(shippingFee.amount());
+                        if (shippingVoucherApplied) {
+                            throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                    "Only one shipping voucher can be applied per order");
+                        }
+                        shippingVoucherApplied = true;
+                        BigDecimal waived = discount.amount().min(discountedShipping.amount());
                         discountedShipping = Money.of(
-                                shippingFee.amount().subtract(waived).max(BigDecimal.ZERO), currency);
+                                discountedShipping.amount().subtract(waived).max(BigDecimal.ZERO),
+                                currency);
                     } else {
-                        BigDecimal newSubtotal = subtotal.amount()
+                        if (isShippingSlot) {
+                            throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                    "Shipping slot only accepts a free-shipping voucher");
+                        }
+                        BigDecimal newSubtotal = discountedSubtotal.amount()
                                 .subtract(discount.amount()).max(BigDecimal.ZERO);
                         discountedSubtotal = Money.of(newSubtotal, currency);
                     }
@@ -318,8 +413,8 @@ public class OrderService {
                 Order order = Order.place(orderId, userId, merchantId, proposalId,
                         paymentMethodId, currency, items, shippingAddress, discountedShipping, discountedSubtotal,
                         clock.instant());
-                order.attachNote(note);
-                order.attachShippingService(shippingService);
+                order.attachNote(effectiveNote);
+                order.attachShippingService(effectiveShippingService);
                 Order saved = orderPersistencePort.save(order);
                 eventPublisher.publish(order.pullEvents());
                 integrationEventPublisher.publishOrderPlaced(saved);
@@ -340,38 +435,578 @@ public class OrderService {
         return placed;
     }
 
+    private GroupPlacement placeGroupFromLines(
+            String userId,
+            List<PlaceOrderHeadlessCommand.Line> lines,
+            String platformVoucherCode,
+            String shopVoucherCode,
+            String shippingVoucherCode,
+            Map<String, String> shopVoucherCodes,
+            Map<String, String> notesByMerchant,
+            Map<String, String> shippingServicesByMerchant,
+            String paymentMethodId,
+            String requestCurrency,
+            ShippingAddress shippingAddress,
+            String requestedIdempotencyKey,
+            String note,
+            String shippingService) {
+
+        validateLines(lines);
+        Map<String, CatalogPricingGateway.SkuPricing> pricing = resolvePricing(lines);
+        String currency = resolveCurrency(pricing, requestCurrency);
+
+        String idempotencyKey = (requestedIdempotencyKey == null || requestedIdempotencyKey.isBlank())
+                ? "legacy:" + IdGenerator.ulid()
+                : requestedIdempotencyKey.trim();
+        String requestHash = placementRequestHash(
+                userId, lines, platformVoucherCode, shopVoucherCode, shippingVoucherCode,
+                shopVoucherCodes, notesByMerchant, shippingServicesByMerchant,
+                paymentMethodId, currency, shippingAddress);
+        OrderPlacementOperationPort.Operation operation = placementOperationPort.start(
+                userId, idempotencyKey, requestHash, IdGenerator.ulid());
+        String groupId = operation.orderId();
+        if (!operation.completed() && !operation.claimed()) {
+            throw new OrderingException(OrderingErrorCode.ORDER_PLACEMENT_IN_PROGRESS,
+                    "An order with this idempotency key is already being placed");
+        }
+        List<Order> replay = orderPersistencePort.findByParentOrderId(groupId);
+        if (!replay.isEmpty()) {
+            placementOperationPort.complete(userId, idempotencyKey, groupId);
+            return new GroupPlacement(groupId, replay);
+        }
+
+        Map<String, List<PlaceOrderHeadlessCommand.Line>> byMerchant = new LinkedHashMap<>();
+        for (PlaceOrderHeadlessCommand.Line line : lines) {
+            byMerchant.computeIfAbsent(pricing.get(line.skuId()).merchantId(), key -> new ArrayList<>())
+                    .add(line);
+        }
+
+        List<GroupDraft> drafts = new ArrayList<>(byMerchant.size());
+        int position = 0;
+        for (Map.Entry<String, List<PlaceOrderHeadlessCommand.Line>> entry : byMerchant.entrySet()) {
+            position++;
+            String subOrderId = groupId + "-" + position;
+            List<ShippingGateway.Parcel> parcels = toParcels(entry.getValue(), pricing);
+            Money goodsSubtotal = linesSubtotal(entry.getValue(), pricing, currency);
+            Money shippingFee = quoteShippingFee(subOrderId, entry.getKey(), shippingAddress, currency,
+                    parcels, goodsSubtotal.amount(),
+                    mapValue(shippingServicesByMerchant, entry.getKey(), shippingService));
+            drafts.add(new GroupDraft(entry.getKey(), subOrderId, entry.getValue(), goodsSubtotal,
+                    shippingFee, flashSaleAllocations(entry.getValue(), pricing)));
+        }
+
+        List<StockReservationGateway.Reservation> allReservations = new ArrayList<>();
+        List<String> flashSaleOrderIds = new ArrayList<>();
+        try {
+            reserveGroupStock(drafts, pricing, currency, allReservations, flashSaleOrderIds);
+        } catch (RuntimeException failure) {
+            releaseGroupReservations(allReservations, flashSaleOrderIds);
+            throw failure;
+        }
+
+        GroupPlacement placed;
+        try {
+            placed = transactionTemplate.execute(status -> {
+                List<BigDecimal> goodsBases = drafts.stream()
+                        .map(draft -> draft.goodsSubtotal.amount())
+                        .toList();
+                List<BigDecimal> shippingBases = drafts.stream()
+                        .map(draft -> draft.shippingFee.amount())
+                        .toList();
+                BigDecimal totalGoods = goodsBases.stream()
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                List<String> groupCategories = pricing.values().stream()
+                        .flatMap(sku -> sku.categoryIds().stream())
+                        .distinct()
+                        .toList();
+
+                Set<String> appliedCodes = new HashSet<>();
+                BigDecimal platformDiscount = BigDecimal.ZERO;
+                Map<Integer, BigDecimal> shopDiscounts = new java.util.HashMap<>();
+                BigDecimal shippingDiscount = BigDecimal.ZERO;
+                boolean shippingVoucherApplied = false;
+
+                if (platformVoucherCode != null && !platformVoucherCode.isBlank()) {
+                    String code = requireUniqueVoucher(platformVoucherCode, appliedCodes);
+                    VoucherGateway.Discount discount = voucherGateway.apply(
+                            userId, null, code, groupId, totalGoods, currency, groupCategories);
+                    validateVoucherDiscount(discount, currency);
+                    if (discount.freeShipping()) {
+                        shippingVoucherApplied = true;
+                        shippingDiscount = shippingDiscount.add(discount.amount());
+                    } else {
+                        platformDiscount = discount.amount().min(totalGoods);
+                    }
+                }
+
+                java.util.Set<String> shopCodes = new java.util.LinkedHashSet<>();
+                java.util.Set<String> orderMerchants = drafts.stream()
+                        .map(draft -> draft.merchantId)
+                        .collect(java.util.stream.Collectors.toSet());
+                if (shopVoucherCodes != null) {
+                    // Ignore stale selections for shops that are no longer in this order.
+                    shopVoucherCodes.forEach((merchantId, code) -> {
+                        if (merchantId == null || merchantId.isBlank()
+                                || orderMerchants.contains(merchantId)) {
+                            shopCodes.add(code);
+                        }
+                    });
+                }
+                if (shopVoucherCode != null) {
+                    shopCodes.add(shopVoucherCode);
+                }
+                for (String rawShopCode : shopCodes) {
+                    if (rawShopCode == null || rawShopCode.isBlank()) {
+                        continue;
+                    }
+                    String code = requireUniqueVoucher(rawShopCode, appliedCodes);
+                    boolean matched = false;
+                    for (int i = 0; i < drafts.size(); i++) {
+                        GroupDraft draft = drafts.get(i);
+                        VoucherGateway.Discount discount = voucherGateway.apply(
+                                userId, draft.merchantId, code, groupId, draft.goodsSubtotal.amount(),
+                                currency, voucherCategories(draft.lines, pricing));
+                        if (!discount.valid()) {
+                            if ("voucher-wrong-shop".equals(discount.reason())) {
+                                continue;
+                            }
+                            throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                    "Voucher invalid: " + discount.reason());
+                        }
+                        validateVoucherDiscount(discount, currency);
+                        if (discount.freeShipping()) {
+                            throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                    "Shop vouchers cannot be free shipping");
+                        }
+                        shopDiscounts.merge(i,
+                                discount.amount().min(draft.goodsSubtotal.amount()), BigDecimal::add);
+                        matched = true;
+                        break;
+                    }
+                    if (!matched) {
+                        throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                "Shop voucher does not belong to any merchant in this order");
+                    }
+                }
+
+                if (shippingVoucherCode != null && !shippingVoucherCode.isBlank()) {
+                    String code = requireUniqueVoucher(shippingVoucherCode, appliedCodes);
+                    VoucherGateway.Discount discount = voucherGateway.apply(
+                            userId, null, code, groupId, totalGoods, currency, groupCategories);
+                    if (!discount.valid() && "voucher-wrong-shop".equals(discount.reason())) {
+                        for (GroupDraft draft : drafts) {
+                            discount = voucherGateway.apply(userId, draft.merchantId, code, groupId,
+                                    totalGoods, currency, groupCategories);
+                            if (discount.valid() || !"voucher-wrong-shop".equals(discount.reason())) {
+                                break;
+                            }
+                        }
+                    }
+                    if (!discount.valid()) {
+                        throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                "Voucher invalid: " + discount.reason());
+                    }
+                    validateVoucherDiscount(discount, currency);
+                    if (!discount.freeShipping()) {
+                        throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                "Shipping slot only accepts a free-shipping voucher");
+                    }
+                    if (shippingVoucherApplied) {
+                        throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                                "Only one shipping voucher can be applied per order");
+                    }
+                    shippingVoucherApplied = true;
+                    shippingDiscount = shippingDiscount.add(discount.amount());
+                }
+
+                BigDecimal totalShipping = shippingBases.stream()
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                List<BigDecimal> platformShares = allocateProportionally(platformDiscount, goodsBases);
+                List<BigDecimal> shippingShares = allocateProportionally(
+                        shippingDiscount.min(totalShipping), shippingBases);
+
+                List<Order> orders = new ArrayList<>(drafts.size());
+                for (int i = 0; i < drafts.size(); i++) {
+                    GroupDraft draft = drafts.get(i);
+                    BigDecimal shopShare = shopDiscounts.getOrDefault(i, BigDecimal.ZERO);
+                    BigDecimal merchandise = draft.goodsSubtotal.amount()
+                            .subtract(platformShares.get(i))
+                            .subtract(shopShare)
+                            .max(BigDecimal.ZERO);
+                    BigDecimal shipping = draft.shippingFee.amount()
+                            .subtract(shippingShares.get(i))
+                            .max(BigDecimal.ZERO);
+                    Order order = Order.placeInGroup(groupId, draft.subOrderId, userId, draft.merchantId,
+                            "prop-" + IdGenerator.ulid(), paymentMethodId, currency, draft.items,
+                            shippingAddress, Money.of(shipping, currency), Money.of(merchandise, currency),
+                            clock.instant());
+                    order.attachNote(mapValue(notesByMerchant, draft.merchantId, note));
+                    order.attachShippingService(
+                            mapValue(shippingServicesByMerchant, draft.merchantId, shippingService));
+                    Order saved = orderPersistencePort.save(order);
+                    eventPublisher.publish(order.pullEvents());
+                    integrationEventPublisher.publishOrderPlaced(saved);
+                    if (paymentMethodId == null || "COD".equalsIgnoreCase(paymentMethodId)) {
+                        saved.approve(null, clock.instant());
+                        saved = orderPersistencePort.save(saved);
+                        eventPublisher.publish(saved.pullEvents());
+                        integrationEventPublisher.publishOrderApproved(saved.getOrderId(), null);
+                    }
+                    orders.add(saved);
+                }
+                return new GroupPlacement(groupId, orders);
+            });
+        } catch (RuntimeException failure) {
+            releaseGroupReservations(allReservations, flashSaleOrderIds);
+            throw failure;
+        }
+
+        // Orders committed: a failure to record completion must not release stock.
+        placementOperationPort.complete(userId, idempotencyKey, groupId);
+        return placed;
+    }
+
+    private void validateLines(List<PlaceOrderHeadlessCommand.Line> lines) {
+        if (lines == null || lines.isEmpty() || lines.size() > 100) {
+            throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
+                    "Order must contain between 1 and 100 lines");
+        }
+        Set<String> seenSkus = new HashSet<>();
+        for (PlaceOrderHeadlessCommand.Line line : lines) {
+            if (line.skuId() == null || line.skuId().isBlank() || line.qty() <= 0) {
+                throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
+                        "Order line requires a non-blank SKU and positive quantity");
+            }
+            if (!seenSkus.add(line.skuId())) {
+                throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
+                        "Duplicate SKU in order: " + line.skuId());
+            }
+        }
+    }
+
+    private Map<String, CatalogPricingGateway.SkuPricing> resolvePricing(
+            List<PlaceOrderHeadlessCommand.Line> lines) {
+        List<String> skuIds = lines.stream().map(PlaceOrderHeadlessCommand.Line::skuId).toList();
+        Map<String, CatalogPricingGateway.SkuPricing> pricing = catalogPricingGateway.resolve(skuIds);
+        for (PlaceOrderHeadlessCommand.Line line : lines) {
+            CatalogPricingGateway.SkuPricing skuInfo = pricing.get(line.skuId());
+            if (skuInfo == null || !skuInfo.active() || skuInfo.price() == null) {
+                throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                        "SKU " + line.skuId() + " is not available for sale");
+            }
+            if (skuInfo.warehouseId() == null || skuInfo.warehouseId().isBlank()) {
+                throw new OrderingException(OrderingErrorCode.ORDER_RESERVATION_FAILED,
+                        "No warehouse has available stock for SKU " + line.skuId());
+            }
+        }
+        return pricing;
+    }
+
+    private String resolveCurrency(Map<String, CatalogPricingGateway.SkuPricing> pricing,
+            String requestCurrency) {
+        String currency = null;
+        for (CatalogPricingGateway.SkuPricing p : pricing.values()) {
+            if (currency == null) {
+                currency = p.currency();
+            } else if (!currency.equals(p.currency())) {
+                throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                        "Cart contains SKUs with mixed currencies");
+            }
+        }
+        if (requestCurrency != null && !requestCurrency.equals(currency)) {
+            throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                    "Request currency " + requestCurrency
+                            + " does not match catalog pricing currency " + currency);
+        }
+        return currency;
+    }
+
+    private List<FlashSaleQueryPort.Allocation> flashSaleAllocations(
+            List<PlaceOrderHeadlessCommand.Line> lines,
+            Map<String, CatalogPricingGateway.SkuPricing> pricing) {
+        Map<String, Integer> quantities = new LinkedHashMap<>();
+        for (PlaceOrderHeadlessCommand.Line line : lines) {
+            String registrationId = pricing.get(line.skuId()).flashSaleRegistrationId();
+            if (registrationId != null) {
+                quantities.merge(registrationId, line.qty(), Integer::sum);
+            }
+        }
+        return quantities.entrySet().stream()
+                .map(entry -> new FlashSaleQueryPort.Allocation(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    private void reserveGroupStock(
+            List<GroupDraft> drafts,
+            Map<String, CatalogPricingGateway.SkuPricing> pricing,
+            String currency,
+            List<StockReservationGateway.Reservation> allReservations,
+            List<String> flashSaleOrderIds) {
+        int ttlSeconds = reservationPolicy.ttlSeconds();
+        for (GroupDraft draft : drafts) {
+            if (!draft.flashSaleAllocations.isEmpty()) {
+                try {
+                    flashSaleQueryPort.reserve(draft.subOrderId, draft.flashSaleAllocations);
+                    flashSaleOrderIds.add(draft.subOrderId);
+                } catch (FlashSaleQueryPort.CapacityExceededException ex) {
+                    throw new OrderingException(OrderingErrorCode.ORDER_RESERVATION_FAILED,
+                            "Flash-sale stock is no longer available");
+                }
+            }
+            List<StockReservationGateway.ReservationLine> reservationLines = draft.lines.stream()
+                    .map(line -> {
+                        CatalogPricingGateway.SkuPricing p = pricing.get(line.skuId());
+                        return new StockReservationGateway.ReservationLine(
+                                line.skuId(), p.warehouseId(), line.qty(), p.price(), currency);
+                    }).toList();
+            List<StockReservationGateway.Reservation> reservations;
+            try {
+                reservations = stockReservationGateway.reserveAll(
+                        draft.subOrderId, reservationLines, ttlSeconds);
+            } catch (StockReservationGateway.ReservationException ex) {
+                throw new OrderingException(OrderingErrorCode.ORDER_RESERVATION_FAILED,
+                        "Reservation failed for SKU " + ex.getSkuId() + ": " + ex.getMessage());
+            }
+            allReservations.addAll(reservations);
+            draft.items.addAll(toOrderItems(reservations, pricing, currency));
+        }
+    }
+
+    private List<OrderItem> toOrderItems(List<StockReservationGateway.Reservation> reservations,
+            Map<String, CatalogPricingGateway.SkuPricing> pricing, String currency) {
+        List<OrderItem> items = new ArrayList<>(reservations.size());
+        for (StockReservationGateway.Reservation r : reservations) {
+            Money unit = Money.of(r.unitPrice(), currency);
+            CatalogPricingGateway.SkuPricing sku = pricing.get(r.skuId());
+            Money originalUnit = sku == null || sku.originalPrice() == null
+                    ? null
+                    : Money.of(sku.originalPrice(), currency);
+            items.add(new OrderItem(r.skuId(), r.qty(), unit, r.warehouseId(), r.reservationId(),
+                    sku == null ? null : sku.productName(),
+                    sku == null ? null : sku.imageUrl(),
+                    sku == null ? null : sku.variantLabel(),
+                    originalUnit));
+        }
+        return items;
+    }
+
+    private void releaseGroupReservations(List<StockReservationGateway.Reservation> reservations,
+            List<String> flashSaleOrderIds) {
+        for (String orderId : flashSaleOrderIds) {
+            releaseFlashSaleBestEffort(orderId);
+        }
+        releaseReservations(reservations, "order-placement-failed");
+    }
+
+    private static String requireUniqueVoucher(String rawCode, Set<String> appliedCodes) {
+        String code = rawCode.trim();
+        if (!appliedCodes.add(code)) {
+            throw new OrderingException(OrderingErrorCode.ORDER_INVALID_STATE,
+                    "Duplicate voucher code: " + code);
+        }
+        return code;
+    }
+
+    private static List<String> voucherCategories(List<PlaceOrderHeadlessCommand.Line> lines,
+            Map<String, CatalogPricingGateway.SkuPricing> pricing) {
+        return lines.stream()
+                .map(line -> pricing.get(line.skuId()))
+                .filter(java.util.Objects::nonNull)
+                .flatMap(sku -> sku.categoryIds().stream())
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * Splits {@code total} across {@code bases} proportionally. Earlier entries are
+     * rounded down to cents and the last entry absorbs the rounding remainder (and,
+     * defensively, any overflow when the last base is too small).
+     */
+    private static List<BigDecimal> allocateProportionally(BigDecimal total, List<BigDecimal> bases) {
+        List<BigDecimal> shares = new ArrayList<>(bases.size());
+        BigDecimal sumBases = bases.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (bases.isEmpty()) {
+            return shares;
+        }
+        BigDecimal amount = total == null ? BigDecimal.ZERO : total.max(BigDecimal.ZERO).min(sumBases);
+        if (sumBases.signum() == 0) {
+            for (int i = 0; i < bases.size(); i++) {
+                shares.add(BigDecimal.ZERO);
+            }
+            return shares;
+        }
+        BigDecimal allocated = BigDecimal.ZERO;
+        for (int i = 0; i < bases.size() - 1; i++) {
+            BigDecimal share = amount.multiply(bases.get(i))
+                    .divide(sumBases, 2, java.math.RoundingMode.DOWN)
+                    .min(bases.get(i));
+            shares.add(share);
+            allocated = allocated.add(share);
+        }
+        int last = bases.size() - 1;
+        BigDecimal lastShare = amount.subtract(allocated);
+        BigDecimal lastBase = bases.get(last);
+        if (lastShare.compareTo(lastBase) > 0) {
+            BigDecimal overflow = lastShare.subtract(lastBase);
+            lastShare = lastBase;
+            for (int i = last - 1; i >= 0 && overflow.signum() > 0; i--) {
+                BigDecimal room = bases.get(i).subtract(shares.get(i));
+                if (room.signum() <= 0) {
+                    continue;
+                }
+                BigDecimal extra = room.min(overflow);
+                shares.set(i, shares.get(i).add(extra));
+                overflow = overflow.subtract(extra);
+            }
+        }
+        shares.add(lastShare.max(BigDecimal.ZERO));
+        return shares;
+    }
+
+    private static final class GroupDraft {
+        private final String merchantId;
+        private final String subOrderId;
+        private final List<PlaceOrderHeadlessCommand.Line> lines;
+        private final Money goodsSubtotal;
+        private final Money shippingFee;
+        private final List<FlashSaleQueryPort.Allocation> flashSaleAllocations;
+        private final List<OrderItem> items = new ArrayList<>();
+
+        private GroupDraft(String merchantId, String subOrderId,
+                List<PlaceOrderHeadlessCommand.Line> lines, Money goodsSubtotal, Money shippingFee,
+                List<FlashSaleQueryPort.Allocation> flashSaleAllocations) {
+            this.merchantId = merchantId;
+            this.subOrderId = subOrderId;
+            this.lines = lines;
+            this.goodsSubtotal = goodsSubtotal;
+            this.shippingFee = shippingFee;
+            this.flashSaleAllocations = flashSaleAllocations;
+        }
+    }
+
+    public record GroupPlacement(String groupId, List<Order> orders) {
+    }
+
     public Order approvePayment(String orderId, String paymentId) {
         return approvePayment(orderId, paymentId, null, null);
     }
 
     public Order approvePayment(String orderId, String paymentId, BigDecimal capturedAmount, String capturedCurrency) {
         // Pessimistic row lock so a concurrent cancelOnPaymentFailure can't race this approve.
-        Order saved = transactionTemplate.execute(status -> {
-            Order order = orderPersistencePort.findByIdForUpdate(orderId)
-                    .orElseThrow(() -> new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND));
-            if (order.getStatus() == OrderStatus.APPROVED) {
-                if (java.util.Objects.equals(order.getPaymentId(), paymentId)) {
-                    return order;
-                }
-                refundIfPaid(order, paymentId, capturedAmount, capturedCurrency, "duplicate payment capture");
-                return order;
+        ApprovalOutcome outcome = transactionTemplate.execute(status -> {
+            Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
+            if (order != null) {
+                return approveSingleOrder(order, paymentId, capturedAmount, capturedCurrency);
             }
-            if (order.getStatus() == OrderStatus.CANCELLED) {
-                refundIfPaid(order, paymentId, capturedAmount, capturedCurrency,
-                        "payment captured after cancellation");
-                return order;
+            List<Order> groupOrders = orderPersistencePort.findByParentOrderIdForUpdate(orderId);
+            if (groupOrders == null || groupOrders.isEmpty()) {
+                throw new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND);
+            }
+            return approveGroupOrders(orderId, groupOrders, paymentId, capturedAmount, capturedCurrency);
+        });
+        for (Order order : outcome.orders()) {
+            List<PlaceOrderHeadlessCommand.Line> lines = order.getItems().stream()
+                    .map(item -> new PlaceOrderHeadlessCommand.Line(item.skuId(), item.qty()))
+                    .toList();
+            removePurchasedItemsFromCart(order.getUserId(), lines);
+        }
+        if (outcome.refund() != null) {
+            refund(outcome.refund());
+        }
+        return outcome.primary();
+    }
+
+    private ApprovalOutcome approveSingleOrder(Order order, String paymentId,
+            BigDecimal capturedAmount, String capturedCurrency) {
+        if (order.getStatus() == OrderStatus.APPROVED) {
+            if (java.util.Objects.equals(order.getPaymentId(), paymentId)) {
+                return new ApprovalOutcome(order, List.of(order), null);
+            }
+            RefundRequest refund = new RefundRequest(order.getOrderId(), order.getUserId(),
+                    paymentId,
+                    capturedAmount != null ? capturedAmount : order.getTotalAmount().amount(),
+                    capturedCurrency != null ? capturedCurrency : order.getCurrency(),
+                    "duplicate payment capture",
+                    "order:" + order.getOrderId() + ":refund:" + paymentId,
+                    "refund:" + order.getOrderId() + ":" + paymentId);
+            return new ApprovalOutcome(order, List.of(order), refund);
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REJECTED) {
+            RefundRequest refund = new RefundRequest(order.getOrderId(), order.getUserId(),
+                    paymentId,
+                    capturedAmount != null ? capturedAmount : order.getTotalAmount().amount(),
+                    capturedCurrency != null ? capturedCurrency : order.getCurrency(),
+                    "payment captured after cancellation",
+                    "order:" + order.getOrderId() + ":refund:" + paymentId,
+                    "refund:" + order.getOrderId() + ":" + paymentId);
+            return new ApprovalOutcome(order, List.of(order), refund);
+        }
+        order.approve(paymentId, clock.instant());
+        Order persisted = orderPersistencePort.save(order);
+        eventPublisher.publish(persisted.pullEvents());
+        integrationEventPublisher.publishOrderApproved(persisted.getOrderId(), paymentId);
+        return new ApprovalOutcome(persisted, List.of(persisted), null);
+    }
+
+    private ApprovalOutcome approveGroupOrders(String groupId, List<Order> orders, String paymentId,
+            BigDecimal capturedAmount, String capturedCurrency) {
+        boolean duplicateCapture = false;
+        BigDecimal cancelledTotal = BigDecimal.ZERO;
+        String currency = capturedCurrency != null ? capturedCurrency : orders.get(0).getCurrency();
+        for (Order order : orders) {
+            if (order.getStatus() == OrderStatus.APPROVED) {
+                if (!java.util.Objects.equals(order.getPaymentId(), paymentId)) {
+                    duplicateCapture = true;
+                }
+                continue;
+            }
+            if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REJECTED) {
+                cancelledTotal = cancelledTotal.add(order.getTotalAmount().amount());
+                continue;
             }
             order.approve(paymentId, clock.instant());
             Order persisted = orderPersistencePort.save(order);
             eventPublisher.publish(persisted.pullEvents());
             integrationEventPublisher.publishOrderApproved(persisted.getOrderId(), paymentId);
-            return persisted;
-        });
-        List<PlaceOrderHeadlessCommand.Line> lines = saved.getItems().stream()
-                .map(item -> new PlaceOrderHeadlessCommand.Line(item.skuId(), item.qty()))
-                .toList();
-        removePurchasedItemsFromCart(saved.getUserId(), lines);
-        return saved;
+        }
+
+        RefundRequest refund = null;
+        if (duplicateCapture) {
+            BigDecimal amount = capturedAmount != null ? capturedAmount
+                    : orders.stream().map(o -> o.getTotalAmount().amount())
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            refund = new RefundRequest(groupId, orders.get(0).getUserId(), paymentId, amount, currency,
+                    "duplicate payment capture",
+                    "group:" + groupId + ":refund:" + paymentId,
+                    "refund:group:" + groupId + ":" + paymentId);
+        } else if (cancelledTotal.signum() > 0) {
+            refund = new RefundRequest(groupId, orders.get(0).getUserId(), paymentId, cancelledTotal, currency,
+                    "payment captured after cancellation",
+                    "group:" + groupId + ":refund:" + paymentId,
+                    "refund:group:" + groupId + ":" + paymentId);
+        }
+        return new ApprovalOutcome(orders.get(0), orders, refund);
+    }
+
+    private void refund(RefundRequest request) {
+        enqueueCompensation(new CompensationTaskPort.Task(
+                request.taskId(), CompensationTaskPort.Type.REFUND, request.paymentId(),
+                request.userId(), request.orderId(), request.reason(), 0));
+        try {
+            paymentGateway.refund(request.paymentId(), request.amount(), request.currency(),
+                    request.reason(), request.idempotencyKey());
+            completeCompensation(request.taskId());
+        } catch (RuntimeException ex) {
+            log.warn("Refund for payment group/order {} failed; retry task {} remains pending",
+                    request.orderId(), request.taskId(), ex);
+        }
+    }
+
+    private record ApprovalOutcome(Order primary, List<Order> orders, RefundRequest refund) {
+    }
+
+    private record RefundRequest(String orderId, String userId, String paymentId, BigDecimal amount,
+            String currency, String reason, String idempotencyKey, String taskId) {
     }
 
     private void removePurchasedItemsFromCart(String userId, List<PlaceOrderHeadlessCommand.Line> lines) {
@@ -466,26 +1101,57 @@ public class OrderService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Order cancelOnPaymentFailure(String orderId, String errorCode, String reason) {
-        Order saved = transactionTemplate.execute(status -> {
-            Order order = orderPersistencePort.findByIdForUpdate(orderId)
-                    .orElseThrow(() -> new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND));
-            if (order.getStatus() != OrderStatus.PENDING) {
-                log.info("Skipping payment-failure cancel for order {}: status is {}",
-                        orderId, order.getStatus());
-                return order;
+        List<Order> savedOrders = transactionTemplate.execute(status -> {
+            Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
+            if (order == null) {
+                List<Order> group = orderPersistencePort.findByParentOrderIdForUpdate(orderId);
+                if (group == null || group.isEmpty()) {
+                    throw new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND);
+                }
+                List<Order> cancelled = new ArrayList<>(group.size());
+                for (Order child : group) {
+                    cancelled.add(cancelSingleOnPaymentFailure(child, errorCode, reason));
+                }
+                return cancelled;
             }
-            order.autoCancel("PAYMENT_FAILED", clock.instant());
-            Order persisted = orderPersistencePort.save(order);
-            eventPublisher.publish(order.pullEvents());
-            integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), "PAYMENT_FAILED",
-                    reason == null ? errorCode : reason,
-                    OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
-            return persisted;
+            return List.of(cancelSingleOnPaymentFailure(order, errorCode, reason));
         });
-        if (saved.getStatus() == OrderStatus.CANCELLED) {
-            releaseReservationsBestEffort(saved, "payment-failed");
+        for (Order saved : savedOrders) {
+            if (saved.getStatus() == OrderStatus.CANCELLED) {
+                releaseReservationsBestEffort(saved, "payment-failed");
+            }
         }
-        return saved;
+        boolean wholeGroupCancelled = savedOrders.stream()
+                .allMatch(order -> order.getStatus() == OrderStatus.CANCELLED
+                        || order.getStatus() == OrderStatus.REJECTED);
+        if (wholeGroupCancelled && savedOrders.stream()
+                .anyMatch(order -> order.getParentOrderId() != null)) {
+            releaseGroupVouchersBestEffort(savedOrders.get(0).getUserId(), orderId, "PAYMENT_FAILED");
+        }
+        return savedOrders.get(0);
+    }
+
+    private void releaseGroupVouchersBestEffort(String userId, String groupId, String reason) {
+        try {
+            voucherGateway.release(userId, groupId, reason);
+        } catch (RuntimeException ex) {
+            log.warn("Unable to release vouchers for checkout group {}: {}", groupId, ex.getMessage());
+        }
+    }
+
+    private Order cancelSingleOnPaymentFailure(Order order, String errorCode, String reason) {
+        if (order.getStatus() != OrderStatus.PENDING) {
+            log.info("Skipping payment-failure cancel for order {}: status is {}",
+                    order.getOrderId(), order.getStatus());
+            return order;
+        }
+        order.autoCancel("PAYMENT_FAILED", clock.instant());
+        Order persisted = orderPersistencePort.save(order);
+        eventPublisher.publish(order.pullEvents());
+        integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), "PAYMENT_FAILED",
+                reason == null ? errorCode : reason,
+                OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
+        return persisted;
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -562,15 +1228,26 @@ public class OrderService {
         });
     }
 
+    private static String mapValue(Map<String, String> map, String key, String fallback) {
+        return map != null && key != null && map.containsKey(key) ? map.get(key) : fallback;
+    }
+
     private static String placementRequestHash(String userId,
-            List<PlaceOrderHeadlessCommand.Line> lines, String voucherCode, String paymentMethodId,
+            List<PlaceOrderHeadlessCommand.Line> lines, String platformVoucherCode,
+            String shopVoucherCode, String shippingVoucherCode,
+            Map<String, String> shopVoucherCodes, Map<String, String> notesByMerchant,
+            Map<String, String> shippingServicesByMerchant, String paymentMethodId,
             String currency, ShippingAddress address) {
         String canonicalLines = lines.stream()
                 .sorted(Comparator.comparing(PlaceOrderHeadlessCommand.Line::skuId))
                 .map(line -> line.skuId() + ":" + line.qty())
                 .collect(Collectors.joining(","));
+        String canonicalVouchers = String.join("~",
+                String.valueOf(platformVoucherCode), String.valueOf(shopVoucherCode),
+                String.valueOf(shippingVoucherCode), String.valueOf(shopVoucherCodes),
+                String.valueOf(notesByMerchant), String.valueOf(shippingServicesByMerchant));
         return Sha256Hasher.hexDigest(String.join("|",
-                userId, canonicalLines, String.valueOf(voucherCode), String.valueOf(paymentMethodId),
+                userId, canonicalLines, canonicalVouchers, String.valueOf(paymentMethodId),
                 currency, String.valueOf(address)));
     }
 
@@ -599,7 +1276,8 @@ public class OrderService {
             }
             int totalWeight = p.weightGram() * line.qty();
             parcels.add(new ShippingGateway.Parcel(
-                    line.skuId(), totalWeight, p.lengthCm(), p.widthCm(), p.heightCm(), line.qty()));
+                    line.skuId(), totalWeight, p.lengthCm(), p.widthCm(), p.heightCm(), line.qty(),
+                    sku.warehouseId()));
         }
         return parcels;
     }
@@ -611,7 +1289,14 @@ public class OrderService {
         List<PlaceOrderHeadlessCommand.Line> lines = order.getItems().stream()
                 .map(item -> new PlaceOrderHeadlessCommand.Line(item.skuId(), item.qty()))
                 .toList();
-        return toParcels(lines, pricing);
+        Map<String, String> warehouseBySku = new LinkedHashMap<>();
+        for (OrderItem item : order.getItems()) {
+            warehouseBySku.putIfAbsent(item.skuId(), item.warehouseId());
+        }
+        return toParcels(lines, pricing).stream()
+                .map(p -> new ShippingGateway.Parcel(p.skuId(), p.weightGram(), p.lengthCm(),
+                        p.widthCm(), p.heightCm(), p.qty(), warehouseBySku.get(p.skuId())))
+                .toList();
     }
 
     private Money linesSubtotal(List<PlaceOrderHeadlessCommand.Line> lines,
@@ -880,6 +1565,15 @@ public class OrderService {
         return new OrderPage(
                 orderPersistencePort.searchByMerchant(merchantId, statuses, search, from, to, page, limit),
                 orderPersistencePort.countSearchByMerchant(merchantId, statuses, search, from, to));
+    }
+
+    /** Platform-wide search for the admin order board: every buyer and merchant, newest first. */
+    @Transactional(readOnly = true)
+    public OrderPage searchAdminPage(String statusFilter, String search, int page, int limit) {
+        List<String> statuses = parseStatusFilter(statusFilter);
+        return new OrderPage(
+                orderPersistencePort.searchAdminOrders(statuses, search, page, limit),
+                orderPersistencePort.countSearchAdminOrders(statuses, search));
     }
 
     @Transactional(readOnly = true)

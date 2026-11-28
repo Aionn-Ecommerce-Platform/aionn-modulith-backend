@@ -34,6 +34,9 @@ public class ProductQuestionService {
                     "Questions are only open on published products");
         }
         String text = requireText(question, "Question");
+        if (productQuestionPersistencePort.existsByProductIdAndUserId(productId, userId)) {
+            throw new CatalogException(CatalogErrorCode.QUESTION_ALREADY_EXISTS);
+        }
         var now = clock.instant();
         var saved = productQuestionPersistencePort.save(new ProductQuestionPersistencePort.Question(
                 IdGenerator.ulid(), productId, userId, text, null, null, null, now, now));
@@ -48,10 +51,11 @@ public class ProductQuestionService {
     }
 
     @Transactional(readOnly = true)
-    public QuestionPage listByMerchant(String merchantId, Boolean answered, int page, int size) {
+    public QuestionPage listByMerchant(String merchantId, Boolean answered, String search, int page, int size) {
         return new QuestionPage(
-                resultMapper.toResults(productQuestionPersistencePort.findByMerchant(merchantId, answered, page * size, size)),
-                productQuestionPersistencePort.countByMerchant(merchantId, answered));
+                resultMapper.toResults(productQuestionPersistencePort.findByMerchant(merchantId, answered, search,
+                        page * size, size)),
+                productQuestionPersistencePort.countByMerchant(merchantId, answered, search));
     }
 
     public ProductQuestionResult answer(String merchantId, String questionId, String answer) {

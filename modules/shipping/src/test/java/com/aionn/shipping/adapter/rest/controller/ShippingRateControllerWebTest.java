@@ -10,6 +10,7 @@ import com.aionn.shipping.application.dto.rate.result.ShippingRateResult;
 import com.aionn.shipping.application.port.in.rate.ConfigureRateInputPort;
 import com.aionn.shipping.application.port.in.rate.UpdateRateInputPort;
 import com.aionn.shipping.application.port.in.rate.GetRateInputPort;
+import com.aionn.shipping.application.port.in.rate.ListRatesInputPort;
 import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
@@ -46,6 +47,8 @@ class ShippingRateControllerWebTest {
     private UpdateRateInputPort updateRateInputPort;
     @Mock
     private GetRateInputPort getRateInputPort;
+    @Mock
+    private ListRatesInputPort listRatesInputPort;
 
     private final ShippingRateDtoMapper shippingRateDtoMapper = Mappers.getMapper(ShippingRateDtoMapper.class);
 
@@ -58,6 +61,7 @@ class ShippingRateControllerWebTest {
                 configureRateInputPort,
                 updateRateInputPort,
                 getRateInputPort,
+                listRatesInputPort,
                 shippingRateDtoMapper
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -75,7 +79,7 @@ class ShippingRateControllerWebTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConfigureRateRequest(
                                 "HN", BigDecimal.valueOf(30000), "VND", "<=2kg",
-                                1000, 500, BigDecimal.valueOf(5000), null, null, null, null))))
+                                1000, 500, BigDecimal.valueOf(5000), null, null, null))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.rateId").value("R_1"))
                 .andExpect(jsonPath("$.data.zoneCode").value("HN"))
@@ -93,7 +97,7 @@ class ShippingRateControllerWebTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ConfigureRateRequest(
                                 "HN", BigDecimal.valueOf(30000), "VND", "<=2kg",
-                                1000, 500, BigDecimal.valueOf(5000), null, null, null, null))))
+                                1000, 500, BigDecimal.valueOf(5000), null, null, null))))
                 .andExpect(status().isConflict());
     }
 
@@ -106,7 +110,7 @@ class ShippingRateControllerWebTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new UpdateRateRequest(
                                 BigDecimal.valueOf(50000), "<=5kg", 1000, 500,
-                                BigDecimal.valueOf(5000), null, null, null, null))))
+                                BigDecimal.valueOf(5000), null, null, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.baseFee").value(50000));
 
@@ -134,6 +138,6 @@ class ShippingRateControllerWebTest {
     private ShippingRateResult sample(String id, String zone, BigDecimal fee) {
         Instant now = Instant.now();
         return new ShippingRateResult(id, zone, fee, "VND", "<=2kg", 1000, 500,
-                BigDecimal.valueOf(5000), null, null, BigDecimal.ZERO, null, now, now);
+                BigDecimal.valueOf(5000), null, BigDecimal.ZERO, null, now, now);
     }
 }

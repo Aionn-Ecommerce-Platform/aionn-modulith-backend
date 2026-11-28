@@ -76,6 +76,18 @@ class ConversationTest {
     }
 
     @Test
+    void supportConversationAcceptsEverySupportAgent() {
+        Conversation c = Conversation.startSupport("C_support", "U_buyer", "Buyer", null,
+                "U_buyer", FIXED);
+
+        c.joinSupport("U_cs_1", "Agent One", null, FIXED);
+        c.joinSupport("U_cs_2", "Agent Two", null, FIXED);
+
+        assertThat(c.recipientsExcept("U_buyer"))
+                .containsExactlyInAnyOrder("U_cs_1", "U_cs_2");
+    }
+
+    @Test
     void markRead_setsLastReadAtForParticipant() {
         Conversation c = buyerMerchantConversation();
 

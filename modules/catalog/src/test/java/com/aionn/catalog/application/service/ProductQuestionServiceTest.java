@@ -98,6 +98,18 @@ class ProductQuestionServiceTest {
     }
 
     @Test
+    void askRejectsWhenTheUserAlreadyAskedAboutTheProduct() {
+        Product product = product(ProductStatus.PUBLISHED);
+        when(productPersistencePort.findById("product-1")).thenReturn(Optional.of(product));
+        when(productQuestionPersistencePort.existsByProductIdAndUserId("product-1", "user-1"))
+                .thenReturn(true);
+
+        assertErrorCode(CatalogErrorCode.QUESTION_ALREADY_EXISTS,
+                () -> service.ask("user-1", "product-1", "Another question?"));
+        verify(productQuestionPersistencePort, never()).save(any());
+    }
+
+    @Test
     void listByProductMapsResultsAndTotal() {
         Question question = question("user-1");
         ProductQuestionResult result = result();
@@ -115,11 +127,11 @@ class ProductQuestionServiceTest {
     void listByMerchantMapsResultsAndTotal() {
         Question question = question("user-1");
         ProductQuestionResult result = result();
-        when(productQuestionPersistencePort.findByMerchant("merchant-1", true, 20, 10)).thenReturn(List.of(question));
-        when(productQuestionPersistencePort.countByMerchant("merchant-1", true)).thenReturn(1L);
+        when(productQuestionPersistencePort.findByMerchant("merchant-1", true, null, 20, 10)).thenReturn(List.of(question));
+        when(productQuestionPersistencePort.countByMerchant("merchant-1", true, null)).thenReturn(1L);
         when(resultMapper.toResults(List.of(question))).thenReturn(List.of(result));
 
-        ProductQuestionService.QuestionPage page = service.listByMerchant("merchant-1", true, 2, 10);
+        ProductQuestionService.QuestionPage page = service.listByMerchant("merchant-1", true, null, 2, 10);
 
         assertThat(page.content()).containsExactly(result);
         assertThat(page.totalElements()).isEqualTo(1L);

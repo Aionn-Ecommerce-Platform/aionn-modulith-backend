@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.time.Instant;
 
 @Component
 @RequiredArgsConstructor
@@ -69,6 +70,18 @@ public class MerchantPersistenceAdapter implements MerchantPersistencePort {
     @Override
     public long count() {
         return jpa.count();
+    }
+
+    @Override
+    public long countByStatus(String status) {
+        return status == null || status.isBlank() ? 0 : jpa.countByStatus(status);
+    }
+
+    @Override
+    public List<SignupPoint> countSignupsByDay(Instant from, Instant to) {
+        return jpa.countSignupsByDay(from, to).stream()
+                .map(row -> new SignupPoint(row.getDay(), row.getCount() == null ? 0 : row.getCount()))
+                .toList();
     }
 
     @Override

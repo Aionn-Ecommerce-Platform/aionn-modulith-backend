@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
@@ -33,6 +34,14 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
   @EntityGraph(attributePaths = "items")
   @Query("SELECT o FROM OrderEntity o WHERE o.orderId = :idOrSn OR o.orderSn = :idOrSn")
   Optional<OrderEntity> findByIdOrOrderSn(String idOrSn);
+
+  @EntityGraph(attributePaths = "items")
+  List<OrderEntity> findByParentOrderIdOrderByCreatedAtAsc(String parentOrderId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @EntityGraph(attributePaths = "items")
+  @Query("SELECT o FROM OrderEntity o WHERE o.parentOrderId = :parentOrderId ORDER BY o.orderId ASC")
+  List<OrderEntity> findByParentOrderIdForUpdate(@Param("parentOrderId") String parentOrderId);
 
   @EntityGraph(attributePaths = "items")
   List<OrderEntity> findByUserIdOrderByCreatedAtDesc(String userId, Pageable pageable);
@@ -86,6 +95,39 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
       String searchPattern,
       Instant from,
       Instant to);
+
+  @EntityGraph(attributePaths = "items")
+  @Query("""
+      SELECT o FROM OrderEntity o
+       WHERE (:hasStatuses = false OR o.status IN :statuses)
+         AND (:hasSearch = false
+              OR LOWER(o.orderId) LIKE :searchPattern
+              OR LOWER(o.orderSn) LIKE :searchPattern
+              OR LOWER(o.userId) LIKE :searchPattern
+              OR LOWER(o.merchantId) LIKE :searchPattern)
+       ORDER BY o.createdAt DESC
+      """)
+  List<OrderEntity> searchAdminOrders(
+      boolean hasStatuses,
+      Collection<String> statuses,
+      boolean hasSearch,
+      String searchPattern,
+      Pageable pageable);
+
+  @Query("""
+      SELECT COUNT(o) FROM OrderEntity o
+       WHERE (:hasStatuses = false OR o.status IN :statuses)
+         AND (:hasSearch = false
+              OR LOWER(o.orderId) LIKE :searchPattern
+              OR LOWER(o.orderSn) LIKE :searchPattern
+              OR LOWER(o.userId) LIKE :searchPattern
+              OR LOWER(o.merchantId) LIKE :searchPattern)
+      """)
+  long countSearchAdminOrders(
+      boolean hasStatuses,
+      Collection<String> statuses,
+      boolean hasSearch,
+      String searchPattern);
 
   @Query("""
       SELECT o.status AS status, COUNT(o) AS count
@@ -173,6 +215,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
   boolean existsByMerchantIdAndStatusNotIn(String merchantId, Collection<String> terminalStatuses);
 
   boolean existsByUserIdAndStatusNotIn(String userId, Collection<String> terminalStatuses);
+
+  @Query("SELECT COUNT(o) FROM OrderEntity o JOIN o.items i WHERE i.id.skuId IN :skuIds AND o.status NOT IN :terminalStatuses")
+  long countByItemSkuIdsAndStatusNotIn(@Param("skuIds") Collection<String> skuIds,
+      @Param("terminalStatuses") Collection<String> terminalStatuses);
 
   @EntityGraph(attributePaths = "items")
   @Query("""

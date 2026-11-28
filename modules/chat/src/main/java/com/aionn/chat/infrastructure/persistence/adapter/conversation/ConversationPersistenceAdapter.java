@@ -36,13 +36,26 @@ public class ConversationPersistenceAdapter implements ConversationPersistencePo
     }
 
     @Override
-    public List<Conversation> findByParticipant(String userId, String merchantId, boolean includeArchived, int limit) {
-        return jpa.findByParticipant(userId, merchantId, PageRequest.of(0, Math.max(1, limit))).stream()
+    public List<Conversation> findByParticipant(String userId, String merchantId, boolean includeArchived,
+            String search, int limit) {
+        return jpa.findByParticipant(userId, merchantId, search, PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(mapper::toDomain)
                 .filter(conversation -> includeArchived
                         || (!conversation.isArchivedBy(userId)
                                 && (merchantId == null || !conversation.isArchivedBy(merchantId))))
                 .toList();
+    }
+
+    @Override
+    public List<Conversation> findAllForAdmin(String search, int page, int size) {
+        return jpa.findAllForAdmin(search, PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countAllForAdmin(String search) {
+        return jpa.countAllForAdmin(search);
     }
 }
 

@@ -6,6 +6,7 @@ import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
 import com.aionn.shipping.domain.valueobject.ShipmentStatus;
+import com.aionn.shipping.domain.valueobject.ShipmentType;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -240,5 +241,39 @@ class ShipmentTest {
     void isCancellableReturnsTrueForRequested() {
         Shipment s = newRequested();
         assertThat(s.isCancellable()).isTrue();
+    }
+
+    @Test
+    void requestReturnCreatesReverseShipmentWithCustomerOrigin() {
+        Shipment s = Shipment.requestReturn(
+                "RET_1", "RETURN_1", "ORDER_1", "M_1", "U_1",
+                ADDRESS, ADDRESS, DIMENSIONS, BigDecimal.valueOf(25000), "VND",
+                "WH_1", FIXED);
+
+        assertThat(s.getType()).isEqualTo(ShipmentType.RETURN);
+        assertThat(s.getReturnId()).isEqualTo("RETURN_1");
+        assertThat(s.getStatus()).isEqualTo(ShipmentStatus.REQUESTED);
+        assertThat(s.getShippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(s.getWarehouseId()).isEqualTo("WH_1");
+        assertThat(s.peekEvents())
+                .anyMatch(env -> env.payload() instanceof ShipmentEvents.ShipmentRequested);
+    }
+
+    @Test
+    void requestReturnRequiresReturnIdAndAddresses() {
+        assertThatThrownBy(() -> Shipment.requestReturn(
+                "RET_1", " ", "ORDER_1", "M_1", "U_1",
+                ADDRESS, ADDRESS, DIMENSIONS, BigDecimal.ZERO, "VND", "WH_1", FIXED))
+                .isInstanceOf(ShippingException.class);
+
+        assertThatThrownBy(() -> Shipment.requestReturn(
+                "RET_1", "RETURN_1", "ORDER_1", "M_1", "U_1",
+                null, ADDRESS, DIMENSIONS, BigDecimal.ZERO, "VND", "WH_1", FIXED))
+                .isInstanceOf(ShippingException.class);
+
+        assertThatThrownBy(() -> Shipment.requestReturn(
+                "RET_1", "RETURN_1", "ORDER_1", "M_1", "U_1",
+                ADDRESS, null, DIMENSIONS, BigDecimal.ZERO, "VND", "WH_1", FIXED))
+                .isInstanceOf(ShippingException.class);
     }
 }

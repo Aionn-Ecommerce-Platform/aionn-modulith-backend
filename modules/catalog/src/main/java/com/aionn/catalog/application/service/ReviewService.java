@@ -68,6 +68,10 @@ public class ReviewService {
             purchase = orderQueryPort.findLatestReviewablePurchase(command.userId(), skuIds)
                     .orElseThrow(() -> new CatalogException(CatalogErrorCode.REVIEW_NOT_PURCHASED));
         }
+        if (productReviewPersistencePort.existsByUserIdAndProductId(
+                command.userId(), command.productId())) {
+            throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
+        }
         if (productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
                 command.userId(), purchase.orderId(), purchase.skuId())) {
             throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
@@ -171,12 +175,21 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getMerchantReviews(
-            String ownerId, Boolean replied, OffsetPagination pagination) {
+            String ownerId, Boolean replied, String search, OffsetPagination pagination) {
         Merchant merchant = merchantPersistencePort.findByOwnerId(ownerId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.MERCHANT_NOT_FOUND));
         List<ProductReview> content = productReviewPersistencePort.findByMerchantId(
-                merchant.getMerchantId(), replied, pagination);
-        long total = productReviewPersistencePort.countByMerchantId(merchant.getMerchantId(), replied);
+                merchant.getMerchantId(), replied, search, pagination);
+        long total = productReviewPersistencePort.countByMerchantId(merchant.getMerchantId(), replied, search);
+        return new PageResult<>(content, pagination.page(), pagination.size(), total);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<ProductReview> getAdminReviews(
+            String search, ReviewStatus status, Integer rating, OffsetPagination pagination) {
+        List<ProductReview> content = productReviewPersistencePort.searchAdminReviews(
+                search, status, rating, pagination);
+        long total = productReviewPersistencePort.countAdminReviews(search, status, rating);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 
@@ -219,6 +232,10 @@ public class ReviewService {
         }
         if (purchase == null) {
             return new ReviewEligibilityResult(false, "NOT_PURCHASED", null, null);
+        }
+        if (productReviewPersistencePort.existsByUserIdAndProductId(userId, productId)) {
+            return new ReviewEligibilityResult(
+                    false, "ALREADY_REVIEWED", purchase.orderId(), purchase.skuId());
         }
         if (productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
                 userId, purchase.orderId(), purchase.skuId())) {

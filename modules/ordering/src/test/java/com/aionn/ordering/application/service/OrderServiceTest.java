@@ -59,11 +59,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
@@ -2170,5 +2172,346 @@ class OrderServiceTest {
         assertOrderingError(OrderingErrorCode.INVALID_ARGUMENT,
                 () -> orderService.getMerchantTopProducts(MERCHANT_ID,
                         LocalDate.of(2026, 7, 18), LocalDate.of(2026, 7, 17), 5));
+    }
+
+    // ------------------------------------------------------------------
+    // multi-merchant group placement / group approval
+    // ------------------------------------------------------------------
+
+    private static final String MERCHANT_TWO = "merchant-2";
+
+    private static CatalogPricingGateway.SkuPricing groupSku(String skuId, String merchantId,
+            BigDecimal price, String categoryId) {
+        return new CatalogPricingGateway.SkuPricing(
+                skuId, merchantId, "wh-" + merchantId, price, "VND", true,
+                List.of(categoryId), null,
+                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null));
+    }
+
+    private static PlaceOrderCommand groupCommand(String idempotencyKey,
+            String platformVoucher, String shopVoucher, String shippingVoucher) {
+        return new PlaceOrderCommand(
+                USER_ID, "addr-1", "COD", "VND", address(), List.of("sku-1", "sku-2"),
+                "COD", idempotencyKey, null, null,
+                platformVoucher, shopVoucher, shippingVoucher, null, null, null);
+    }
+
+    private void stubGroupPlacementBasics() {
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", groupSku("sku-1", MERCHANT_ID, BigDecimal.valueOf(100), "cat-1"),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+        Cart cart = Cart.create("cart-1", USER_ID, Instant.now());
+        cart.addItem("sku-1", 1, Instant.now());
+        cart.addItem("sku-2", 1, Instant.now());
+        when(cartService.loadOwned(USER_ID)).thenReturn(cart);
+        lenient().when(shippingGateway.quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"),
+                anyList(), any()))
+                .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.valueOf(10_000), "VND"));
+        lenient().when(shippingGateway.quote(anyString(), eq(MERCHANT_TWO), eq(address()), eq("VND"),
+                anyList(), any()))
+                .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.valueOf(20_000), "VND"));
+        lenient().when(stockReservationGateway.reserveAll(anyString(), anyList(), eq(86400)))
+                .thenAnswer(invocation -> {
+                    List<StockReservationGateway.ReservationLine> lines = invocation.getArgument(1);
+                    return lines.stream()
+                            .map(line -> new StockReservationGateway.Reservation(
+                                    "res-" + line.skuId(), line.skuId(), line.warehouseId(),
+                                    line.qty(), line.unitPrice(), line.currency()))
+                            .toList();
+                });
+        lenient().when(orderPersistencePort.save(any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private static List<Order> savedGroupOrders(ArgumentCaptor<Order> captor) {
+        return captor.getAllValues().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        Order::getOrderId, order -> order, (left, right) -> right))
+                .values().stream().toList();
+    }
+
+    @Test
+    void groupPlacementCreatesOneSubOrderPerMerchantWithPerShopShipping() {
+        stubGroupPlacementBasics();
+
+        OrderService.GroupPlacement placement =
+                orderService.placeGroupOrder(groupCommand("group-idem-1", null, null, null));
+
+        assertEquals(2, placement.orders().size());
+        assertTrue(placement.orders().stream()
+                .allMatch(order -> placement.groupId().equals(order.getParentOrderId())));
+        assertEquals(Set.of(MERCHANT_ID, MERCHANT_TWO), placement.orders().stream()
+                .map(Order::getMerchantId).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(2, placement.orders().stream()
+                .map(Order::getOrderId).distinct().count());
+        assertEquals(List.of(BigDecimal.valueOf(10_000), BigDecimal.valueOf(20_000)),
+                placement.orders().stream()
+                        .map(order -> order.getShippingFee().amount())
+                        .sorted()
+                        .toList());
+        // COD sub-orders are approved immediately.
+        assertTrue(placement.orders().stream()
+                .allMatch(order -> order.getStatus() == OrderStatus.APPROVED));
+        verify(shippingGateway).quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"),
+                anyList(), any());
+        verify(shippingGateway).quote(anyString(), eq(MERCHANT_TWO), eq(address()), eq("VND"),
+                anyList(), any());
+    }
+
+    @Test
+    void groupPlacementAllocatesPlatformShopAndShippingVouchersAcrossSubOrders() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("PLAT30"),
+                anyString(), eq(BigDecimal.valueOf(300)), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.valueOf(30), "VND", true, null));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHOP20"), anyString(),
+                eq(BigDecimal.valueOf(100)), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.ZERO, "VND", false, "voucher-wrong-shop"));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_TWO), eq("SHOP20"), anyString(),
+                eq(BigDecimal.valueOf(200)), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.valueOf(20), "VND", true, null));
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("SHIP15"),
+                anyString(), eq(BigDecimal.valueOf(300)), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(15), "VND", true, null, true));
+
+        OrderService.GroupPlacement placement = orderService.placeGroupOrder(
+                groupCommand("group-idem-2", "PLAT30", "SHOP20", "SHIP15"));
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderPersistencePort, Mockito.atLeast(2)).save(captor.capture());
+        List<Order> orders = savedGroupOrders(captor);
+
+        Order first = orders.stream().filter(o -> MERCHANT_ID.equals(o.getMerchantId()))
+                .findFirst().orElseThrow();
+        Order second = orders.stream().filter(o -> MERCHANT_TWO.equals(o.getMerchantId()))
+                .findFirst().orElseThrow();
+        // Platform 30 allocates 10/20 by goods subtotal; shop 20 hits merchant-2;
+        // shipping 15 allocates 5/10 by each shop's shipping fee.
+        assertEquals(0, first.getTotalAmount().amount().compareTo(BigDecimal.valueOf(10_085)));
+        assertEquals(0, second.getTotalAmount().amount().compareTo(BigDecimal.valueOf(20_150)));
+        assertEquals(0, placement.orders().stream()
+                .map(o -> o.getTotalAmount().amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .compareTo(BigDecimal.valueOf(30_235)));
+        // Every voucher was consumed under the group id so releaseByOrder(groupId)
+        // can release all three.
+        verify(voucherGateway).apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("PLAT30"),
+                eq(placement.groupId()), any(), eq("VND"), anyList());
+        verify(voucherGateway).apply(eq(USER_ID), eq(MERCHANT_TWO), eq("SHOP20"),
+                eq(placement.groupId()), any(), eq("VND"), anyList());
+        verify(voucherGateway).apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("SHIP15"),
+                eq(placement.groupId()), any(), eq("VND"), anyList());
+    }
+
+    @Test
+    void groupPlacementRejectsShopVoucherThatMatchesNoMerchantAndReleasesStock() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), anyString(), eq("OTHER-SHOP"), anyString(),
+                any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.ZERO, "VND", false, "voucher-wrong-shop"));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-3", null, "OTHER-SHOP", null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("does not belong");
+
+        verify(stockReservationGateway).release("res-sku-1", "order-placement-failed");
+        verify(stockReservationGateway).release("res-sku-2", "order-placement-failed");
+        verify(orderPersistencePort, never()).save(any(Order.class));
+    }
+
+    @Test
+    void groupPlacementIgnoresStaleShopVoucherForMerchantNotInOrder() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHOP20"), anyString(),
+                eq(BigDecimal.valueOf(100)), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.ZERO, "VND", false, "voucher-wrong-shop"));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_TWO), eq("SHOP20"), anyString(),
+                eq(BigDecimal.valueOf(200)), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.valueOf(20), "VND", true, null));
+
+        PlaceOrderCommand command = new PlaceOrderCommand(
+                USER_ID, "addr-1", "COD", "VND", address(), List.of("sku-1", "sku-2"),
+                "COD", "group-idem-stale", null, null,
+                null, null, null,
+                Map.of("merchant-not-in-order", "STALE10", MERCHANT_TWO, "SHOP20"),
+                null, null);
+
+        OrderService.GroupPlacement placement = orderService.placeGroupOrder(command);
+
+        assertEquals(2, placement.orders().size());
+        verify(voucherGateway, never()).apply(eq(USER_ID), any(), eq("STALE10"),
+                anyString(), any(), anyString(), anyList());
+    }
+
+    @Test
+    void groupPlacementAppliesPlatformFreeShippingVoucherToShipping() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("PLATFS"),
+                anyString(), any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(30_000), "VND", true, null, true));
+
+        OrderService.GroupPlacement placement = orderService.placeGroupOrder(
+                groupCommand("group-idem-fs", "PLATFS", null, null));
+
+        BigDecimal totalShipping = placement.orders().stream()
+                .map(order -> order.getShippingFee().amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, totalShipping.compareTo(BigDecimal.ZERO));
+    }
+
+    @Test
+    void groupPlacementRejectsNonFreeShippingVoucherInShippingSlot() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("NOTFREE"),
+                anyString(), any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(10), "VND", true, null, false));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-nf", null, null, "NOTFREE")))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("free-shipping");
+    }
+
+    @Test
+    void groupPlacementRejectsVoucherCodeReusedAcrossSlots() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("SAME"),
+                anyString(), any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(10), "VND", true, null, false));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-dup", "SAME", "SAME", null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("Duplicate voucher");
+    }
+
+    @Test
+    void groupPlacementRejectsMixedCurrencies() {
+        stubGroupPlacementBasics();
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", new CatalogPricingGateway.SkuPricing(
+                                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "USD", true,
+                                List.of("cat-1"), null,
+                                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-currency", null, null, null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("mixed currencies");
+    }
+
+    @Test
+    void groupPlacementRejectsUnavailableSku() {
+        stubGroupPlacementBasics();
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", new CatalogPricingGateway.SkuPricing(
+                                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "VND", false,
+                                List.of("cat-1"), null,
+                                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-inactive", null, null, null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("not available for sale");
+    }
+
+    @Test
+    void groupPlacementRejectsSkuWithoutWarehouseStock() {
+        stubGroupPlacementBasics();
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", new CatalogPricingGateway.SkuPricing(
+                                "sku-1", MERCHANT_ID, null, BigDecimal.valueOf(100), "VND", true,
+                                List.of("cat-1"), null,
+                                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-no-warehouse", null, null, null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("No warehouse");
+    }
+
+    @Test
+    void groupPlacementReplayReturnsExistingSubOrdersForSameGroupId() {
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", groupSku("sku-1", MERCHANT_ID, BigDecimal.valueOf(100), "cat-1"),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+        Cart cart = Cart.create("cart-1", USER_ID, Instant.now());
+        cart.addItem("sku-1", 1, Instant.now());
+        cart.addItem("sku-2", 1, Instant.now());
+        when(cartService.loadOwned(USER_ID)).thenReturn(cart);
+        Order existing = Order.placeInGroup("group-1", "group-1-1", USER_ID, MERCHANT_ID,
+                "prop-1", "COD", "VND",
+                List.of(new OrderItem("sku-1", 1, Money.of(BigDecimal.valueOf(100), "VND"), "wh-1", null)),
+                address(), Money.zero("VND"), Money.of(BigDecimal.valueOf(100), "VND"),
+                Instant.parse("2026-07-18T12:00:00Z"));
+        when(placementOperationPort.start(eq(USER_ID), eq("group-idem-4"), anyString(), anyString()))
+                .thenAnswer(invocation -> new OrderPlacementOperationPort.Operation(
+                        "group-1", invocation.getArgument(2), true, true));
+        when(orderPersistencePort.findByParentOrderId("group-1")).thenReturn(List.of(existing));
+
+        OrderService.GroupPlacement replay = orderService.placeGroupOrder(
+                groupCommand("group-idem-4", null, null, null));
+
+        assertEquals("group-1", replay.groupId());
+        assertEquals(List.of(existing), replay.orders());
+        verify(stockReservationGateway, never()).reserveAll(any(), any(), any(Integer.class));
+        verify(placementOperationPort).complete(USER_ID, "group-idem-4", "group-1");
+    }
+
+    @Test
+    void approvePaymentByGroupApprovesEverySubOrder() {
+        Order first = Order.placeInGroup("group-1", "group-1-1", USER_ID, MERCHANT_ID,
+                "prop-1", "STRIPE", "VND",
+                List.of(new OrderItem("sku-1", 1, Money.of(BigDecimal.valueOf(100), "VND"), "wh-1", null)),
+                address(), Money.zero("VND"), Money.of(BigDecimal.valueOf(100), "VND"),
+                Instant.parse("2026-07-18T12:00:00Z"));
+        Order second = Order.placeInGroup("group-1", "group-1-2", USER_ID, MERCHANT_TWO,
+                "prop-2", "STRIPE", "VND",
+                List.of(new OrderItem("sku-2", 1, Money.of(BigDecimal.valueOf(200), "VND"), "wh-2", null)),
+                address(), Money.zero("VND"), Money.of(BigDecimal.valueOf(200), "VND"),
+                Instant.parse("2026-07-18T12:00:00Z"));
+        when(orderPersistencePort.findByIdForUpdate("group-1")).thenReturn(Optional.empty());
+        when(orderPersistencePort.findByParentOrderIdForUpdate("group-1"))
+                .thenReturn(List.of(first, second));
+        when(orderPersistencePort.save(any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(cartService.loadOwned(USER_ID)).thenReturn(Cart.create("cart-1", USER_ID, Instant.now()));
+
+        Order result = orderService.approvePayment("group-1", "pay-group-1",
+                BigDecimal.valueOf(300), "VND");
+
+        assertEquals(OrderStatus.APPROVED, result.getStatus());
+        assertEquals(OrderStatus.APPROVED, first.getStatus());
+        assertEquals(OrderStatus.APPROVED, second.getStatus());
+        assertEquals("pay-group-1", first.getPaymentId());
+        assertEquals("pay-group-1", second.getPaymentId());
+        verify(integrationEventPublisher).publishOrderApproved("group-1-1", "pay-group-1");
+        verify(integrationEventPublisher).publishOrderApproved("group-1-2", "pay-group-1");
+    }
+
+    @Test
+    void approvePaymentByGroupThrowsWhenNoSubOrderExists() {
+        when(orderPersistencePort.findByIdForUpdate("group-missing")).thenReturn(Optional.empty());
+        when(orderPersistencePort.findByParentOrderIdForUpdate("group-missing"))
+                .thenReturn(List.of());
+
+        assertOrderingError(OrderingErrorCode.ORDER_NOT_FOUND,
+                () -> orderService.approvePayment("group-missing", "pay-1"));
     }
 }

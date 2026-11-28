@@ -51,8 +51,8 @@ public class AdminUserController {
 	private final SecurityDtoMapper securityDtoMapper;
 
 	@GetMapping("/analytics")
-	@PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
-	@Operation(summary = "User signup + role/status analytics (sysadmin)")
+	@PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+	@Operation(summary = "User signup + role/status analytics (sysadmin/csadmin)")
 	public ResponseEntity<ApiResponse<UserAnalyticsResponse>> analytics(
 			@RequestParam(required = false)
 			@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -64,15 +64,16 @@ public class AdminUserController {
 	}
 
 	@GetMapping
-	@Operation(summary = "List users", description = "Get paginated users for admin management with optional status and role filters")
+	@Operation(summary = "List users", description = "Get paginated users for admin management with optional status, role and search filters")
 	public ResponseEntity<ApiResponse<List<UserSummaryResponse>>> listUsers(
 			@RequestParam(required = false) UserStatus status,
 			@RequestParam(required = false) UserRole role,
+			@RequestParam(required = false) String search,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(AdminValidationConstants.ADMIN_PAGE_MAX_SIZE) int size) {
 		OffsetPagination safe = OffsetPagination.of(page, size);
 		var result = listUsersQueryPort.execute(
-				adminUserDtoMapper.toListUsersQuery(status, role, safe.page(), safe.size()));
+				adminUserDtoMapper.toListUsersQuery(status, role, search, safe.page(), safe.size()));
 		List<UserSummaryResponse> users = adminUserDtoMapper.toUserSummaryResponses(result);
 		PageMetadata paging = adminUserDtoMapper.toUserListPaging(result);
 		return ResponseEntity.ok(ApiResponse.successWithPaging(users, paging, "Users fetched"));

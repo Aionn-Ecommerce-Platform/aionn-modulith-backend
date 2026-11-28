@@ -138,7 +138,7 @@ class VoucherServiceTest {
                     uv.getAppliedAmount() == null ? null : uv.getAppliedAmount().currency(),
                     uv.getClaimedAt(), uv.getReservedAt(), uv.getReservedExpiresAt(),
                     uv.getAppliedAt(), uv.getReleasedAt(), uv.getUpdatedAt(),
-                    null, null, null, null, null, null, 0, 0);
+                    null, null, null, null, null, null, null, 0, 0);
         });
     }
 
@@ -424,7 +424,7 @@ class VoucherServiceTest {
 
     @Test
     void releaseByOrderReturnsZeroWhenNoReservation() {
-        when(userVoucherPersistencePort.findByReservedOrderIdForUpdate("order-1")).thenReturn(Optional.empty());
+        when(userVoucherPersistencePort.findAllByReservedOrderIdForUpdate("order-1")).thenReturn(List.of());
 
         assertThat(service().releaseByOrder("order-1", "cancelled")).isZero();
         verify(userVoucherPersistencePort, never()).save(any());
@@ -432,8 +432,8 @@ class VoucherServiceTest {
 
     @Test
     void releaseByOrderReleasesReservation() {
-        when(userVoucherPersistencePort.findByReservedOrderIdForUpdate("order-1"))
-                .thenReturn(Optional.of(reserved("order-1")));
+        when(userVoucherPersistencePort.findAllByReservedOrderIdForUpdate("order-1"))
+                .thenReturn(List.of(reserved("order-1")));
         when(voucherPersistencePort.lockByCode("V-1")).thenReturn(Optional.of(reservedVoucher(null)));
 
         assertThat(service().releaseByOrder("order-1", "cancelled")).isEqualTo(1);
@@ -443,8 +443,8 @@ class VoucherServiceTest {
 
     @Test
     void releaseByOrderToleratesMissingVoucher() {
-        when(userVoucherPersistencePort.findByReservedOrderIdForUpdate("order-1"))
-                .thenReturn(Optional.of(reserved("order-1")));
+        when(userVoucherPersistencePort.findAllByReservedOrderIdForUpdate("order-1"))
+                .thenReturn(List.of(reserved("order-1")));
         when(voucherPersistencePort.lockByCode("V-1")).thenReturn(Optional.empty());
 
         assertThat(service().releaseByOrder("order-1", "cancelled")).isEqualTo(1);

@@ -89,4 +89,11 @@ public class MerchantPayout {
         this.failureReason = reason;
         this.failedAt = now;
     }
+
+    public void cancel() {
+        Guard.require(status == PayoutStatus.PENDING,
+                () -> new PaymentException(PaymentErrorCode.PAYMENT_INVALID_STATE,
+                        "Only PENDING payouts can be cancelled"));
+        this.status = PayoutStatus.CANCELLED;
+    }
 }

@@ -136,7 +136,7 @@ class ShipmentServiceTest {
         }
 
         @Test
-        void configuredWeightRateUsesChargeableWeightAndFreeshipThreshold() {
+        void configuredWeightRateUsesChargeableWeightAndIgnoresFreeshipThreshold() {
                 ShippingRate rate = ShippingRate.configure("R_1", "HN", BigDecimal.valueOf(30000), "VND", null,
                                 1000, 500, BigDecimal.valueOf(5000), null, BigDecimal.valueOf(500000), FIXED);
                 when(rateRepository.findByZoneCode("HN")).thenReturn(Optional.of(rate));
@@ -145,11 +145,11 @@ class ShipmentServiceTest {
 
                 ShippingQuoteResult regular = service.quote(new QuoteShippingCommand(
                                 "ORDER_1", ADDRESS, parcels, BigDecimal.valueOf(100000), "VND"));
-                ShippingQuoteResult free = service.quote(new QuoteShippingCommand(
+                ShippingQuoteResult highValue = service.quote(new QuoteShippingCommand(
                                 "ORDER_1", ADDRESS, parcels, BigDecimal.valueOf(500000), "VND"));
 
                 assertThat(regular.fee()).isEqualByComparingTo(BigDecimal.valueOf(35000));
-                assertThat(free.fee()).isEqualByComparingTo(BigDecimal.ZERO);
+                assertThat(highValue.fee()).isEqualByComparingTo(BigDecimal.valueOf(35000));
                 verify(carrierClient, Mockito.never()).quote(any(), any(), any());
         }
 

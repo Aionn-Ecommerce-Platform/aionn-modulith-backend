@@ -5,6 +5,7 @@ import com.aionn.chat.application.port.out.PresenceTracker;
 import com.aionn.chat.application.port.out.observability.ChatMetricsPort;
 import com.aionn.chat.domain.event.ChatEvents;
 import com.aionn.chat.domain.model.Conversation;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.contracts.publisher.IntegrationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -34,6 +35,7 @@ class MessageSentListenerTest {
         PresenceTracker presence = mock(PresenceTracker.class);
         IntegrationEventPublisher publisher = mock(IntegrationEventPublisher.class);
         ChatMetricsPort metrics = mock(ChatMetricsPort.class);
+        MerchantQueryPort merchantQueryPort = mock(MerchantQueryPort.class);
         Conversation conversation = mock(Conversation.class);
         when(conversations.findById("conversation")).thenReturn(Optional.of(conversation));
         when(conversation.getParticipants()).thenReturn(List.of());
@@ -45,7 +47,7 @@ class MessageSentListenerTest {
         }).when(publisher).publish(any());
 
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        MessageSentListener target = new MessageSentListener(conversations, presence, publisher, metrics,
+        MessageSentListener target = new MessageSentListener(conversations, presence, publisher, merchantQueryPort, metrics,
                 Clock.fixed(now, ZoneOffset.UTC));
         ProxyFactory factory = new ProxyFactory(target);
         TransactionInterceptor interceptor = new TransactionInterceptor();

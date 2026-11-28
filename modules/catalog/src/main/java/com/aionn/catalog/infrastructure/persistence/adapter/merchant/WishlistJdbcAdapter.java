@@ -32,6 +32,12 @@ public class WishlistJdbcAdapter implements WishlistPersistencePort {
     }
 
     @Override
+    public void removeByProduct(String productId) {
+        jdbcTemplate.update(
+                "DELETE FROM wishlist_items WHERE product_id = ?", productId);
+    }
+
+    @Override
     public boolean exists(String userId, String productId) {
         Integer count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM wishlist_items WHERE user_id = ? AND product_id = ?

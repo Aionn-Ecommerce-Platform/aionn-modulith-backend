@@ -15,5 +15,20 @@ public record CreateShipmentCommand(
                 List<QuoteShippingCommand.Parcel> parcels,
                 BigDecimal codAmount,
                 BigDecimal shippingFee,
-                String currency) implements Command {
+                String currency,
+                String warehouseId) implements Command {
+
+        public CreateShipmentCommand(
+                        String orderId,
+                        String merchantId,
+                        String ownerId,
+                        String userId,
+                        ShipmentAddress address,
+                        List<QuoteShippingCommand.Parcel> parcels,
+                        BigDecimal codAmount,
+                        BigDecimal shippingFee,
+                        String currency) {
+                this(orderId, merchantId, ownerId, userId, address, parcels,
+                                codAmount, shippingFee, currency, null);
+        }
 }

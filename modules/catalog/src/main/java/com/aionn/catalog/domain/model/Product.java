@@ -34,6 +34,8 @@ public class Product extends AggregateRoot {
     private final List<ProductVariant> variants = new ArrayList<>();
     private String description;
     private ProductStatus status;
+    private ProductStatus deletedFromStatus;
+    private Instant deletedAt;
     private String slug;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -62,7 +64,9 @@ public class Product extends AggregateRoot {
             Instant createdAt,
             Instant updatedAt,
             long version,
-            List<Translation> translations) {
+            List<Translation> translations,
+            ProductStatus deletedFromStatus,
+            Instant deletedAt) {
         this.productId = productId;
         this.merchantId = merchantId;
         this.name = name;
@@ -87,6 +91,8 @@ public class Product extends AggregateRoot {
         this.version = version;
         if (translations != null)
             this.translations.addAll(translations);
+        this.deletedFromStatus = deletedFromStatus;
+        this.deletedAt = deletedAt;
     }
 
     public static Product create(String productId, String merchantId, String name, Clock clock) {
@@ -95,7 +101,7 @@ public class Product extends AggregateRoot {
         Instant now = clock.instant();
         Product product = new Product(productId, merchantId, name.trim(), null,
                 List.of(), List.of(), List.of(), List.of(), Map.of(), List.of(),
-                null, ProductStatus.DRAFT, now, now, 0L, List.of());
+                null, ProductStatus.DRAFT, now, now, 0L, List.of(), null, null);
         product.registerEvent(new ProductEvents.ProductCreated(productId, merchantId, name, now));
         return product;
     }
@@ -269,6 +275,33 @@ public class Product extends AggregateRoot {
         this.status = ProductStatus.TAKEN_DOWN;
         touch(clock);
         registerEvent(new ProductEvents.ProductEmergencyTakedown(productId, adminId, reason, updatedAt, updatedAt));
+    }
+
+    /**
+     * Soft-deletes the product. The previous status is kept so a merchant can
+     * restore the product exactly as it was.
+     */
+    public void softDelete(Clock clock) {
+        ensureTransitionAllowed(ProductStatus.DELETED);
+        this.deletedFromStatus = this.status;
+        this.deletedAt = clock.instant();
+        this.status = ProductStatus.DELETED;
+        touch(clock);
+        registerEvent(new ProductEvents.ProductDeleted(productId, merchantId,
+                List.copyOf(variants.stream().map(ProductVariant::skuId).toList()), updatedAt, updatedAt));
+    }
+
+    public void restoreDeleted(Clock clock) {
+        if (this.status != ProductStatus.DELETED) {
+            throw new CatalogException(CatalogErrorCode.PRODUCT_INVALID_TRANSITION,
+                    "Product is not deleted");
+        }
+        ProductStatus target = deletedFromStatus == null ? ProductStatus.HIDDEN : deletedFromStatus;
+        this.status = target;
+        this.deletedFromStatus = null;
+        this.deletedAt = null;
+        touch(clock);
+        registerEvent(new ProductEvents.ProductRestored(productId, updatedAt, updatedAt));
     }
 
     public void updateDescription(String description, Clock clock) {

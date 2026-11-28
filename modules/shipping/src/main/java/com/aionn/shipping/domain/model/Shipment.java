@@ -8,6 +8,7 @@ import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
 import com.aionn.shipping.domain.valueobject.ShipmentStatus;
+import com.aionn.shipping.domain.valueobject.ShipmentType;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -21,11 +22,16 @@ public class Shipment extends AggregateRoot {
     private final String orderId;
     private final String merchantId;
     private final String userId;
+    private final String warehouseId;
     private final ShipmentAddress address;
     private final ShipmentDimensions dimensions;
     private final BigDecimal codAmount;
     private final BigDecimal shippingFee;
     private final String currency;
+    private final ShipmentType type;
+    private final String returnId;
+    /** Sender address snapshot. Populated for reverse pickups (customer -> warehouse). */
+    private final ShipmentAddress origin;
 
     private String trackingCode;
     private String carrierOrderId;
@@ -58,16 +64,37 @@ public class Shipment extends AggregateRoot {
             String signatureUrl, int attemptCount, String lastFailureReason, String issueType,
             String issueResolution, Instant expectedDeliveryDate, ShipmentStatus status, Instant createdAt, Instant updatedAt,
             Instant registeredAt, Instant pickedAt, Instant inTransitAt, Instant outForDeliveryAt,
-            Instant deliveredAt, Instant cancelledAt, Instant returnedAt) {
+            Instant deliveredAt, Instant cancelledAt, Instant returnedAt, String warehouseId) {
+        this(shipmentId, orderId, merchantId, userId, address, dimensions, codAmount,
+                shippingFee, currency, trackingCode, carrierOrderId, labelUrl, currentLocation,
+                shipperName, shipperPhone, signatureUrl, attemptCount, lastFailureReason, issueType,
+                issueResolution, expectedDeliveryDate, status, createdAt, updatedAt, registeredAt,
+                pickedAt, inTransitAt, outForDeliveryAt, deliveredAt, cancelledAt, returnedAt,
+                warehouseId, ShipmentType.OUTBOUND, null, null);
+    }
+
+    public Shipment(String shipmentId, String orderId, String merchantId, String userId,
+            ShipmentAddress address, ShipmentDimensions dimensions, BigDecimal codAmount,
+            BigDecimal shippingFee, String currency, String trackingCode, String carrierOrderId,
+            String labelUrl, String currentLocation, String shipperName, String shipperPhone,
+            String signatureUrl, int attemptCount, String lastFailureReason, String issueType,
+            String issueResolution, Instant expectedDeliveryDate, ShipmentStatus status, Instant createdAt, Instant updatedAt,
+            Instant registeredAt, Instant pickedAt, Instant inTransitAt, Instant outForDeliveryAt,
+            Instant deliveredAt, Instant cancelledAt, Instant returnedAt, String warehouseId,
+            ShipmentType type, String returnId, ShipmentAddress origin) {
         this.shipmentId = shipmentId;
         this.orderId = orderId;
         this.merchantId = merchantId;
         this.userId = userId;
+        this.warehouseId = warehouseId;
         this.address = address;
         this.dimensions = dimensions;
         this.codAmount = codAmount;
         this.shippingFee = shippingFee;
         this.currency = currency;
+        this.type = type == null ? ShipmentType.OUTBOUND : type;
+        this.returnId = returnId;
+        this.origin = origin;
         this.trackingCode = trackingCode;
         this.carrierOrderId = carrierOrderId;
         this.labelUrl = labelUrl;
@@ -103,6 +130,22 @@ public class Shipment extends AggregateRoot {
             BigDecimal shippingFee,
             String currency,
             Clock clock) {
+        return request(shipmentId, orderId, merchantId, userId, address, dimensions,
+                codAmount, shippingFee, currency, null, clock);
+    }
+
+    public static Shipment request(
+            String shipmentId,
+            String orderId,
+            String merchantId,
+            String userId,
+            ShipmentAddress address,
+            ShipmentDimensions dimensions,
+            BigDecimal codAmount,
+            BigDecimal shippingFee,
+            String currency,
+            String warehouseId,
+            Clock clock) {
         Guard.require(orderId != null && !orderId.isBlank(),
                 () -> new ShippingException(ShippingErrorCode.INVALID_ARGUMENT, "orderId is required"));
         Guard.require(merchantId != null && !merchantId.isBlank(),
@@ -119,10 +162,47 @@ public class Shipment extends AggregateRoot {
                 codAmount, shippingFee, currency,
                 null, null, null, null, null, null, null, 0, null, null, null,
                 null, ShipmentStatus.REQUESTED, now, now,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, warehouseId);
         s.registerEvent(new ShipmentEvents.ShipmentRequested(shipmentId, orderId,
                 dimensions.weightGram(), dimensionsString(dimensions),
                 address.districtId(), address.wardCode(), now));
+        return s;
+    }
+
+    public static Shipment requestReturn(
+            String shipmentId,
+            String returnId,
+            String orderId,
+            String merchantId,
+            String userId,
+            ShipmentAddress customerOrigin,
+            ShipmentAddress warehouseAddress,
+            ShipmentDimensions dimensions,
+            BigDecimal shippingFee,
+            String currency,
+            String warehouseId,
+            Clock clock) {
+        Guard.require(returnId != null && !returnId.isBlank(),
+                () -> new ShippingException(ShippingErrorCode.INVALID_ARGUMENT, "returnId is required"));
+        Guard.require(customerOrigin != null,
+                () -> new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
+                        "Return pickup needs the customer address as origin"));
+        Guard.require(warehouseAddress != null,
+                () -> new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
+                        "Return pickup needs the destination warehouse address"));
+        Guard.require(dimensions != null,
+                () -> new ShippingException(ShippingErrorCode.INVALID_ARGUMENT, "dimensions are required"));
+
+        Instant now = clock.instant();
+        Shipment s = new Shipment(shipmentId, orderId, merchantId, userId, warehouseAddress, dimensions,
+                BigDecimal.ZERO, shippingFee == null ? BigDecimal.ZERO : shippingFee, currency,
+                null, null, null, null, null, null, null, 0, null, null, null,
+                null, ShipmentStatus.REQUESTED, now, now,
+                null, null, null, null, null, null, null, warehouseId,
+                ShipmentType.RETURN, returnId, customerOrigin);
+        s.registerEvent(new ShipmentEvents.ShipmentRequested(shipmentId, orderId,
+                dimensions.weightGram(), dimensionsString(dimensions),
+                warehouseAddress.districtId(), warehouseAddress.wardCode(), now));
         return s;
     }
 

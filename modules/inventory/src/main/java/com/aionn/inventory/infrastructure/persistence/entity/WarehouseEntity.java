@@ -38,6 +38,21 @@ public class WarehouseEntity {
     @Column(name = "address", columnDefinition = "TEXT")
     private String address;
 
+    @Column(name = "pickup_name", length = 255)
+    private String pickupName;
+
+    @Column(name = "pickup_phone", length = 32)
+    private String pickupPhone;
+
+    @Column(name = "province_code", length = 20)
+    private String provinceCode;
+
+    @Column(name = "district_code", length = 20)
+    private String districtCode;
+
+    @Column(name = "ward_code", length = 20)
+    private String wardCode;
+
     @Column(name = "priority_level", nullable = false)
     private int priorityLevel;
 
