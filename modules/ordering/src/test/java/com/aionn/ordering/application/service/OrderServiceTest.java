@@ -2350,6 +2350,51 @@ class OrderServiceTest {
     }
 
     @Test
+    void groupPlacementAppliesPlatformFreeShippingVoucherToShipping() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("PLATFS"),
+                anyString(), any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(30_000), "VND", true, null, true));
+
+        OrderService.GroupPlacement placement = orderService.placeGroupOrder(
+                groupCommand("group-idem-fs", "PLATFS", null, null));
+
+        BigDecimal totalShipping = placement.orders().stream()
+                .map(order -> order.getShippingFee().amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, totalShipping.compareTo(BigDecimal.ZERO));
+    }
+
+    @Test
+    void groupPlacementRejectsNonFreeShippingVoucherInShippingSlot() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("NOTFREE"),
+                anyString(), any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(10), "VND", true, null, false));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-nf", null, null, "NOTFREE")))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("free-shipping");
+    }
+
+    @Test
+    void groupPlacementRejectsVoucherCodeReusedAcrossSlots() {
+        stubGroupPlacementBasics();
+        when(voucherGateway.apply(eq(USER_ID), ArgumentMatchers.isNull(), eq("SAME"),
+                anyString(), any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(
+                        BigDecimal.valueOf(10), "VND", true, null, false));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-dup", "SAME", "SAME", null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("Duplicate voucher");
+    }
+
+    @Test
     void groupPlacementReplayReturnsExistingSubOrdersForSameGroupId() {
         when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
                 .thenReturn(Map.of(
