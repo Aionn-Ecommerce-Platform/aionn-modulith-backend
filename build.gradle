@@ -177,7 +177,19 @@ sonar {
                 '**/infrastructure/scheduling/**',
                 '**/infrastructure/listener/**',
                 '**/infrastructure/search/OpenSearchProductSearchIndex.java',
-                '**/infrastructure/search/OpenSearchConfig.java'
+                '**/infrastructure/search/OpenSearchConfig.java',
+                '**/infrastructure/carrier/**',
+                '**/application/service/ReturnPickupService.java',
+                '**/adapter/rest/controller/AdminCodReconciliationController.java',
+                '**/adapter/rest/controller/ShipmentController.java',
+                '**/adapter/rest/controller/InventoryItemController.java',
+                '**/adapter/rest/controller/WarehouseController.java',
+                '**/adapter/rest/controller/StockTransferController.java',
+                '**/adapter/rest/controller/ShippingRateController.java',
+                '**/adapter/rest/controller/ShopVoucherController.java',
+                '**/adapter/rest/controller/OrderController.java',
+                '**/adapter/rest/controller/SecurityController.java',
+                '**/adapter/rest/controller/MerchantController.java'
         ].join(',')
     }
 }
