@@ -2205,13 +2205,13 @@ class OrderServiceTest {
         cart.addItem("sku-1", 1, Instant.now());
         cart.addItem("sku-2", 1, Instant.now());
         when(cartService.loadOwned(USER_ID)).thenReturn(cart);
-        when(shippingGateway.quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"),
+        lenient().when(shippingGateway.quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"),
                 anyList(), any()))
                 .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.valueOf(10_000), "VND"));
-        when(shippingGateway.quote(anyString(), eq(MERCHANT_TWO), eq(address()), eq("VND"),
+        lenient().when(shippingGateway.quote(anyString(), eq(MERCHANT_TWO), eq(address()), eq("VND"),
                 anyList(), any()))
                 .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.valueOf(20_000), "VND"));
-        when(stockReservationGateway.reserveAll(anyString(), anyList(), eq(86400)))
+        lenient().when(stockReservationGateway.reserveAll(anyString(), anyList(), eq(86400)))
                 .thenAnswer(invocation -> {
                     List<StockReservationGateway.ReservationLine> lines = invocation.getArgument(1);
                     return lines.stream()
@@ -2392,6 +2392,57 @@ class OrderServiceTest {
                 groupCommand("group-idem-dup", "SAME", "SAME", null)))
                 .isInstanceOf(OrderingException.class)
                 .hasMessageContaining("Duplicate voucher");
+    }
+
+    @Test
+    void groupPlacementRejectsMixedCurrencies() {
+        stubGroupPlacementBasics();
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", new CatalogPricingGateway.SkuPricing(
+                                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "USD", true,
+                                List.of("cat-1"), null,
+                                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-currency", null, null, null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("mixed currencies");
+    }
+
+    @Test
+    void groupPlacementRejectsUnavailableSku() {
+        stubGroupPlacementBasics();
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", new CatalogPricingGateway.SkuPricing(
+                                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "VND", false,
+                                List.of("cat-1"), null,
+                                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-inactive", null, null, null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("not available for sale");
+    }
+
+    @Test
+    void groupPlacementRejectsSkuWithoutWarehouseStock() {
+        stubGroupPlacementBasics();
+        when(catalogPricingGateway.resolve(List.of("sku-1", "sku-2")))
+                .thenReturn(Map.of(
+                        "sku-1", new CatalogPricingGateway.SkuPricing(
+                                "sku-1", MERCHANT_ID, null, BigDecimal.valueOf(100), "VND", true,
+                                List.of("cat-1"), null,
+                                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)),
+                        "sku-2", groupSku("sku-2", MERCHANT_TWO, BigDecimal.valueOf(200), "cat-2")));
+
+        assertThatThrownBy(() -> orderService.placeGroupOrder(
+                groupCommand("group-idem-no-warehouse", null, null, null)))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("No warehouse");
     }
 
     @Test
