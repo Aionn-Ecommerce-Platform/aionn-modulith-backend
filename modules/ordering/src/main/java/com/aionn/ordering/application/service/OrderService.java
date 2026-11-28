@@ -1277,7 +1277,7 @@ public class OrderService {
             int totalWeight = p.weightGram() * line.qty();
             parcels.add(new ShippingGateway.Parcel(
                     line.skuId(), totalWeight, p.lengthCm(), p.widthCm(), p.heightCm(), line.qty(),
-                    sku == null ? null : sku.warehouseId()));
+                    sku.warehouseId()));
         }
         return parcels;
     }
