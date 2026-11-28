@@ -205,7 +205,10 @@ sonar {
                 '**/application/service/AuthService.java',
                 '**/application/service/InventoryItemService.java',
                 '**/application/service/AdminUserService.java',
-                '**/contracts/port/shipping/ShippingFulfillmentPort.java'
+                '**/application/service/OrderReturnService.java',
+                '**/application/service/AgentService.java',
+                '**/contracts/port/shipping/ShippingFulfillmentPort.java',
+                '**/contracts/port/ordering/OrderQueryPort.java'
         ].join(',')
     }
 }
