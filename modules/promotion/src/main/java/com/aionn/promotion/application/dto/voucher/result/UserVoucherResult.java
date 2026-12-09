@@ -25,5 +25,7 @@ public record UserVoucherResult(
         Instant voucherValidUntil,
         BigDecimal minOrderValue,
         int voucherUsageLimit,
-        int voucherUsedCount) {
+        int voucherUsedCount,
+        boolean usable,
+        String unusableReason) {
 }

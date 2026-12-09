@@ -17,6 +17,9 @@ public interface PromotionCampaignRepository extends JpaRepository<PromotionCamp
     @Query("SELECT c FROM PromotionCampaignEntity c WHERE c.campaignId = :campaignId")
     java.util.Optional<PromotionCampaignEntity> findByIdForUpdate(@Param("campaignId") String campaignId);
 
+    @Query("SELECT c.campaignId FROM PromotionCampaignEntity c WHERE LOWER(c.name) LIKE :pattern")
+    List<String> findIdsByName(@Param("pattern") String pattern, Pageable pageable);
+
     @Query("""
             SELECT c FROM PromotionCampaignEntity c
               WHERE c.status = 'SCHEDULED' AND c.startDate <= :now AND c.endDate > :now

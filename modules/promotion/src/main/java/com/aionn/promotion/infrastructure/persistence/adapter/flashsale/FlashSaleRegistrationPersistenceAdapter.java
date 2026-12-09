@@ -1,16 +1,20 @@
 package com.aionn.promotion.infrastructure.persistence.adapter.flashsale;
 
+import com.aionn.contracts.port.catalog.MerchantDirectoryQueryPort;
+import com.aionn.contracts.port.catalog.ProductDirectoryQueryPort;
 import com.aionn.promotion.application.port.out.FlashSaleRegistrationPersistencePort;
 import com.aionn.promotion.domain.model.FlashSaleRegistration;
 import com.aionn.promotion.domain.valueobject.FlashSaleRegistrationStatus;
 import com.aionn.promotion.infrastructure.persistence.entity.FlashSaleRegistrationEntity;
 import com.aionn.promotion.infrastructure.persistence.mapper.FlashSaleRegistrationDomainMapper;
 import com.aionn.promotion.infrastructure.persistence.repository.FlashSaleRegistrationRepository;
+import com.aionn.promotion.infrastructure.persistence.repository.PromotionCampaignRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Repository
@@ -19,6 +23,9 @@ public class FlashSaleRegistrationPersistenceAdapter implements FlashSaleRegistr
 
     private final FlashSaleRegistrationRepository jpa;
     private final FlashSaleRegistrationDomainMapper mapper;
+    private final PromotionCampaignRepository campaignRepository;
+    private final MerchantDirectoryQueryPort merchantDirectoryQueryPort;
+    private final ProductDirectoryQueryPort productDirectoryQueryPort;
 
     @Override
     public FlashSaleRegistration save(FlashSaleRegistration registration) {
@@ -55,9 +62,26 @@ public class FlashSaleRegistrationPersistenceAdapter implements FlashSaleRegistr
 
     @Override
     public List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, String search, int limit) {
-        return jpa.findByStatusAndSearch(status.name(), search, PageRequest.of(0, Math.max(1, limit))).stream()
-                .map(mapper::toDomain)
-                .toList();
+        int pageSize = Math.max(1, limit);
+        String normalized = search == null || search.isBlank() ? null : search.trim();
+        List<FlashSaleRegistrationEntity> rows;
+        if (normalized == null) {
+            rows = jpa.findByStatus(status.name(), PageRequest.of(0, pageSize));
+        } else {
+            String pattern = "%" + normalized.toLowerCase(Locale.ROOT) + "%";
+            List<String> productIds = nonEmpty(productDirectoryQueryPort.findProductIdsByName(normalized, 200));
+            List<String> merchantIds = nonEmpty(merchantDirectoryQueryPort.findMerchantIdsByName(normalized, 200));
+            List<String> campaignIds = nonEmpty(
+                    campaignRepository.findIdsByName(pattern, PageRequest.of(0, 200)));
+            rows = jpa.findByStatusAndSearchIds(
+                    status.name(), normalized, productIds, merchantIds, campaignIds,
+                    PageRequest.of(0, pageSize));
+        }
+        return rows.stream().map(mapper::toDomain).toList();
+    }
+
+    private static List<String> nonEmpty(List<String> values) {
+        return values == null || values.isEmpty() ? List.of("__none__") : values;
     }
 
     @Override
