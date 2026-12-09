@@ -3,14 +3,21 @@ package com.aionn.payment.adapter.rest.controller;
 import com.aionn.payment.adapter.rest.dto.payout.request.PayoutCompleteBody;
 import com.aionn.payment.adapter.rest.dto.payout.request.PayoutFailBody;
 import com.aionn.payment.adapter.rest.dto.payout.response.PayoutResponse;
+import com.aionn.payment.adapter.rest.dto.payout.response.PayoutStatsResponse;
 import com.aionn.payment.adapter.rest.mapper.payout.PayoutDtoMapper;
+import com.aionn.payment.application.dto.common.PageResult;
+import com.aionn.payment.application.dto.payout.result.MerchantPayoutResult;
+import com.aionn.payment.application.dto.payout.result.PayoutStatsResult;
 import com.aionn.payment.application.port.in.payout.CompletePayoutInputPort;
 import com.aionn.payment.application.port.in.payout.FailPayoutInputPort;
 import com.aionn.payment.application.port.in.payout.ListPayoutsByStatusInputPort;
 import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,11 +46,26 @@ public class AdminPayoutController {
     @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
     @Operation(summary = "List payouts by status")
     public ResponseEntity<ApiResponse<List<PayoutResponse>>> list(
-            @RequestParam(defaultValue = "PENDING") String status,
-            @RequestParam(defaultValue = "100") int limit) {
-        return ResponseEntity.ok(ApiResponse.success(
-                payoutDtoMapper.toResponses(listPayoutsByStatusInputPort.execute(status, limit)),
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        PageResult<MerchantPayoutResult> result =
+                listPayoutsByStatusInputPort.executePaged(status, search, page, size);
+        return ResponseEntity.ok(ApiResponse.successWithPaging(
+                payoutDtoMapper.toResponses(result.content()),
+                PageMetadata.of(result.page(), result.size(), result.totalElements()),
                 "Payouts fetched"));
+    }
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "Payout counts by status")
+    public ResponseEntity<ApiResponse<PayoutStatsResponse>> stats() {
+        PayoutStatsResult stats = listPayoutsByStatusInputPort.stats();
+        return ResponseEntity.ok(ApiResponse.success(
+                payoutDtoMapper.toStatsResponse(stats),
+                "Payout stats fetched"));
     }
 
     @PostMapping("/{payoutId}/complete")

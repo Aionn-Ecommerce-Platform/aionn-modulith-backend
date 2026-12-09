@@ -169,6 +169,9 @@ public class VnpayPaymentProviderClient implements PaymentProviderClient {
 
         long vnpAmount = request.amount().multiply(BigDecimal.valueOf(100)).longValueExact();
         String createDate = clock.instant().atZone(VN_ZONE).format(VNP_DATE_FMT);
+        String transactionDate = request.transactionDate() == null
+                ? createDate
+                : request.transactionDate().atZone(VN_ZONE).format(VNP_DATE_FMT);
         String requestId = "RF" + Sha256Hasher.hexDigest(request.idempotencyKey()).substring(0, 24);
 
         Map<String, String> body = new HashMap<>();
@@ -181,7 +184,7 @@ public class VnpayPaymentProviderClient implements PaymentProviderClient {
         body.put(VNP_AMOUNT, String.valueOf(vnpAmount));
         body.put("vnp_OrderInfo", request.reason() != null ? request.reason() : "Refund for payment " + request.paymentId());
         body.put("vnp_TransactionNo", request.transactionNo() != null ? request.transactionNo() : "0");
-        body.put("vnp_TransactionDate", createDate);
+        body.put("vnp_TransactionDate", transactionDate);
         body.put("vnp_CreateBy", "system");
         body.put("vnp_CreateDate", createDate);
         body.put("vnp_IpAddr", DEFAULT_IP);
@@ -189,7 +192,7 @@ public class VnpayPaymentProviderClient implements PaymentProviderClient {
         String signData = requestId + "|" + properties.version() + "|" + "refund" + "|" + properties.tmnCode()
                 + "|" + "02" + "|" + request.paymentId() + "|" + vnpAmount + "|"
                 + (request.transactionNo() != null ? request.transactionNo() : "0")
-                + "|" + createDate + "|" + "system" + "|" + createDate + "|" + DEFAULT_IP + "|"
+                + "|" + transactionDate + "|" + "system" + "|" + createDate + "|" + DEFAULT_IP + "|"
                 + body.get("vnp_OrderInfo");
         String secureHash = hmacSHA512(properties.hashSecret(), signData);
         body.put(VNP_SECURE_HASH, secureHash);

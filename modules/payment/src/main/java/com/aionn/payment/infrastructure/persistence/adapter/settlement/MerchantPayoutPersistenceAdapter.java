@@ -47,6 +47,35 @@ public class MerchantPayoutPersistenceAdapter implements MerchantPayoutPersisten
                 .map(this::toDomain).toList();
     }
 
+    @Override
+    public List<MerchantPayout> findByStatus(PayoutStatus status, int page, int size) {
+        return jpa.findByStatusOrderByRequestedAtAsc(status.name(),
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(this::toDomain).toList();
+    }
+
+    @Override
+    public long countByStatus(PayoutStatus status) {
+        return jpa.countByStatus(status.name());
+    }
+
+    @Override
+    public List<MerchantPayout> search(String status, String search, int page, int size) {
+        return jpa.search(status == null ? "" : status, search == null ? "" : search,
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(this::toDomain).toList();
+    }
+
+    @Override
+    public long countSearch(String status, String search) {
+        return jpa.countSearch(status == null ? "" : status, search == null ? "" : search);
+    }
+
+    @Override
+    public long countAll() {
+        return jpa.count();
+    }
+
     private MerchantPayoutEntity toEntity(MerchantPayout p) {
         return MerchantPayoutEntity.builder()
                 .payoutId(p.getPayoutId())

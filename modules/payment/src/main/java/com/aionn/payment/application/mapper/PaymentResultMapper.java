@@ -16,7 +16,9 @@ public interface PaymentResultMapper {
     @Mapping(target = "refundedAmount", source = "refundedAmount.amount")
     @Mapping(target = "currency", source = "amount.currency")
     @Mapping(target = "redirectUrl", ignore = true)
+    @Mapping(target = "refundEligible", ignore = true)
     @Mapping(target = "withRedirectUrl", ignore = true)
+    @Mapping(target = "withRefundEligible", ignore = true)
     PaymentResult toResult(Payment payment);
 
     PaymentMethodResult toResult(PaymentMethod method);

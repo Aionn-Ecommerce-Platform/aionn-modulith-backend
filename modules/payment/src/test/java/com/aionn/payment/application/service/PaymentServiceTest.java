@@ -257,6 +257,51 @@ class PaymentServiceTest {
         }
 
         @Test
+        void adminRefundRejectsWhenOrderIsNeitherCancelledNorReturned() {
+                Payment payment = Payment.initiate("p-admin", "o-admin", "u1", null,
+                                Money.of(new BigDecimal("80"), "VND"), PaymentGatewayKind.STRIPE, "idem-admin",
+                                fixedInstant);
+                payment.markPaid("txn-admin", fixedInstant);
+                when(paymentPersistencePort.lockById("p-admin")).thenReturn(Optional.of(payment));
+                when(orderQueryPort.findOrderSummary("o-admin")).thenReturn(Optional.of(
+                                new OrderQueryPort.OrderSummary(
+                                                "o-admin", "u1", "m1", new BigDecimal("80"), "VND",
+                                                "APPROVED", null)));
+                when(orderQueryPort.hasApprovedReturnForOrder("o-admin")).thenReturn(false);
+
+                assertThatThrownBy(() -> service.refund(new RefundPaymentCommand(
+                                "p-admin", new BigDecimal("80"), "VND", "manual", "refund-admin", true)))
+                                .isInstanceOf(PaymentException.class)
+                                .extracting("errorCode")
+                                .isEqualTo(PaymentErrorCode.PAYMENT_REFUND_NOT_ALLOWED.getCode());
+
+                verify(providerRouter, never()).route(any());
+        }
+
+        @Test
+        void adminRefundAllowsCancelledOrder() {
+                Payment payment = Payment.initiate("p-admin-cancel", "o-admin-cancel", "u1", null,
+                                Money.of(new BigDecimal("80"), "VND"), PaymentGatewayKind.STRIPE, "idem-admin-cancel",
+                                fixedInstant);
+                payment.markPaid("txn-admin-cancel", fixedInstant);
+                when(paymentPersistencePort.lockById("p-admin-cancel")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(orderQueryPort.findOrderSummary("o-admin-cancel")).thenReturn(Optional.of(
+                                new OrderQueryPort.OrderSummary(
+                                                "o-admin-cancel", "u1", "m1", new BigDecimal("80"), "VND",
+                                                "CANCELLED", null)));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.refund(any())).thenReturn(
+                                new PaymentProviderClient.Refund(true, "rf-admin", null));
+
+                Payment result = service.refund(new RefundPaymentCommand(
+                                "p-admin-cancel", new BigDecimal("80"), "VND", "cancelled", "refund-admin-cancel",
+                                true));
+
+                assertThat(result.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        }
+
+        @Test
         void refundIncludesPendingOperationsInCumulativeGuard() {
                 Payment payment = Payment.initiate("p-pending", "o-pending", "u1", null,
                                 Money.of(new BigDecimal("50"), "VND"), PaymentGatewayKind.STRIPE, "idem-pending",

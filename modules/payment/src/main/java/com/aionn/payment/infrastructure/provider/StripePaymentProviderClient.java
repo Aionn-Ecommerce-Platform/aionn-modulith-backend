@@ -6,6 +6,7 @@ import com.aionn.payment.domain.exception.PaymentException;
 import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import com.aionn.payment.infrastructure.provider.config.StripeProperties;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.PlatformCommissionQueryPort;
 import com.stripe.Stripe;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
@@ -40,6 +41,7 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
 
     private final StripeProperties properties;
     private final MerchantQueryPort merchantQueryPort;
+    private final PlatformCommissionQueryPort platformCommissionQueryPort;
 
     public static void configureStripeApiKey(String apiKey) {
         if (apiKey != null && !apiKey.isBlank()) {
@@ -78,8 +80,7 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
                 merchantQueryPort.findStripeConnectInfo(request.merchantId())
                         .filter(info -> info.chargesEnabled())
                         .ifPresent(info -> {
-                            BigDecimal rate = merchantQueryPort.findCommissionRate(request.merchantId())
-                                    .orElse(new BigDecimal("0.0500"));
+                            BigDecimal rate = platformCommissionQueryPort.getPlatformCommissionRate();
                             long fee = toMinorUnits(
                                     request.amount().multiply(rate).setScale(2, RoundingMode.HALF_UP),
                                     request.currency());

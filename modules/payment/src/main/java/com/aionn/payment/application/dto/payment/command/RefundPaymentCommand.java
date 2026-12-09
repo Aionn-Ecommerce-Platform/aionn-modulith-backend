@@ -9,5 +9,15 @@ public record RefundPaymentCommand(
         BigDecimal amount,
         String currency,
         String reason,
-        String idempotencyKey) implements Command {
+        String idempotencyKey,
+        boolean adminInitiated) implements Command {
+
+    public RefundPaymentCommand(
+            String paymentId,
+            BigDecimal amount,
+            String currency,
+            String reason,
+            String idempotencyKey) {
+        this(paymentId, amount, currency, reason, idempotencyKey, false);
+    }
 }

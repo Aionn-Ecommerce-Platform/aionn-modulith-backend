@@ -157,6 +157,35 @@ public class PayoutService {
                 return payoutRepo.findByStatus(status, limit);
         }
 
+        @Transactional(readOnly = true)
+        public com.aionn.payment.application.dto.common.PageResult<MerchantPayout> listByStatus(
+                        PayoutStatus status, int page, int size) {
+                return listByStatus(status, null, page, size);
+        }
+
+        @Transactional(readOnly = true)
+        public com.aionn.payment.application.dto.common.PageResult<MerchantPayout> listByStatus(
+                        PayoutStatus status, String search, int page, int size) {
+                int safePage = Math.max(0, page);
+                int safeSize = Math.min(Math.max(1, size), 100);
+                String statusFilter = status == null ? null : status.name();
+                String term = search == null || search.isBlank() ? null : search.trim();
+                List<MerchantPayout> content = payoutRepo.search(statusFilter, term, safePage, safeSize);
+                long total = payoutRepo.countSearch(statusFilter, term);
+                return new com.aionn.payment.application.dto.common.PageResult<>(
+                                content, safePage, safeSize, total);
+        }
+
+        @Transactional(readOnly = true)
+        public com.aionn.payment.application.dto.payout.result.PayoutStatsResult stats() {
+                long pending = payoutRepo.countByStatus(PayoutStatus.PENDING);
+                long processing = payoutRepo.countByStatus(PayoutStatus.PROCESSING);
+                long completed = payoutRepo.countByStatus(PayoutStatus.COMPLETED);
+                long failed = payoutRepo.countByStatus(PayoutStatus.FAILED);
+                return new com.aionn.payment.application.dto.payout.result.PayoutStatsResult(
+                                payoutRepo.countAll(), pending, processing, completed, failed);
+        }
+
         private MerchantPayout locked(String payoutId) {
                 return payoutRepo.findByIdForUpdate(payoutId)
                                 .orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND,
