@@ -20,6 +20,7 @@ public record OrderCancelledIntegrationEvent(
     public enum CancellationType {
         USER_CANCELLED,
         AUTO_CANCELLED,
-        MERCHANT_REJECTED
+        MERCHANT_REJECTED,
+        ADMIN_CANCELLED
     }
 }
