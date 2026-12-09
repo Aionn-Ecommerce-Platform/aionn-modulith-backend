@@ -19,7 +19,8 @@ public class UpdateUserStatusUseCase implements UpdateUserStatusInputPort {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public UserStatusResult execute(UpdateUserStatusCommand command) {
-        var result = adminUserService.updateStatus(command.userId(), command.status());
+        var result = adminUserService.updateStatus(
+                command.adminId(), command.userId(), command.status());
         return adminResultMapper.toUserStatusResult(result);
     }
 }

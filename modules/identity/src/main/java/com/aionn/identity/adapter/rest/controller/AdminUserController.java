@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -54,10 +55,8 @@ public class AdminUserController {
 	@PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
 	@Operation(summary = "User signup + role/status analytics (sysadmin/csadmin)")
 	public ResponseEntity<ApiResponse<UserAnalyticsResponse>> analytics(
-			@RequestParam(required = false)
-			@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-			@RequestParam(required = false)
-			@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
 		var result = getUserAnalyticsQueryPort.execute(from, to);
 		return ResponseEntity.ok(ApiResponse.success(
 				adminUserDtoMapper.toUserAnalyticsResponse(result), "User analytics fetched"));
@@ -87,8 +86,6 @@ public class AdminUserController {
 	}
 
 	@PutMapping("/{userId}/roles")
-	// Only sysadmin can grant/replace roles — CS admin must not be able to
-	// escalate itself or others to SYSTEM_ADMIN.
 	@PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
 	@Operation(summary = "Update user roles", description = "Replace user roles with the provided role set")
 	public ResponseEntity<ApiResponse<UserRolesResponse>> updateRoles(
@@ -111,16 +108,21 @@ public class AdminUserController {
 	@PatchMapping("/{userId}/status")
 	@Operation(summary = "Update user status", description = "Change account status for a user")
 	public ResponseEntity<ApiResponse<UserStatusResponse>> updateStatus(
+			Authentication authentication,
 			@PathVariable String userId,
 			@Valid @RequestBody UpdateUserStatusRequest request) {
-		var result = updateUserStatusInputPort.execute(adminUserDtoMapper.toUpdateStatusCommand(userId, request));
+		var result = updateUserStatusInputPort.execute(adminUserDtoMapper.toUpdateStatusCommand(
+				authentication.getName(), userId, request));
 		return ResponseEntity.ok(ApiResponse.success(adminUserDtoMapper.toStatusResponse(result), "Status updated"));
 	}
 
 	@PostMapping("/unlock")
 	@Operation(summary = "Unlock account", description = "Unlock a locked user account by admin")
-	public ResponseEntity<ApiResponse<Void>> unlockAccount(@Valid @RequestBody UnlockAccountRequest request) {
-		unlockAccountInputPort.execute(securityDtoMapper.toUnlockAccountCommand(request.userId()));
+	public ResponseEntity<ApiResponse<Void>> unlockAccount(
+			Authentication authentication,
+			@Valid @RequestBody UnlockAccountRequest request) {
+		unlockAccountInputPort.execute(securityDtoMapper.toUnlockAccountCommand(
+				authentication.getName(), request.userId()));
 		return ResponseEntity.ok(ApiResponse.success("Account unlocked"));
 	}
 }

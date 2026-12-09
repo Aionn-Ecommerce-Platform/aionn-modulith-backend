@@ -31,7 +31,7 @@ public interface AdminUserDtoMapper {
 
     RemoveUserRolesCommand toRemoveRolesCommand(String userId, UpdateRolesRequest request);
 
-    UpdateUserStatusCommand toUpdateStatusCommand(String userId, UpdateUserStatusRequest request);
+    UpdateUserStatusCommand toUpdateStatusCommand(String adminId, String userId, UpdateUserStatusRequest request);
 
     default ListUsersQuery toListUsersQuery(UserStatus status, UserRole role, String search,
             int page, int size) {
