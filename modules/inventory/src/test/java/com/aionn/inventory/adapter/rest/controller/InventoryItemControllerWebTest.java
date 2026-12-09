@@ -57,9 +57,11 @@ class InventoryItemControllerWebTest {
     @Mock private ListInventoryItemsBySkuInputPort listInventoryItemsBySkuInputPort;
     @Mock private ListInventoryItemsByWarehouseInputPort listInventoryItemsByWarehouseInputPort;
     @Mock private GetInventoryWarehouseStatsInputPort getInventoryWarehouseStatsInputPort;
+    @Mock private GetAdminInventoryStatsInputPort getAdminInventoryStatsInputPort;
     @Mock private GetInventoryItemInputPort getInventoryItemInputPort;
     @Mock private GetMerchantLowStockInputPort getMerchantLowStockInputPort;
     @Mock private ListAdminLowStockInputPort listAdminLowStockInputPort;
+    @Mock private ListAdminInventoryInputPort listAdminInventoryInputPort;
 
     private MockMvc mockMvc;
     private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -77,9 +79,11 @@ class InventoryItemControllerWebTest {
                 listInventoryItemsBySkuInputPort,
                 listInventoryItemsByWarehouseInputPort,
                 getInventoryWarehouseStatsInputPort,
+                getAdminInventoryStatsInputPort,
                 getInventoryItemInputPort,
                 getMerchantLowStockInputPort,
                 listAdminLowStockInputPort,
+                listAdminInventoryInputPort,
                 Mappers.getMapper(InventoryItemDtoMapper.class)
         );
 

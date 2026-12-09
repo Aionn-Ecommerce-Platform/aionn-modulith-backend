@@ -85,6 +85,24 @@ public interface InventoryItemRepository
     Page<InventoryItemEntity> findAllLowStock(Pageable pageable);
 
     @Query("""
+            SELECT i FROM InventoryItemEntity i, WarehouseEntity w
+             WHERE w.warehouseId = i.id.warehouseId
+               AND (:merchantId IS NULL OR w.merchantId = :merchantId)
+               AND (:searchPattern IS NULL
+                    OR LOWER(i.id.skuId) LIKE :searchPattern
+                    OR LOWER(i.id.warehouseId) LIKE :searchPattern)
+               AND (:stockStatus = ''
+                    OR (:stockStatus = 'locked' AND i.locked = true)
+                    OR (:stockStatus = 'low' AND i.locked = false AND i.availableQty <= i.safetyStockQty))
+             ORDER BY i.id.skuId ASC, i.id.warehouseId ASC
+            """)
+    Page<InventoryItemEntity> searchAdmin(
+            @Param("merchantId") String merchantId,
+            @Param("searchPattern") String searchPattern,
+            @Param("stockStatus") String stockStatus,
+            Pageable pageable);
+
+    @Query("""
         SELECT i.id.skuId AS skuId,
                i.id.warehouseId AS warehouseId,
                i.physicalQty AS physicalQty,
@@ -96,6 +114,17 @@ public interface InventoryItemRepository
            AND i.availableQty < i.safetyStockQty
         """)
     List<LowStockProjection> findLowStockForMerchant(@Param("merchantId") String merchantId);
+
+    @Query("""
+        SELECT COUNT(i) AS totalSkus,
+               COALESCE(SUM(i.physicalQty), 0) AS physicalQty,
+               COALESCE(SUM(i.availableQty), 0) AS availableQty,
+               COALESCE(SUM(CASE WHEN i.locked = false AND i.availableQty <= i.safetyStockQty
+                                 THEN 1 ELSE 0 END), 0) AS lowStockSkus,
+               COALESCE(SUM(CASE WHEN i.locked = true THEN 1 ELSE 0 END), 0) AS lockedSkus
+          FROM InventoryItemEntity i
+        """)
+    WarehouseStatsProjection summarizeAll();
 
     @Query("""
         SELECT COUNT(i) AS totalSkus,

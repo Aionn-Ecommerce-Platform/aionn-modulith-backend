@@ -31,29 +31,34 @@ public interface WarehouseRepository extends JpaRepository<WarehouseEntity, Stri
 
     long countByMerchantIdAndStatus(String merchantId, String status);
 
-    @Query(value = """
-            SELECT w.* FROM warehouses w
-            LEFT JOIN merchants m ON m.merchant_id = w.merchant_id
+    @Query("""
+            SELECT w FROM WarehouseEntity w
             WHERE (:status = '' OR w.status = :status)
-              AND (w.warehouse_id ILIKE :search
-                   OR w.merchant_id ILIKE :search
-                   OR COALESCE(w.pickup_name, '') ILIKE :search
-                   OR COALESCE(w.address, '') ILIKE :search
-                   OR COALESCE(m.name, '') ILIKE :search)
-            ORDER BY w.created_at DESC
-            """, countQuery = """
-            SELECT COUNT(*) FROM warehouses w
-            LEFT JOIN merchants m ON m.merchant_id = w.merchant_id
-            WHERE (:status = '' OR w.status = :status)
-              AND (w.warehouse_id ILIKE :search
-                   OR w.merchant_id ILIKE :search
-                   OR COALESCE(w.pickup_name, '') ILIKE :search
-                   OR COALESCE(w.address, '') ILIKE :search
-                   OR COALESCE(m.name, '') ILIKE :search)
-            """, nativeQuery = true)
+              AND (LOWER(w.warehouseId) LIKE :search
+                   OR LOWER(w.merchantId) LIKE :search
+                   OR LOWER(COALESCE(w.pickupName, '')) LIKE :search
+                   OR LOWER(COALESCE(w.address, '')) LIKE :search)
+            ORDER BY w.createdAt DESC
+            """)
     Page<WarehouseEntity> searchAll(
             @Param("status") String status,
             @Param("search") String search,
+            Pageable pageable);
+
+    @Query("""
+            SELECT w FROM WarehouseEntity w
+            WHERE (:status = '' OR w.status = :status)
+              AND (LOWER(w.warehouseId) LIKE :search
+                   OR LOWER(w.merchantId) LIKE :search
+                   OR LOWER(COALESCE(w.pickupName, '')) LIKE :search
+                   OR LOWER(COALESCE(w.address, '')) LIKE :search
+                   OR w.merchantId IN :merchantIds)
+            ORDER BY w.createdAt DESC
+            """)
+    Page<WarehouseEntity> searchAllByMerchantIds(
+            @Param("status") String status,
+            @Param("search") String search,
+            @Param("merchantIds") List<String> merchantIds,
             Pageable pageable);
 }
 

@@ -135,8 +135,36 @@ public class InventoryItemPersistenceAdapter implements InventoryItemPersistence
     }
 
     @Override
+    public PageResult<InventoryItem> searchAll(String merchantId, String search, String stockStatus,
+            OffsetPagination pagination) {
+        var page = jpa.searchAdmin(
+                merchantId != null && !merchantId.isBlank() ? merchantId.trim() : null,
+                search != null && !search.isBlank()
+                        ? "%" + search.trim().toLowerCase() + "%"
+                        : null,
+                stockStatus != null && !stockStatus.isBlank() ? stockStatus.trim() : "",
+                PageRequest.of(pagination.page(), pagination.size())).map(mapper::toDomain);
+        return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(),
+                page.getNumberOfElements(), page.getTotalElements());
+    }
+
+    @Override
     public WarehouseStats summarizeByWarehouse(String warehouseId) {
         var stats = jpa.summarizeByWarehouse(warehouseId);
+        long physical = valueOrZero(stats.getPhysicalQty());
+        long available = valueOrZero(stats.getAvailableQty());
+        return new WarehouseStats(
+                valueOrZero(stats.getTotalSkus()),
+                physical,
+                available,
+                Math.max(0, physical - available),
+                valueOrZero(stats.getLowStockSkus()),
+                valueOrZero(stats.getLockedSkus()));
+    }
+
+    @Override
+    public WarehouseStats summarizeAll() {
+        var stats = jpa.summarizeAll();
         long physical = valueOrZero(stats.getPhysicalQty());
         long available = valueOrZero(stats.getAvailableQty());
         return new WarehouseStats(

@@ -47,9 +47,11 @@ public class InventoryItemController {
     private final ListInventoryItemsBySkuInputPort listInventoryItemsBySkuInputPort;
     private final ListInventoryItemsByWarehouseInputPort listInventoryItemsByWarehouseInputPort;
     private final GetInventoryWarehouseStatsInputPort getInventoryWarehouseStatsInputPort;
+    private final GetAdminInventoryStatsInputPort getAdminInventoryStatsInputPort;
     private final GetInventoryItemInputPort getInventoryItemInputPort;
     private final GetMerchantLowStockInputPort getMerchantLowStockInputPort;
     private final ListAdminLowStockInputPort listAdminLowStockInputPort;
+    private final ListAdminInventoryInputPort listAdminInventoryInputPort;
 
     private final InventoryItemDtoMapper dtoMapper;
 
@@ -74,6 +76,23 @@ public class InventoryItemController {
                 dtoMapper.toResponses(result.content()),
                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                 "Low-stock inventory fetched"));
+    }
+
+    @GetMapping("/admin")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "Paginated inventory across all merchants")
+    public ResponseEntity<ApiResponse<List<InventoryItemResponse>>> adminList(
+            @RequestParam(required = false) String merchantId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String stockStatus,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        PageResult<InventoryItemResult> result = listAdminInventoryInputPort.execute(
+                merchantId, search, stockStatus, OffsetPagination.of(page, size));
+        return ResponseEntity.ok(ApiResponse.successWithPaging(
+                dtoMapper.toResponses(result.content()),
+                PageMetadata.of(result.page(), result.size(), result.totalElements()),
+                "Inventory fetched"));
     }
 
     @PostMapping
@@ -213,13 +232,17 @@ public class InventoryItemController {
             @PathVariable String warehouseId) {
         var stats = getInventoryWarehouseStatsInputPort.execute(authentication.getName(), warehouseId);
         return ResponseEntity.ok(ApiResponse.success(
-                new InventoryStatsResponse(
-                        stats.totalSkus(),
-                        stats.physicalQty(),
-                        stats.availableQty(),
-                        stats.reservedQty(),
-                        stats.lowStockSkus(),
-                        stats.lockedSkus()),
+                dtoMapper.toStatsResponse(stats),
+                "Inventory stats fetched"));
+    }
+
+    @GetMapping("/admin/stats")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "Inventory totals across all warehouses")
+    public ResponseEntity<ApiResponse<InventoryStatsResponse>> adminStats() {
+        var stats = getAdminInventoryStatsInputPort.execute();
+        return ResponseEntity.ok(ApiResponse.success(
+                dtoMapper.toStatsResponse(stats),
                 "Inventory stats fetched"));
     }
 
