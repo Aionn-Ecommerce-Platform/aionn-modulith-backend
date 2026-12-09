@@ -3,12 +3,9 @@ package com.aionn.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.aionn.ucp.adapter.rest.filter.UcpAgentAuthenticationFilter;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -18,13 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ApiSecurityConfigTest {
 
-    private static ObjectProvider<UcpAgentAuthenticationFilter> emptyProvider() {
-        return new DefaultListableBeanFactory().getBeanProvider(UcpAgentAuthenticationFilter.class);
-    }
-
     @Test
     void corsConfigurationFallsBackToLocalhostWhenNoOriginsConfigured() {
-        ApiSecurityConfig apiSecurityConfig = new ApiSecurityConfig("", null, emptyProvider());
+        ApiSecurityConfig apiSecurityConfig = new ApiSecurityConfig("", null);
 
         CorsConfigurationSource source = apiSecurityConfig.corsConfigurationSource();
         CorsConfiguration configuration = source.getCorsConfiguration(new MockHttpServletRequest());
@@ -36,7 +29,7 @@ class ApiSecurityConfigTest {
     @Test
     void corsConfigurationFiltersBlankOriginsAndExposesTracingHeaders() {
         ApiSecurityConfig apiSecurityConfig = new ApiSecurityConfig(
-                " https://frontend.example , , http://localhost:3000  ", null, emptyProvider());
+                " https://frontend.example , , http://localhost:3000  ", null);
 
         CorsConfigurationSource source = apiSecurityConfig.corsConfigurationSource();
         CorsConfiguration configuration = source.getCorsConfiguration(new MockHttpServletRequest());
@@ -87,7 +80,7 @@ class ApiSecurityConfigTest {
 
     @Test
     void corsConfigurationAllowsTheCsrfHeader() {
-        ApiSecurityConfig apiSecurityConfig = new ApiSecurityConfig("", null, emptyProvider());
+        ApiSecurityConfig apiSecurityConfig = new ApiSecurityConfig("", null);
 
         CorsConfiguration configuration = apiSecurityConfig.corsConfigurationSource()
                 .getCorsConfiguration(new MockHttpServletRequest());

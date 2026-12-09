@@ -38,12 +38,11 @@ class OpenApiModuleConfigTest {
                 config.notificationApi(),
                 config.promotionApi(),
                 config.chatApi(),
-                config.recommendationApi(),
-                config.ucpApi());
+                config.recommendationApi());
 
         assertEquals(
                 List.of("Identity", "Catalog", "Inventory", "Ordering", "Payment", "Shipping", "Notification",
-                        "Promotion", "Chat", "Recommendation", "UCP"),
+                        "Promotion", "Chat", "Recommendation"),
                 groups.stream().map(GroupedOpenApi::getGroup).toList());
     }
 }
