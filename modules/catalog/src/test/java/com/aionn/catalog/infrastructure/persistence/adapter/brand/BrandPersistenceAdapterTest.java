@@ -12,7 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
@@ -78,7 +78,7 @@ class BrandPersistenceAdapterTest {
     void listReturnsMappedResult() {
         BrandEntity entity = new BrandEntity();
         Brand domain = Brand.create(BRAND_ID, "Acme", null, null, FIXED);
-        when(jpa.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(entity)));
+        when(jpa.search(any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
         List<Brand> brands = adapter.list(OffsetPagination.of(0, 10));
@@ -89,13 +89,13 @@ class BrandPersistenceAdapterTest {
     @Test
     void listAppliesStableSortByCreatedAtThenBrandId() {
         BrandEntity entity = new BrandEntity();
-        when(jpa.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(entity)));
+        when(jpa.search(any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(Brand.create(BRAND_ID, "Acme", null, null, FIXED));
 
         adapter.list(OffsetPagination.of(0, 10));
 
-        ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
-        verify(jpa).findAll(captor.capture());
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(jpa).search(any(), any(), captor.capture());
         Sort sort = captor.getValue().getSort();
         assertThat(sort.getOrderFor("createdAt")).isNotNull();
         assertThat(sort.getOrderFor("createdAt").isDescending()).isTrue();
@@ -105,7 +105,7 @@ class BrandPersistenceAdapterTest {
 
     @Test
     void countDelegatesToJpa() {
-        when(jpa.count()).thenReturn(7L);
+        when(jpa.countSearch(null, null)).thenReturn(7L);
 
         assertThat(adapter.count()).isEqualTo(7L);
     }
