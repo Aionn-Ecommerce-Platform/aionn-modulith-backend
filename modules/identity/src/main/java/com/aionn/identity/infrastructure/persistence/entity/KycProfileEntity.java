@@ -41,14 +41,26 @@ public class KycProfileEntity {
     @Column(name = "provider_applicant_id", length = 64)
     private String providerApplicantId;
 
-    @Column(name = "provider_level_name", length = 128)
-    private String providerLevelName;
-
     @Column(name = "provider_review_status", length = 50)
     private String providerReviewStatus;
 
     @Column(name = "provider_correlation_id", length = 128)
     private String providerCorrelationId;
+
+    @Column(name = "provider_face_match_score")
+    private Integer providerFaceMatchScore;
+
+    @Column(name = "provider_declined_codes", columnDefinition = "TEXT")
+    private String providerDeclinedCodes;
+
+    @Column(name = "provider_verification_url", columnDefinition = "TEXT")
+    private String providerVerificationUrl;
+
+    @Column(name = "provider_verification_expires_at")
+    private Instant providerVerificationExpiresAt;
+
+    @Column(name = "provider_verification_sandbox", nullable = false)
+    private boolean providerVerificationSandbox;
 
     @Column(name = "reviewer_id", length = 26)
     private String reviewerId;
@@ -67,9 +79,6 @@ public class KycProfileEntity {
 
     @Column(name = "approved_at")
     private Instant approvedAt;
-
-    @Column(name = "expired_at")
-    private Instant expiredAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

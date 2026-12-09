@@ -19,28 +19,46 @@ class KycProfileTest {
         return new KycProfile(
                 "kyc-1", "user-1", "ID_CARD",
                 null, KycStatus.DRAFT,
-                null, null, null, null, null,
+                null, null, null, null,
+                null, null,
+                null, null, false,
                 null, null, null, null,
                 null, null, Instant.now(CLOCK));
     }
 
     private static KycProfile submitted() {
         KycProfile k = draft();
-        k.attachExternalProvider("SUMSUB", "app-1", "basic", "init", "corr-1", CLOCK);
+        k.attachExternalProvider("SHUFTI", "app-1", "init", "corr-1", CLOCK);
+        k.startVerificationSession("SHUFTI", "app-1", "https://app.shuftipro.com/verify/test",
+                Instant.now(CLOCK).plusSeconds(3600), true, CLOCK);
         return k;
     }
 
     @Test
-    void attachExternalProviderMovesDraftToSubmitted() {
+    void attachExternalProviderStoresProviderWithoutSubmitting() {
         KycProfile kyc = draft();
 
-        kyc.attachExternalProvider("SUMSUB", "app-1", "basic-kyc", "init", "corr-1", CLOCK);
+        kyc.attachExternalProvider("SHUFTI", "app-1", "init", "corr-1", CLOCK);
+
+        assertThat(kyc.getStatus()).isEqualTo(KycStatus.DRAFT);
+        assertThat(kyc.getProvider()).isEqualTo("SHUFTI");
+        assertThat(kyc.getProviderApplicantId()).isEqualTo("app-1");
+        assertThat(kyc.getSubmittedAt()).isNull();
+        assertThat(kyc.isManagedExternally()).isTrue();
+    }
+
+    @Test
+    void startVerificationSessionMovesDraftToSubmitted() {
+        KycProfile kyc = draft();
+        kyc.attachExternalProvider("SHUFTI", "app-1", "init", "corr-1", CLOCK);
+
+        kyc.startVerificationSession("SHUFTI", "app-1", "https://app.shuftipro.com/verify/test",
+                Instant.now(CLOCK).plusSeconds(3600), true, CLOCK);
 
         assertThat(kyc.getStatus()).isEqualTo(KycStatus.SUBMITTED);
-        assertThat(kyc.getProvider()).isEqualTo("SUMSUB");
-        assertThat(kyc.getProviderApplicantId()).isEqualTo("app-1");
         assertThat(kyc.getSubmittedAt()).isNotNull();
-        assertThat(kyc.isManagedExternally()).isTrue();
+        assertThat(kyc.getProviderVerificationUrl()).isEqualTo("https://app.shuftipro.com/verify/test");
+        assertThat(kyc.isProviderVerificationSandbox()).isTrue();
     }
 
     @Test
@@ -110,10 +128,10 @@ class KycProfileTest {
     void syncExternalReviewGreenApproves() {
         KycProfile kyc = submitted();
 
-        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, CLOCK);
+        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, null, null, null, CLOCK);
 
         assertThat(kyc.getStatus()).isEqualTo(KycStatus.APPROVED);
-        assertThat(kyc.getDecisionAdminId()).isEqualTo("SUMSUB");
+        assertThat(kyc.getDecisionAdminId()).isEqualTo("SHUFTI");
         assertThat(kyc.getApprovedAt()).isNotNull();
     }
 
@@ -121,7 +139,7 @@ class KycProfileTest {
     void syncExternalReviewRedRejects() {
         KycProfile kyc = submitted();
 
-        kyc.syncExternalReview("completed", "corr-3", KycReviewAnswer.RED, "fraud", "user msg", CLOCK);
+        kyc.syncExternalReview("completed", "corr-3", KycReviewAnswer.RED, "fraud", "user msg", null, null, null, CLOCK);
 
         assertThat(kyc.getStatus()).isEqualTo(KycStatus.REJECTED);
         assertThat(kyc.getRejectReason()).isEqualTo("fraud");
@@ -130,9 +148,9 @@ class KycProfileTest {
     @Test
     void syncExternalReviewCannotOverrideApprovedWithRejected() {
         KycProfile kyc = submitted();
-        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, CLOCK);
+        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, null, null, null, CLOCK);
 
-        kyc.syncExternalReview("completed", "corr-3", KycReviewAnswer.RED, "fraud", null, CLOCK);
+        kyc.syncExternalReview("completed", "corr-3", KycReviewAnswer.RED, "fraud", null, null, null, null, CLOCK);
 
         assertThat(kyc.getStatus()).isEqualTo(KycStatus.APPROVED);
         assertThat(kyc.getRejectReason()).isNull();
@@ -141,10 +159,10 @@ class KycProfileTest {
     @Test
     void duplicateExternalDecisionIsIdempotent() {
         KycProfile kyc = submitted();
-        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, CLOCK);
+        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, null, null, null, CLOCK);
         Instant firstApprovedAt = kyc.getApprovedAt();
 
-        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, CLOCK);
+        kyc.syncExternalReview("completed", "corr-2", KycReviewAnswer.GREEN, "ok", null, null, null, null, CLOCK);
 
         assertThat(kyc.getStatus()).isEqualTo(KycStatus.APPROVED);
         assertThat(kyc.getApprovedAt()).isEqualTo(firstApprovedAt);

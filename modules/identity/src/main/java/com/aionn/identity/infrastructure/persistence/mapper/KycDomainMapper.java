@@ -13,7 +13,6 @@ public interface KycDomainMapper {
     @Mapping(target = "user", ignore = true)
     @Mapping(target = "status", expression = "java(domain.getStatus().name())")
     @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "expiredAt", ignore = true)
     @Mapping(target = "version", ignore = true)
     KycProfileEntity toEntity(KycProfile domain);
 
@@ -23,7 +22,6 @@ public interface KycDomainMapper {
     @Mapping(target = "user", ignore = true)
     @Mapping(target = "status", expression = "java(domain.getStatus().name())")
     @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "expiredAt", ignore = true)
     @Mapping(target = "version", ignore = true)
     void updateEntity(@MappingTarget KycProfileEntity entity, KycProfile domain);
 

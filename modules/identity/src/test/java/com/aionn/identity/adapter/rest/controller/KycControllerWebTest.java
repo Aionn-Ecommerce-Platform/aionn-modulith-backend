@@ -1,7 +1,6 @@
 package com.aionn.identity.adapter.rest.controller;
 
 import com.aionn.identity.adapter.rest.dto.kyc.request.CreateKycRequest;
-import com.aionn.identity.adapter.rest.dto.kyc.response.KycDocumentResponse;
 import com.aionn.identity.adapter.rest.dto.kyc.response.KycResponse;
 import com.aionn.identity.adapter.rest.dto.kyc.response.KycVerificationSessionResponse;
 import com.aionn.identity.adapter.rest.exception.IdentityExceptionHandler;
@@ -12,14 +11,11 @@ import com.aionn.identity.application.dto.kyc.command.CreateKycCommand;
 import com.aionn.identity.application.dto.kyc.query.GetKycQuery;
 import com.aionn.identity.application.dto.kyc.result.KycResult;
 import com.aionn.identity.application.dto.kyc.result.KycVerificationSessionResult;
-import com.aionn.identity.application.dto.kyc.result.KycDocumentResult;
-import com.aionn.identity.application.port.in.kyc.AttachKycDocumentInputPort;
 import com.aionn.identity.application.port.in.kyc.CreateKycInputPort;
 import com.aionn.identity.application.port.in.kyc.GenerateKycVerificationSessionInputPort;
 import com.aionn.identity.application.port.in.kyc.GetKycQueryPort;
-import com.aionn.identity.application.port.in.kyc.ListKycDocumentsQueryPort;
 import com.aionn.identity.application.port.in.kyc.ListMyKycQueryPort;
-import com.aionn.identity.application.port.in.kyc.SubmitKycInputPort;
+import com.aionn.identity.application.port.in.kyc.RefreshKycStatusInputPort;
 import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
 import com.aionn.platform.infrastructure.web.ClientIpResolver;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,13 +50,9 @@ class KycControllerWebTest {
         @Mock
         private CreateKycInputPort createKycInputPort;
         @Mock
-        private AttachKycDocumentInputPort attachKycDocumentInputPort;
-        @Mock
-        private ListKycDocumentsQueryPort listKycDocumentsQueryPort;
-        @Mock
-        private SubmitKycInputPort submitKycInputPort;
-        @Mock
         private GenerateKycVerificationSessionInputPort generateKycVerificationSessionInputPort;
+        @Mock
+        private RefreshKycStatusInputPort refreshKycStatusInputPort;
         @Mock
         private KycDtoMapper kycDtoMapper;
 
@@ -69,8 +61,8 @@ class KycControllerWebTest {
         @BeforeEach
         void setUp() {
                 KycController controller = new KycController(listMyKycQueryPort, getKycQueryPort, createKycInputPort,
-                                attachKycDocumentInputPort, listKycDocumentsQueryPort, submitKycInputPort,
-                                generateKycVerificationSessionInputPort, kycDtoMapper);
+                                generateKycVerificationSessionInputPort, refreshKycStatusInputPort,
+                                kycDtoMapper);
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new IdentityExceptionHandler())
@@ -87,19 +79,19 @@ class KycControllerWebTest {
         void listMyKycReturnsAllKycProfilesForUser() throws Exception {
                 Instant now = Instant.now();
                 KycResult kyc1 = new KycResult("kyc-1", "user-123", "PASSPORT", "https://blob.url/doc1.pdf",
-                                "PENDING", "SUMSUB", "applicant-123", "basic-kyc-level", "pending",
-                                null, null, null, null, now, null);
+                                "PENDING", "SHUFTI", "applicant-123", "pending",
+                                null, null, null, null, now, null, null, null);
                 KycResult kyc2 = new KycResult("kyc-2", "user-123", "ID_CARD", "https://blob.url/doc2.pdf",
-                                "APPROVED", "SUMSUB", "applicant-456", "basic-kyc-level", "completed",
-                                "reviewer-789", "Approved", "admin-001", null, now.minus(Duration.ofDays(5)), now.minus(Duration.ofDays(3)));
+                                "APPROVED", "SHUFTI", "applicant-456", "completed",
+                                "reviewer-789", "Approved", "admin-001", null, now.minus(Duration.ofDays(5)), now.minus(Duration.ofDays(3)), null, null);
                 List<KycResult> results = List.of(kyc1, kyc2);
 
                 KycResponse resp1 = new KycResponse("kyc-1", "user-123", "PASSPORT", "https://blob.url/doc1.pdf",
-                                "PENDING", "SUMSUB", "applicant-123", "basic-kyc-level", "pending",
-                                null, null, null, null, now, null);
+                                "PENDING", "SHUFTI", "applicant-123", "pending",
+                                null, null, null, null, now, null, null, null);
                 KycResponse resp2 = new KycResponse("kyc-2", "user-123", "ID_CARD", "https://blob.url/doc2.pdf",
-                                "APPROVED", "SUMSUB", "applicant-456", "basic-kyc-level", "completed",
-                                "reviewer-789", "Approved", "admin-001", null, now.minus(Duration.ofDays(5)), now.minus(Duration.ofDays(3)));
+                                "APPROVED", "SHUFTI", "applicant-456", "completed",
+                                "reviewer-789", "Approved", "admin-001", null, now.minus(Duration.ofDays(5)), now.minus(Duration.ofDays(3)), null, null);
 
                 when(listMyKycQueryPort.execute("alice@example.com")).thenReturn(results);
                 when(kycDtoMapper.toResponses(results)).thenReturn(List.of(resp1, resp2));
@@ -118,11 +110,11 @@ class KycControllerWebTest {
         void getKycReturnsSpecificKycProfile() throws Exception {
                 Instant now = Instant.now();
                 KycResult result = new KycResult("kyc-123", "user-456", "PASSPORT", "https://blob.url/doc.pdf",
-                                "PENDING", "SUMSUB", "applicant-789", "basic-kyc-level", "pending",
-                                null, null, null, null, now, null);
+                                "PENDING", "SHUFTI", "applicant-789", "pending",
+                                null, null, null, null, now, null, null, null);
                 KycResponse response = new KycResponse("kyc-123", "user-456", "PASSPORT", "https://blob.url/doc.pdf",
-                                "PENDING", "SUMSUB", "applicant-789", "basic-kyc-level", "pending",
-                                null, null, null, null, now, null);
+                                "PENDING", "SHUFTI", "applicant-789", "pending",
+                                null, null, null, null, now, null, null, null);
 
                 when(kycDtoMapper.toGetKycQuery("alice@example.com", "kyc-123"))
                                 .thenReturn(new GetKycQuery("user-456", "kyc-123"));
@@ -142,11 +134,11 @@ class KycControllerWebTest {
         void createKycCreatesNewKycProfile() throws Exception {
                 Instant now = Instant.now();
                 KycResult result = new KycResult("kyc-new-789", "user-123", "ID_CARD", null,
-                                "PENDING", null, null, null, null,
-                                null, null, null, null, now, null);
+                                "PENDING", null, null, null,
+                                null, null, null, null, now, null, null, null);
                 KycResponse response = new KycResponse("kyc-new-789", "user-123", "ID_CARD", null,
-                                "PENDING", null, null, null, null,
-                                null, null, null, null, now, null);
+                                "PENDING", null, null, null,
+                                null, null, null, null, now, null, null, null);
 
                 when(kycDtoMapper.toCreateKycCommand(eq("alice@example.com"), any(CreateKycRequest.class)))
                                 .thenReturn(new CreateKycCommand("user-123", "ID_CARD"));
@@ -169,85 +161,13 @@ class KycControllerWebTest {
         }
 
         @Test
-        void attachDocumentAddsUploadedKycDocument() throws Exception {
-                Instant now = Instant.now();
-                KycDocumentResult result = new KycDocumentResult(
-                                "doc-1", "kyc-123", "ID_FRONT", "https://cdn.test/front.jpg",
-                                "UPLOADED", now);
-                KycDocumentResponse response = new KycDocumentResponse(
-                                "doc-1", "kyc-123", "ID_FRONT", "https://cdn.test/front.jpg",
-                                "UPLOADED", now);
-
-                when(attachKycDocumentInputPort.execute(any())).thenReturn(result);
-                when(kycDtoMapper.toDocumentResponse(result)).thenReturn(response);
-
-                mockMvc.perform(post("/api/v1/kyc/kyc-123/documents")
-                                .with(user("alice@example.com").roles("USER"))
-                                .contentType(APPLICATION_JSON)
-                                .content("""
-                                                {
-                                                  "documentType": "ID_FRONT",
-                                                  "url": "https://cdn.test/front.jpg",
-                                                  "publicId": "identity/kyc/user/front"
-                                                }
-                                                """))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.data.documentId").value("doc-1"))
-                                .andExpect(jsonPath("$.data.type").value("ID_FRONT"));
-
-                verify(attachKycDocumentInputPort).execute(any());
-        }
-
-        @Test
-        void listDocumentsReturnsUploadedKycDocuments() throws Exception {
-                Instant now = Instant.now();
-                KycDocumentResult result = new KycDocumentResult(
-                                "doc-1", "kyc-123", "ID_BACK", "https://cdn.test/back.jpg",
-                                "UPLOADED", now);
-                KycDocumentResponse response = new KycDocumentResponse(
-                                "doc-1", "kyc-123", "ID_BACK", "https://cdn.test/back.jpg",
-                                "UPLOADED", now);
-
-                when(listKycDocumentsQueryPort.execute(any()))
-                                .thenReturn(List.of(result));
-                when(kycDtoMapper.toDocumentResponses(List.of(result))).thenReturn(List.of(response));
-
-                mockMvc.perform(get("/api/v1/kyc/kyc-123/documents")
-                                .with(user("alice@example.com").roles("USER")))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.data[0].documentId").value("doc-1"))
-                                .andExpect(jsonPath("$.data[0].type").value("ID_BACK"));
-
-                verify(listKycDocumentsQueryPort).execute(any());
-        }
-
-        @Test
-        void submitKycMovesProfileToSubmitted() throws Exception {
-                Instant now = Instant.now();
-                KycResult result = new KycResult("kyc-123", "user-123", "ID_CARD", "https://cdn.test/front.jpg",
-                                "SUBMITTED", null, null, null, null,
-                                null, null, null, null, now, null);
-                KycResponse response = new KycResponse("kyc-123", "user-123", "ID_CARD", "https://cdn.test/front.jpg",
-                                "SUBMITTED", null, null, null, null,
-                                null, null, null, null, now, null);
-
-                when(submitKycInputPort.execute(any())).thenReturn(result);
-                when(kycDtoMapper.toResponse(result)).thenReturn(response);
-
-                mockMvc.perform(post("/api/v1/kyc/kyc-123/submit")
-                                .with(user("alice@example.com").roles("USER")))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.data.status").value("SUBMITTED"));
-
-                verify(submitKycInputPort).execute(any());
-        }
-
-        @Test
-        void generateVerificationSessionReturnsSessionToken() throws Exception {
-                KycVerificationSessionResult result = new KycVerificationSessionResult("kyc-123", "SUMSUB",
-                                "applicant-xyz", "basic-kyc-level", "sdk-access-token-abc123", 600, true);
-                KycVerificationSessionResponse response = new KycVerificationSessionResponse("kyc-123", "SUMSUB",
-                                "applicant-xyz", "basic-kyc-level", "sdk-access-token-abc123", 600, true);
+        void generateVerificationSessionReturnsHostedUrl() throws Exception {
+                KycVerificationSessionResult result = new KycVerificationSessionResult(
+                                "kyc-123", "shufti", "kyc-123",
+                                "https://app.shuftipro.com/process/verification/token", 3600, true);
+                KycVerificationSessionResponse response = new KycVerificationSessionResponse(
+                                "kyc-123", "shufti", "kyc-123",
+                                "https://app.shuftipro.com/process/verification/token", 3600, true);
 
                 when(generateKycVerificationSessionInputPort.execute(any()))
                                 .thenReturn(result);
@@ -256,8 +176,9 @@ class KycControllerWebTest {
                 mockMvc.perform(post("/api/v1/kyc/kyc-123/verification-session")
                                 .with(user("alice@example.com").roles("USER")))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.data.sdkAccessToken").value("sdk-access-token-abc123"))
-                                .andExpect(jsonPath("$.data.provider").value("SUMSUB"));
+                                .andExpect(jsonPath("$.data.verificationUrl")
+                                                .value("https://app.shuftipro.com/process/verification/token"))
+                                .andExpect(jsonPath("$.data.provider").value("shufti"));
 
                 verify(generateKycVerificationSessionInputPort).execute(any());
         }

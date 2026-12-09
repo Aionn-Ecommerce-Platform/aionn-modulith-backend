@@ -13,14 +13,18 @@ import java.time.Instant;
 public class KycProfile {
     private final String kycId;
     private final String userId;
-    private final String docType;
+    private String docType;
     private String blobUrl;
     private KycStatus status;
     private String provider;
     private String providerApplicantId;
-    private String providerLevelName;
     private String providerReviewStatus;
     private String providerCorrelationId;
+    private Integer providerFaceMatchScore;
+    private String providerDeclinedCodes;
+    private String providerVerificationUrl;
+    private Instant providerVerificationExpiresAt;
+    private boolean providerVerificationSandbox;
     private String reviewerId;
     private String reviewNote;
     private String decisionAdminId;
@@ -32,16 +36,32 @@ public class KycProfile {
     public void attachExternalProvider(
             String provider,
             String providerApplicantId,
-            String providerLevelName,
             String providerReviewStatus,
             String providerCorrelationId,
             Clock clock) {
         this.provider = provider;
         this.providerApplicantId = providerApplicantId;
-        this.providerLevelName = providerLevelName;
         this.providerReviewStatus = providerReviewStatus;
         this.providerCorrelationId = providerCorrelationId;
-        transitionTo(KycStatus.SUBMITTED);
+    }
+
+    public void startVerificationSession(
+            String provider,
+            String reference,
+            String verificationUrl,
+            Instant expiresAt,
+            boolean sandbox,
+            Clock clock) {
+        this.provider = provider;
+        if (this.providerApplicantId == null || this.providerApplicantId.isBlank()) {
+            this.providerApplicantId = reference;
+        }
+        this.providerVerificationUrl = verificationUrl;
+        this.providerVerificationExpiresAt = expiresAt;
+        this.providerVerificationSandbox = sandbox;
+        if (this.status == KycStatus.DRAFT) {
+            transitionTo(KycStatus.SUBMITTED);
+        }
         if (this.submittedAt == null) {
             this.submittedAt = clock.instant();
         }
@@ -53,10 +73,22 @@ public class KycProfile {
             KycReviewAnswer reviewAnswer,
             String moderationComment,
             String clientComment,
+            String documentType,
+            Integer faceMatchScore,
+            String declinedCodes,
             Clock clock) {
         this.providerReviewStatus = providerReviewStatus;
         this.providerCorrelationId = providerCorrelationId;
         this.reviewNote = moderationComment;
+        if (documentType != null && !documentType.isBlank()) {
+            this.docType = documentType;
+        }
+        if (faceMatchScore != null) {
+            this.providerFaceMatchScore = faceMatchScore;
+        }
+        if (declinedCodes != null && !declinedCodes.isBlank()) {
+            this.providerDeclinedCodes = declinedCodes;
+        }
 
         // Provider webhooks are at-least-once and may arrive out of order. Once a terminal
         // decision is stored, duplicate or late events must not flip or regress it.
