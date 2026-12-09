@@ -3,13 +3,13 @@ package com.aionn.notification.application.service;
 import org.mockito.Mockito;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationRateLimitPolicy;
 import com.aionn.notification.application.port.out.ChannelSender;
 import com.aionn.notification.application.port.out.DeliveryAttemptPort;
 import com.aionn.notification.application.port.out.RecipientResolver;
 import com.aionn.notification.application.port.out.observability.NotificationMetricsPort;
 import com.aionn.notification.domain.exception.NotificationException;
 import com.aionn.notification.domain.model.Notification;
-import com.aionn.notification.domain.model.NotificationProvider;
 import com.aionn.notification.domain.valueobject.NotificationCategory;
 import com.aionn.notification.domain.valueobject.NotificationChannel;
 import com.aionn.notification.domain.valueobject.NotificationStatus;
@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,7 +52,7 @@ class NotificationDeliveryOrchestratorTest {
     @Mock
     private DeliveryAttemptPort deliveryAttemptPort;
     @Mock
-    private com.aionn.notification.application.port.out.NotificationProviderPersistencePort providerRepository;
+    private NotificationRateLimitPolicy rateLimitPolicy;
     @Mock
     private com.aionn.sharedkernel.application.port.RateLimiterPort rateLimiter;
     @Mock
@@ -69,7 +68,7 @@ class NotificationDeliveryOrchestratorTest {
 
     private NotificationDeliveryOrchestrator orchestrator(ChannelSender... senders) {
         return new NotificationDeliveryOrchestrator(dispatchService, recipientResolver,
-                metrics, deliveryAttemptPort, providerRepository, rateLimiter, List.of(senders));
+                metrics, deliveryAttemptPort, rateLimitPolicy, rateLimiter, List.of(senders));
     }
 
     private static Notification pending(String notiId, NotificationChannel channel) {
@@ -340,10 +339,8 @@ class NotificationDeliveryOrchestratorTest {
 
     @Test
     void rateLimitedNotificationStaysPendingWithoutCallingProvider() {
-        NotificationProvider provider = Mockito.mock(NotificationProvider.class);
-        when(provider.getRateLimitPerMinute()).thenReturn(10);
-        when(providerRepository.findActiveByChannel(NotificationChannel.EMAIL))
-                .thenReturn(Optional.of(provider));
+        when(rateLimitPolicy.enabled()).thenReturn(true);
+        when(rateLimitPolicy.limitPerMinute(NotificationChannel.EMAIL)).thenReturn(10);
         when(rateLimiter.allow("notification:rate-limit", "EMAIL", 10, 60)).thenReturn(false);
         when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
         when(dispatchService.prepareByEvent(any()))
@@ -435,10 +432,8 @@ class NotificationDeliveryOrchestratorTest {
 
     @Test
     void providersWithoutARateLimitNeverLimitDelivery() {
-        NotificationProvider provider = Mockito.mock(NotificationProvider.class);
-        when(provider.getRateLimitPerMinute()).thenReturn(0);
-        when(providerRepository.findActiveByChannel(NotificationChannel.EMAIL))
-                .thenReturn(Optional.of(provider));
+        when(rateLimitPolicy.enabled()).thenReturn(true);
+        when(rateLimitPolicy.limitPerMinute(NotificationChannel.EMAIL)).thenReturn(0);
         when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
         when(dispatchService.prepareByEvent(any()))
                 .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));

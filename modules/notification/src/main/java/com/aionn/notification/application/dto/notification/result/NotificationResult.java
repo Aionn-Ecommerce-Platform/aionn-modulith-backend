@@ -12,6 +12,7 @@ public record NotificationResult(
         String subject,
         String content,
         String campaignId,
+        String conversationId,
         String status,
         int retryCount,
         String lastFailureReason,

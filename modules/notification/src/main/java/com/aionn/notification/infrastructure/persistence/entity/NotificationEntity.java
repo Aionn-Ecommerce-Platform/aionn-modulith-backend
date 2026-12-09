@@ -12,7 +12,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
@@ -58,6 +57,9 @@ public class NotificationEntity {
     @Column(name = "campaign_id", length = 50)
     private String campaignId;
 
+    @Column(name = "dedupe_key", length = 120)
+    private String dedupeKey;
+
     @Column(name = "status", length = 20, nullable = false)
     private String status;
 
@@ -67,8 +69,7 @@ public class NotificationEntity {
     @Column(name = "last_failure_reason", columnDefinition = "TEXT")
     private String lastFailureReason;
 
-    @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     @UpdateTimestamp

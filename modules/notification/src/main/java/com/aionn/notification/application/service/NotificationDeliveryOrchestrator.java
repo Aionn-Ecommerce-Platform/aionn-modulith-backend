@@ -1,9 +1,9 @@
 package com.aionn.notification.application.service;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationRateLimitPolicy;
 import com.aionn.notification.application.port.out.ChannelSender;
 import com.aionn.notification.application.port.out.DeliveryAttemptPort;
-import com.aionn.notification.application.port.out.NotificationProviderPersistencePort;
 import com.aionn.notification.application.port.out.RecipientResolver;
 import com.aionn.notification.application.port.out.observability.NotificationMetricsPort;
 import com.aionn.sharedkernel.application.port.RateLimiterPort;
@@ -32,19 +32,19 @@ public class NotificationDeliveryOrchestrator {
     private final RecipientResolver recipientResolver;
     private final NotificationMetricsPort metrics;
     private final DeliveryAttemptPort deliveryAttemptPort;
-    private final NotificationProviderPersistencePort notificationProviderPersistencePort;
+    private final NotificationRateLimitPolicy rateLimitPolicy;
     private final RateLimiterPort rateLimiter;
     private final Map<NotificationChannel, ChannelSender> senderIndex;
 
     public NotificationDeliveryOrchestrator(NotificationDispatchService dispatchService,
             RecipientResolver recipientResolver, NotificationMetricsPort metrics,
-            DeliveryAttemptPort deliveryAttemptPort, NotificationProviderPersistencePort notificationProviderPersistencePort,
+            DeliveryAttemptPort deliveryAttemptPort, NotificationRateLimitPolicy rateLimitPolicy,
             RateLimiterPort rateLimiter, List<ChannelSender> channelSenders) {
         this.dispatchService = dispatchService;
         this.recipientResolver = recipientResolver;
         this.metrics = metrics;
         this.deliveryAttemptPort = deliveryAttemptPort;
-        this.notificationProviderPersistencePort = notificationProviderPersistencePort;
+        this.rateLimitPolicy = rateLimitPolicy;
         this.rateLimiter = rateLimiter;
         EnumMap<NotificationChannel, ChannelSender> index = new EnumMap<>(NotificationChannel.class);
         for (ChannelSender candidate : channelSenders) {
@@ -57,6 +57,15 @@ public class NotificationDeliveryOrchestrator {
 
     public List<Notification> sendByEvent(NotificationCommands.SendByEvent command) {
         List<Notification> prepared = dispatchService.prepareByEvent(command);
+        List<Notification> delivered = new ArrayList<>(prepared.size());
+        for (Notification notification : prepared) {
+            delivered.add(deliver(notification, null));
+        }
+        return delivered;
+    }
+
+    public List<Notification> sendCustom(NotificationCommands.SendCustom command) {
+        List<Notification> prepared = dispatchService.prepareCustom(command);
         List<Notification> delivered = new ArrayList<>(prepared.size());
         for (Notification notification : prepared) {
             delivered.add(deliver(notification, null));
@@ -191,12 +200,12 @@ public class NotificationDeliveryOrchestrator {
     }
 
     private boolean rateLimited(Notification notification) {
-        return notificationProviderPersistencePort.findActiveByChannel(notification.getChannel())
-                .map(provider -> provider.getRateLimitPerMinute() > 0
-                        && !rateLimiter.allow("notification:rate-limit",
-                                notification.getChannel().name(),
-                                provider.getRateLimitPerMinute(), 60))
-                .orElse(false);
+        if (!rateLimitPolicy.enabled()) {
+            return false;
+        }
+        int limit = rateLimitPolicy.limitPerMinute(notification.getChannel());
+        return limit > 0 && !rateLimiter.allow("notification:rate-limit",
+                notification.getChannel().name(), limit, 60);
     }
 
     private List<String> resolveRecipients(Notification notification, String recipientOverride) {

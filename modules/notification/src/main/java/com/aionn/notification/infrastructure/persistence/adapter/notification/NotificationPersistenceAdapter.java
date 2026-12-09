@@ -1,6 +1,7 @@
 package com.aionn.notification.infrastructure.persistence.adapter.notification;
 
 import com.aionn.notification.application.port.out.NotificationPersistencePort;
+import com.aionn.notification.application.dto.analytics.result.CampaignAnalyticsSummary;
 import com.aionn.notification.domain.model.Notification;
 import com.aionn.notification.infrastructure.persistence.entity.NotificationEntity;
 import com.aionn.notification.infrastructure.persistence.mapper.NotificationDomainMapper;
@@ -30,6 +31,13 @@ public class NotificationPersistenceAdapter implements NotificationPersistencePo
     @Override
     public Optional<Notification> findById(String notiId) {
         return jpa.findById(notiId).map(mapper::toDomain);
+    }
+
+    @Override
+    public Optional<Notification> findReusableChat(String userId, String dedupeKey) {
+        return jpa.findReusableChat(userId, dedupeKey, PageRequest.of(0, 1)).stream()
+                .findFirst()
+                .map(mapper::toDomain);
     }
 
     @Override
@@ -69,6 +77,18 @@ public class NotificationPersistenceAdapter implements NotificationPersistencePo
     @Override
     public long countByCampaignAndStatus(String campaignId, String status) {
         return jpa.countByCampaignIdAndStatus(campaignId, status);
+    }
+
+    @Override
+    public List<CampaignAnalyticsSummary> findCampaignSummaries() {
+        return jpa.findCampaignCounts().stream()
+                .map(row -> new CampaignAnalyticsSummary(
+                        row.getCampaignId(),
+                        row.getSentCount() == null ? 0 : row.getSentCount().intValue(),
+                        row.getReadCount() == null ? 0 : row.getReadCount().intValue(),
+                        row.getFailedCount() == null ? 0 : row.getFailedCount().intValue(),
+                        row.getTotalCount() == null ? 0 : row.getTotalCount().intValue()))
+                .toList();
     }
 }
 

@@ -17,7 +17,7 @@ public class NotificationDomainMapper {
                 NotificationChannel.valueOf(e.getChannel()),
                 NotificationCategory.valueOf(e.getCategory()),
                 NotificationPriority.valueOf(e.getPriority()),
-                e.getSubject(), e.getContent(), e.getCampaignId(),
+                e.getSubject(), e.getContent(), e.getCampaignId(), e.getDedupeKey(),
                 NotificationStatus.valueOf(e.getStatus()),
                 e.getRetryCount(), e.getLastFailureReason(),
                 e.getCreatedAt(), e.getUpdatedAt(),
@@ -33,10 +33,12 @@ public class NotificationDomainMapper {
                         .channel(n.getChannel().name())
                         .category(n.getCategory().name())
                         .priority(n.getPriority().name())
-                        .subject(n.getSubject())
-                        .content(n.getContent())
-                        .campaignId(n.getCampaignId())
                         .build();
+        entity.setSubject(n.getSubject());
+        entity.setContent(n.getContent());
+        entity.setCampaignId(n.getCampaignId());
+        entity.setDedupeKey(n.getDedupeKey());
+        entity.setCreatedAt(n.getCreatedAt());
         entity.setStatus(n.getStatus().name());
         entity.setRetryCount(n.getRetryCount());
         entity.setLastFailureReason(n.getLastFailureReason());

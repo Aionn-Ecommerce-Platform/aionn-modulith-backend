@@ -1,6 +1,7 @@
 package com.aionn.notification.application.service;
 
 import com.aionn.notification.application.dto.analytics.result.AnalyticsResult;
+import com.aionn.notification.application.dto.analytics.result.CampaignAnalyticsSummary;
 import com.aionn.notification.application.port.out.NotificationPersistencePort;
 import com.aionn.notification.domain.event.NotificationEvents;
 import com.aionn.sharedkernel.application.port.EventPublisher;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -22,8 +24,7 @@ public class NotificationAnalyticsService {
     private final EventPublisher eventPublisher;
     private final Clock clock;
 
-    public AnalyticsResult report(String campaignId) {
-        long sent = notificationPersistencePort.countByCampaignAndStatus(campaignId, "SENT");
+    public AnalyticsResult report(String campaignId) {        long sent = notificationPersistencePort.countByCampaignAndStatus(campaignId, "SENT");
         long read = notificationPersistencePort.countByCampaignAndStatus(campaignId, "READ");
         long failed = notificationPersistencePort.countByCampaignAndStatus(campaignId, "FAILED");
         Instant now = clock.instant();
@@ -40,5 +41,10 @@ public class NotificationAnalyticsService {
                 event.occurredAt()));
 
         return new AnalyticsResult(reportId, campaignId, (int) sent, (int) read, (int) failed, now);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CampaignAnalyticsSummary> campaignSummaries() {
+        return notificationPersistencePort.findCampaignSummaries();
     }
 }

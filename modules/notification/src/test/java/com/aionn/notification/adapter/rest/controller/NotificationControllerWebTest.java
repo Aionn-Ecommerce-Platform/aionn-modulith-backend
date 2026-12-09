@@ -10,6 +10,7 @@ import com.aionn.notification.application.port.in.notification.DeleteNotificatio
 import com.aionn.notification.application.port.in.notification.GetMyNotificationInputPort;
 import com.aionn.notification.application.port.in.notification.ListMyNotificationsInputPort;
 import com.aionn.notification.application.port.in.notification.MarkNotificationReadInputPort;
+import com.aionn.notification.application.port.in.notification.SendCustomNotificationInputPort;
 import com.aionn.notification.application.port.in.notification.SendNotificationByEventInputPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,8 @@ class NotificationControllerWebTest {
         @Mock
         private SendNotificationByEventInputPort sendNotificationByEventInputPort;
         @Mock
+        private SendCustomNotificationInputPort sendCustomNotificationInputPort;
+        @Mock
         private MarkNotificationReadInputPort markNotificationReadInputPort;
         @Mock
         private DeleteNotificationInputPort deleteNotificationInputPort;
@@ -56,16 +59,18 @@ class NotificationControllerWebTest {
         @Mock
         private ListMyNotificationsInputPort listMyNotificationsInputPort;
         @Mock
-        private com.aionn.notification.application.service.NotificationDispatchService dispatchService;
+        private com.aionn.notification.application.port.in.notification.GetUnreadNotificationCountQueryPort getUnreadNotificationCountQueryPort;
 
         private MockMvc mockMvc;
 
         @BeforeEach
         void setUp() {
                 NotificationController controller = new NotificationController(
-                                sendNotificationByEventInputPort, markNotificationReadInputPort,
+                                sendNotificationByEventInputPort, sendCustomNotificationInputPort,
+                                markNotificationReadInputPort,
                                 deleteNotificationInputPort, getMyNotificationInputPort,
-                                listMyNotificationsInputPort, dispatchService, Mappers.getMapper(NotificationDtoMapper.class));
+                                listMyNotificationsInputPort, getUnreadNotificationCountQueryPort,
+                                Mappers.getMapper(NotificationDtoMapper.class));
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new NotificationExceptionHandler())
@@ -89,7 +94,7 @@ class NotificationControllerWebTest {
 
         private static NotificationResult sample(String notiId, String status) {
                 return new NotificationResult(notiId, "user-123", "tpl-1", "EMAIL", "SECURITY", "CRITICAL",
-                                "Subject", "Content", "campaign-1", status, 0, null,
+                                "Subject", "Content", "campaign-1", null, status, 0, null,
                                 NOW, NOW, NOW, null, null);
         }
 
@@ -116,6 +121,43 @@ class NotificationControllerWebTest {
                                 .andExpect(jsonPath("$.message").value("Notifications dispatched"));
 
                 verify(sendNotificationByEventInputPort).execute(any(NotificationCommands.SendByEvent.class));
+        }
+
+        @Test
+        void dispatchCustomSendsNotification() throws Exception {
+                when(sendCustomNotificationInputPort.execute(any(NotificationCommands.SendCustom.class)))
+                                .thenReturn(List.of(sample("noti-2", "SENT")));
+
+                mockMvc.perform(post("/api/v1/notifications/dispatch/custom")
+                                .contentType(APPLICATION_JSON)
+                                .content("""
+                                                {
+                                                  "userId": "user-123",
+                                                  "title": "Bảo trì hệ thống",
+                                                  "content": "Hệ thống sẽ bảo trì lúc 2h sáng.",
+                                                  "channels": ["IN_APP"]
+                                                }
+                                                """))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data[0].notiId").value("noti-2"))
+                                .andExpect(jsonPath("$.message").value("Custom notification dispatched"));
+
+                verify(sendCustomNotificationInputPort).execute(any(NotificationCommands.SendCustom.class));
+        }
+
+        @Test
+        void dispatchCustomRejectsBlankContent() throws Exception {
+                mockMvc.perform(post("/api/v1/notifications/dispatch/custom")
+                                .contentType(APPLICATION_JSON)
+                                .content("""
+                                                {
+                                                  "userId": "user-123",
+                                                  "title": "Title",
+                                                  "content": ""
+                                                }
+                                                """))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.data.errorCode").value("VALIDATION_FAILED"));
         }
 
         @Test
