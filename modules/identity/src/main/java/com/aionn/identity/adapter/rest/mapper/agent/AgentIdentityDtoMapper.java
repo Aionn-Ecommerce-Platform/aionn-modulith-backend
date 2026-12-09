@@ -7,6 +7,7 @@ import com.aionn.identity.adapter.rest.dto.agent.response.AgentIdentityResponse;
 import com.aionn.identity.application.dto.agent.result.AgentIdentityResult;
 import com.aionn.identity.application.dto.agent.command.CreateAgentIdentityCommand;
 import com.aionn.identity.application.dto.agent.query.GetAgentIdentityQuery;
+import com.aionn.identity.application.dto.agent.command.ResumeAgentCommand;
 import com.aionn.identity.application.dto.agent.command.RevokeAgentCommand;
 import com.aionn.identity.application.dto.agent.command.SuspendAgentCommand;
 import com.aionn.identity.application.dto.agent.command.UpdateAgentPermissionsCommand;
@@ -30,6 +31,9 @@ public interface AgentIdentityDtoMapper {
 
     @Mapping(target = "ownerUserId", source = "userId")
     SuspendAgentCommand toSuspendCommand(String userId, String agentId);
+
+    @Mapping(target = "ownerUserId", source = "userId")
+    ResumeAgentCommand toResumeCommand(String userId, String agentId);
 
     @Mapping(target = "ownerUserId", source = "userId")
     GetAgentAuditLogsQuery toGetAuditLogsQuery(String userId, String agentId);

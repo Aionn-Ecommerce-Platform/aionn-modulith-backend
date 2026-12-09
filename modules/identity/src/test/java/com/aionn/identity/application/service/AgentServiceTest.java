@@ -95,6 +95,19 @@ class AgentServiceTest {
     }
 
     @Test
+    void updatePermissionsRejectsEmptyPermissionList() {
+        AgentIdentity existing = baseAgent();
+        when(agentPersistencePort.findByIdAndOwnerId(AGENT_ID, OWNER_ID))
+                .thenReturn(Optional.of(existing));
+
+        var ex = assertThrows(IdentityException.class,
+                () -> agentService.updatePermissions(OWNER_ID, AGENT_ID, "[]"));
+
+        assertThat(ex.getErrorCode())
+                .isEqualTo(IdentityErrorCode.AGENT_PERMISSION_REQUIRED.getCode());
+    }
+
+    @Test
     void suspendUpdatesStatusAndAudits() {
         AgentIdentity existing = baseAgent();
         when(agentPersistencePort.findByIdAndOwnerId(AGENT_ID, OWNER_ID)).thenReturn(Optional.of(existing));

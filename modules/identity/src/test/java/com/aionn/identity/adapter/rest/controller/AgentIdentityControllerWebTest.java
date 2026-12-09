@@ -22,6 +22,7 @@ import com.aionn.identity.application.port.in.agent.GetAgentAuditLogsQueryPort;
 import com.aionn.identity.application.port.in.agent.GetAgentIdentityQueryPort;
 import com.aionn.identity.application.port.in.agent.ListMyAgentIdentitiesQueryPort;
 import com.aionn.identity.application.port.in.agent.RevokeAgentInputPort;
+import com.aionn.identity.application.port.in.agent.ResumeAgentInputPort;
 import com.aionn.identity.application.port.in.agent.SuspendAgentInputPort;
 import com.aionn.identity.application.port.in.agent.UpdateAgentPermissionsInputPort;
 import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
@@ -67,6 +68,8 @@ class AgentIdentityControllerWebTest {
     @Mock
     private SuspendAgentInputPort suspendAgentInputPort;
     @Mock
+    private ResumeAgentInputPort resumeAgentInputPort;
+    @Mock
     private GetAgentAuditLogsQueryPort getAgentAuditLogsQueryPort;
     @Mock
     private RevokeAgentInputPort revokeAgentInputPort;
@@ -79,8 +82,9 @@ class AgentIdentityControllerWebTest {
     void setUp() {
         AgentIdentityController controller = new AgentIdentityController(
                 listMyAgentIdentitiesQueryPort, getAgentIdentityQueryPort, createAgentIdentityInputPort,
-                updateAgentPermissionsInputPort, suspendAgentInputPort, getAgentAuditLogsQueryPort,
-                revokeAgentInputPort, agentIdentityDtoMapper, new NoStoreResponseFactory());
+                updateAgentPermissionsInputPort, suspendAgentInputPort, resumeAgentInputPort,
+                getAgentAuditLogsQueryPort, revokeAgentInputPort, agentIdentityDtoMapper,
+                new NoStoreResponseFactory());
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new IdentityExceptionHandler())

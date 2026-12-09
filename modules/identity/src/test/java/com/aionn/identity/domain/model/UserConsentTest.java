@@ -15,7 +15,7 @@ class UserConsentTest {
         UserConsent consent = UserConsent.builder()
                 .id("c-1")
                 .userId("u-1")
-                .consentType(ConsentType.TERMS)
+                .consentType(ConsentType.TERMS_OF_SERVICE)
                 .version("v1")
                 .granted(true)
                 .agreedAt(Instant.now())
@@ -24,7 +24,7 @@ class UserConsentTest {
                 .build();
 
         assertThat(consent.isActive()).isTrue();
-        assertThat(consent.getConsentType()).isEqualTo(ConsentType.TERMS);
+        assertThat(consent.getConsentType()).isEqualTo(ConsentType.TERMS_OF_SERVICE);
         assertThat(consent.getVersion()).isEqualTo("v1");
     }
 

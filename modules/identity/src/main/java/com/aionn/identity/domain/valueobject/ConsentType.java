@@ -1,8 +1,8 @@
 package com.aionn.identity.domain.valueobject;
 
 public enum ConsentType {
-    TERMS,
-    PRIVACY,
+    TERMS_OF_SERVICE,
+    PRIVACY_POLICY,
     MARKETING
 }
 

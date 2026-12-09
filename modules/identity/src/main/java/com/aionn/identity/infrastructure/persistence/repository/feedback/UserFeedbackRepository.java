@@ -22,15 +22,32 @@ public interface UserFeedbackRepository extends JpaRepository<UserFeedbackEntity
 
     @Query("""
         SELECT f FROM UserFeedbackEntity f
+         LEFT JOIN UserEntity u ON u.userId = f.userId
          WHERE (:status IS NULL OR f.status = :status)
-           AND (LOWER(f.subject) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(f.content) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(f.contactEmail) LIKE LOWER(CONCAT('%', :search, '%'))
-                OR LOWER(f.userId) LIKE LOWER(CONCAT('%', :search, '%')))
+           AND (:category IS NULL OR f.category = :category)
+           AND f.createdAt >= :from
+           AND f.createdAt < :to
+           AND (:searchPattern IS NULL
+                OR LOWER(f.subject) LIKE :searchPattern
+                OR LOWER(f.content) LIKE :searchPattern
+                OR LOWER(f.contactEmail) LIKE :searchPattern
+                OR LOWER(f.userId) LIKE :searchPattern
+                OR LOWER(COALESCE(u.displayName, '')) LIKE :searchPattern
+                OR LOWER(COALESCE(u.email, '')) LIKE :searchPattern)
          ORDER BY f.createdAt DESC
         """)
-    Page<UserFeedbackEntity> findByFiltersAndSearch(@Param("status") FeedbackStatus status,
-            @Param("search") String search, Pageable pageable);
+    Page<UserFeedbackEntity> findAdminPage(@Param("status") FeedbackStatus status,
+            @Param("category") FeedbackCategory category,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            @Param("searchPattern") String searchPattern,
+            Pageable pageable);
+
+    default Page<UserFeedbackEntity> findAdminPage(FeedbackStatus status, FeedbackCategory category,
+            String searchPattern, Pageable pageable) {
+        return findAdminPage(status, category, Instant.EPOCH,
+                Instant.parse("9999-12-31T23:59:59Z"), searchPattern, pageable);
+    }
 
     @Query("SELECT f.status AS status, COUNT(f) AS cnt FROM UserFeedbackEntity f GROUP BY f.status")
     List<FeedbackStatusCount> countByStatus();

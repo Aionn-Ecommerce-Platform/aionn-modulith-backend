@@ -12,8 +12,8 @@ public enum FeedbackStatus {
         }
         return switch (this) {
             case OPEN -> newStatus == IN_REVIEW || newStatus == RESOLVED || newStatus == CLOSED;
-            case IN_REVIEW -> newStatus == OPEN || newStatus == RESOLVED || newStatus == CLOSED;
-            case RESOLVED -> newStatus == OPEN || newStatus == IN_REVIEW || newStatus == CLOSED;
+            case IN_REVIEW -> newStatus == RESOLVED || newStatus == CLOSED;
+            case RESOLVED -> newStatus == CLOSED;
             case CLOSED -> false;
         };
     }

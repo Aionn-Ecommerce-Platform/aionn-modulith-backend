@@ -1,5 +1,6 @@
 package com.aionn.identity.infrastructure.persistence.adapter.account;
 
+import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.identity.application.dto.user.view.DataExportRequestView;
 import com.aionn.identity.application.port.out.user.DataExportPort;
 import com.aionn.identity.domain.exception.IdentityErrorCode;
@@ -17,10 +18,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,13 +49,16 @@ class DataExportPersistenceAdapterTest {
     private UserRepository userRepository;
     @Mock
     private JdbcTemplate jdbcTemplate;
+    @Mock
+    private OrderQueryPort orderQueryPort;
 
     private DataExportPersistenceAdapter adapter;
 
     @BeforeEach
     void setUp() {
         adapter = new DataExportPersistenceAdapter(dataExportRequestRepository, userRepository,
-                jdbcTemplate, new ObjectMapper(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                jdbcTemplate, new ObjectMapper().findAndRegisterModules(), orderQueryPort,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -152,5 +158,22 @@ class DataExportPersistenceAdapterTest {
         when(dataExportRequestRepository.existsByUser_UserIdAndStatusIn(eq(USER_ID), anyList())).thenReturn(false);
 
         assertThat(adapter.hasActiveRequest(USER_ID)).isFalse();
+    }
+
+    @Test
+    void buildPayloadIncludesIdentityDataAndOrders() {
+        when(jdbcTemplate.queryForList(anyString(), eq(USER_ID))).thenReturn(List.of());
+        when(orderQueryPort.findOrdersForUser(USER_ID)).thenReturn(List.of(
+                new OrderQueryPort.UserOrderExport(
+                        "order-1", "SN-1", "merchant-1", "COMPLETED", "VND",
+                        new BigDecimal("100"), new BigDecimal("10"), new BigDecimal("110"),
+                        "Alice", "+84912345678", "1 Test Street",
+                        FIXED_NOW, FIXED_NOW, null, List.of())));
+
+        String payload = adapter.buildPayload(USER_ID);
+
+        assertThat(payload).contains("\"orders\"");
+        assertThat(payload).contains("\"orderId\":\"order-1\"");
+        assertThat(payload).contains("\"profile\"");
     }
 }

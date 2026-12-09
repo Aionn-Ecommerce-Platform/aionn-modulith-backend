@@ -28,7 +28,7 @@ public class IdentityProviderConfigurationValidator implements SmartInitializing
     @Override
     public void afterSingletonsInstantiated() {
         validateCloudinary();
-        validateSumsub();
+        validateShufti();
         validateSocialProviders();
         validateCaptcha();
         validateTwilio();
@@ -75,18 +75,17 @@ public class IdentityProviderConfigurationValidator implements SmartInitializing
         requireNotBlank(cloudinaryProperties.apiSecret(), "CLOUDINARY_API_SECRET");
     }
 
-    private void validateSumsub() {
-        if (!kycProperties.isSumsubEnabled()) {
-            return;
+    private void validateShufti() {
+        if (!kycProperties.isShuftiEnabled()) {
+            throw new IllegalStateException("identity.kyc.provider must be shufti");
         }
-        if (kycProperties.sumsub() == null) {
+        if (kycProperties.shufti() == null) {
             throw new IllegalStateException(
-                    "identity.kyc.sumsub configuration is required when KYC provider is sumsub");
+                    "identity.kyc.shufti configuration is required when KYC provider is shufti");
         }
-        requireNotBlank(kycProperties.sumsub().appToken(), "IDENTITY_KYC_SUMSUB_APP_TOKEN");
-        requireNotBlank(kycProperties.sumsub().secretKey(), "IDENTITY_KYC_SUMSUB_SECRET_KEY");
-        requireNotBlank(kycProperties.sumsub().levelName(), "IDENTITY_KYC_SUMSUB_LEVEL_NAME");
-        requireNotBlank(kycProperties.sumsub().webhookSecret(), "IDENTITY_KYC_SUMSUB_WEBHOOK_SECRET");
+        requireNotBlank(kycProperties.shufti().clientId(), "IDENTITY_KYC_SHUFTI_CLIENT_ID");
+        requireNotBlank(kycProperties.shufti().secretKey(), "IDENTITY_KYC_SHUFTI_SECRET_KEY");
+        requireNotBlank(kycProperties.shufti().callbackUrl(), "IDENTITY_KYC_SHUFTI_CALLBACK_URL");
     }
 
     private void validateSocialProviders() {

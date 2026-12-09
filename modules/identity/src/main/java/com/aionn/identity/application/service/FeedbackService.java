@@ -52,8 +52,19 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public PageResult<Feedback> adminList(FeedbackStatus status, String search, int page, int size) {
-        return feedbackPersistencePort.findAdminPage(status, trimToNull(search), page, size);
+    public PageResult<Feedback> adminList(FeedbackStatus status, FeedbackCategory category,
+            String search, java.time.Instant from, java.time.Instant to, int page, int size) {
+        String trimmed = trimToNull(search);
+        if (from == null && to == null) {
+            return feedbackPersistencePort.findAdminPage(status, category, trimmed, page, size);
+        }
+        return feedbackPersistencePort.findAdminPage(status, category, trimmed, from, to, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Feedback> adminList(FeedbackStatus status, FeedbackCategory category,
+            String search, int page, int size) {
+        return adminList(status, category, search, null, null, page, size);
     }
 
     @Transactional(readOnly = true)

@@ -14,6 +14,7 @@ import com.aionn.identity.application.port.in.feedback.GetFeedbackAnalyticsQuery
 import com.aionn.identity.application.port.in.feedback.GetAdminFeedbackQueryPort;
 import com.aionn.identity.application.port.in.feedback.ListAdminFeedbackQueryPort;
 import com.aionn.identity.application.port.in.feedback.ReplyFeedbackInputPort;
+import com.aionn.identity.domain.valueobject.FeedbackCategory;
 import com.aionn.identity.domain.valueobject.FeedbackStatus;
 import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -69,13 +70,23 @@ public class AdminFeedbackController {
 
     @GetMapping
     @Operation(summary = "List feedbacks (admin)",
-            description = "List feedbacks paginated, optionally filtered by status and a search over subject, content, contact email or user id")
+            description = "List feedbacks paginated, optionally filtered by status, category and a search over subject, content, contact email, user id/name/email")
     public ResponseEntity<ApiResponse<List<FeedbackResponse>>> list(
             @RequestParam(required = false) FeedbackStatus status,
+            @RequestParam(required = false) FeedbackCategory category,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(AdminValidationConstants.ADMIN_PAGE_MAX_SIZE) int size) {
-        PageResult<FeedbackResult> result = listAdminFeedbackQueryPort.execute(status, search, page, size);
+        java.time.Instant fromInstant = from == null ? null
+                : from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        java.time.Instant toInstant = to == null ? null
+                : to.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        PageResult<FeedbackResult> result = (fromInstant == null && toInstant == null)
+                ? listAdminFeedbackQueryPort.execute(status, category, search, page, size)
+                : listAdminFeedbackQueryPort.execute(
+                        status, category, search, fromInstant, toInstant, page, size);
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 feedbackDtoMapper.toResponses(result.content()),
                 feedbackDtoMapper.toPageMetadata(result),
