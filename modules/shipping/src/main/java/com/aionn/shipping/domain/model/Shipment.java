@@ -25,7 +25,7 @@ public class Shipment extends AggregateRoot {
     private final String warehouseId;
     private final ShipmentAddress address;
     private final ShipmentDimensions dimensions;
-    private final BigDecimal codAmount;
+    private BigDecimal codAmount;
     private final BigDecimal shippingFee;
     private final String currency;
     private final ShipmentType type;
@@ -216,6 +216,17 @@ public class Shipment extends AggregateRoot {
         boolean isSeller = merchantId != null && merchantId.equals(this.merchantId);
         Guard.require(isBuyer || isSeller,
                 () -> new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN));
+    }
+
+    /**
+     * Corrects the amount collected at the door. Prepaid orders must never be charged a
+     * second time, so registration normalizes their COD to zero.
+     */
+    public void normalizeCodAmount(BigDecimal amount) {
+        if (status != ShipmentStatus.REQUESTED || trackingCode != null) {
+            return;
+        }
+        this.codAmount = amount == null ? BigDecimal.ZERO : amount;
     }
 
     public void registerWithCarrier(String trackingCode, String carrierOrderId, Instant expectedDate, Clock clock) {

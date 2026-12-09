@@ -50,6 +50,29 @@ class ShipmentTest {
     }
 
     @Test
+    void normalizeCodAmountZeroesAnUnregisteredShipment() {
+        Shipment s = Shipment.request("S_1", "ORDER_1", "M_1", "U_1", ADDRESS, DIMENSIONS,
+                BigDecimal.valueOf(30000), BigDecimal.valueOf(30000), "VND", FIXED);
+
+        assertThat(s.getCodAmount()).isEqualByComparingTo(BigDecimal.valueOf(30000));
+
+        s.normalizeCodAmount(BigDecimal.ZERO);
+
+        assertThat(s.getCodAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void normalizeCodAmountIgnoresAnAlreadyRegisteredShipment() {
+        Shipment s = Shipment.request("S_1", "ORDER_1", "M_1", "U_1", ADDRESS, DIMENSIONS,
+                BigDecimal.valueOf(30000), BigDecimal.valueOf(30000), "VND", FIXED);
+        s.registerWithCarrier("TRACK_1", "CARRIER_1", null, FIXED);
+
+        s.normalizeCodAmount(BigDecimal.ZERO);
+
+        assertThat(s.getCodAmount()).isEqualByComparingTo(BigDecimal.valueOf(30000));
+    }
+
+    @Test
     void registerWithCarrierTransitionsToRegistered() {
         Shipment s = newRequested();
         s.pullEvents();

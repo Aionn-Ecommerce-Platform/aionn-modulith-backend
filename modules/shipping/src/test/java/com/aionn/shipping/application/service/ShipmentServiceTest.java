@@ -2,7 +2,6 @@ package com.aionn.shipping.application.service;
 
 import com.aionn.shipping.domain.valueobject.ShipmentStatus;
 import java.time.Clock;
-import org.mockito.Mockito;
 
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.command.*;
@@ -13,12 +12,10 @@ import com.aionn.shipping.application.port.out.CarrierWebhookIdempotencyPort;
 import com.aionn.shipping.application.port.out.ShipmentPersistencePort;
 import com.aionn.shipping.application.port.out.ShipmentEventPersistencePort;
 import com.aionn.shipping.application.port.out.ShipmentItemPersistencePort;
-import com.aionn.shipping.application.port.out.ShippingRatePersistencePort;
 import com.aionn.shipping.application.port.out.integration.ShippingIntegrationEventPublisherPort;
 import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.model.Shipment;
-import com.aionn.shipping.domain.model.ShippingRate;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
 import com.aionn.shipping.domain.valueobject.ShipmentTrackingEvent;
@@ -31,9 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.transaction.support.TransactionCallback;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -58,8 +54,6 @@ class ShipmentServiceTest {
         @Mock
         ShipmentItemPersistencePort shipmentItemRepository;
         @Mock
-        ShippingRatePersistencePort rateRepository;
-        @Mock
         EventPublisher eventPublisher;
         @Mock
         CarrierClient carrierClient;
@@ -75,8 +69,6 @@ class ShipmentServiceTest {
         CarrierWebhookSecurityPolicy webhookSecurityPolicy;
         @Mock
         CarrierWebhookIdempotencyPort webhookIdempotencyPort;
-        @Mock
-        TransactionTemplate transactionTemplate;
 
         ShipmentService service;
 
@@ -90,8 +82,6 @@ class ShipmentServiceTest {
 
         @BeforeEach
         void setUp() {
-                lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation ->
-                                ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
                 lenient().when(webhookSecurityPolicy.isAuthorized(any())).thenReturn(true);
                 lenient().when(webhookSecurityPolicy.isAuthorized(isNull())).thenReturn(true);
                 lenient().when(webhookIdempotencyPort.claim(any())).thenReturn(true);
@@ -101,61 +91,53 @@ class ShipmentServiceTest {
                                                 "ORDER_1", "U_1", "M_1",
                                                 BigDecimal.valueOf(30000), "VND")));
                 service = new ShipmentService(shipmentRepository, shipmentEventRepository, shipmentItemRepository,
-                                rateRepository, eventPublisher,
+                                eventPublisher,
                                 carrierClient, integrationEventPublisher, merchantQueryPort,
                                 orderQueryPort, defaultsPolicy, Clock.systemUTC(),
-                                webhookSecurityPolicy, webhookIdempotencyPort, transactionTemplate);
+                                webhookSecurityPolicy, webhookIdempotencyPort);
         }
 
         @Test
         void createShipmentSavesAndPublishesEvents() {
                 when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
+                ArgumentCaptor<Shipment> captor = ArgumentCaptor.forClass(Shipment.class);
 
-                service.createShipment(new CreateShipmentCommand("ORDER_1", "M_1", null, "U_1",
+                service.createShipment(new CreateShipmentCommand("ORDER_1", "M_1", "OWNER_1", "U_1",
                                 ADDRESS, PARCELS, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND"));
 
-                verify(shipmentRepository).save(any(Shipment.class));
+                verify(shipmentRepository).save(captor.capture());
+                assertThat(captor.getValue().getCodAmount()).isEqualByComparingTo(BigDecimal.valueOf(30000));
                 verify(shipmentItemRepository).saveAll(any(), eq("ORDER_1"), any());
                 verify(shipmentEventRepository).record(any(), eq("REQUESTED"), isNull(), isNull(), any());
                 verify(eventPublisher).publish(anyCollection());
         }
 
         @Test
-        void quoteReturnsConfiguredRateWhenAvailable() {
-                ShippingRate rate = ShippingRate.configure("R_1", "HN",
-                                BigDecimal.valueOf(25000), "VND", "<=2kg", FIXED);
-                when(rateRepository.findByZoneCode("HN")).thenReturn(Optional.of(rate));
+        void prepaidOrderDoesNotCollectCashOnDeliveryAgain() {
+                when(orderQueryPort.findOrderSummary("ORDER_1"))
+                                .thenReturn(Optional.of(new OrderQueryPort.OrderSummary(
+                                                "ORDER_1", "U_1", "M_1",
+                                                BigDecimal.valueOf(30000), "VND", "APPROVED", "VNPAY")));
+                when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
 
-                ShippingQuoteResult result = service.quote(new QuoteShippingCommand(
-                                "ORDER_1", ADDRESS, PARCELS, "VND"));
+                Shipment shipment = service.createShipment(new CreateShipmentCommand("ORDER_1", "M_1", "OWNER_1", "U_1",
+                                ADDRESS, PARCELS, BigDecimal.valueOf(30000), BigDecimal.valueOf(30000), "VND"));
 
-                assertThat(result.fee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
-                assertThat(result.source()).isEqualTo("configured-rate");
-                assertThat(result.zoneCode()).isEqualTo("HN");
-                verify(transactionTemplate).execute(any());
+                assertThat(shipment.getCodAmount()).isEqualByComparingTo(BigDecimal.ZERO);
         }
 
         @Test
-        void configuredWeightRateUsesChargeableWeightAndIgnoresFreeshipThreshold() {
-                ShippingRate rate = ShippingRate.configure("R_1", "HN", BigDecimal.valueOf(30000), "VND", null,
-                                1000, 500, BigDecimal.valueOf(5000), null, BigDecimal.valueOf(500000), FIXED);
-                when(rateRepository.findByZoneCode("HN")).thenReturn(Optional.of(rate));
-                var parcels = List.of(new QuoteShippingCommand.Parcel("sku-1",
-                                1200, BigDecimal.valueOf(20), BigDecimal.valueOf(15), BigDecimal.valueOf(10), 1));
+        void internalShipmentCreationUsesOrderCodAmount() {
+                when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
 
-                ShippingQuoteResult regular = service.quote(new QuoteShippingCommand(
-                                "ORDER_1", ADDRESS, parcels, BigDecimal.valueOf(100000), "VND"));
-                ShippingQuoteResult highValue = service.quote(new QuoteShippingCommand(
-                                "ORDER_1", ADDRESS, parcels, BigDecimal.valueOf(500000), "VND"));
+                Shipment shipment = service.createShipment(new CreateShipmentCommand("ORDER_1", "M_1", null, "U_1",
+                                ADDRESS, PARCELS, null, BigDecimal.valueOf(30000), "VND"));
 
-                assertThat(regular.fee()).isEqualByComparingTo(BigDecimal.valueOf(35000));
-                assertThat(highValue.fee()).isEqualByComparingTo(BigDecimal.valueOf(35000));
-                verify(carrierClient, Mockito.never()).quote(any(), any(), any());
+                assertThat(shipment.getCodAmount()).isEqualByComparingTo(BigDecimal.valueOf(30000));
         }
 
         @Test
-        void quoteFallsBackToCarrierWhenNoRateConfigured() {
-                when(rateRepository.findByZoneCode("HN")).thenReturn(Optional.empty());
+        void quoteUsesCarrier() {
                 CarrierClient.Quote carrierQuote = new CarrierClient.Quote(
                                 BigDecimal.valueOf(40000), "VND", "HN", "carrier-detail",
                                 Instant.now().plusSeconds(86400), Instant.now());
@@ -509,7 +491,6 @@ class ShipmentServiceTest {
 
         @Test
         void quoteDefaultsCurrencyToVndWhenCommandCurrencyIsNull() {
-                when(rateRepository.findByZoneCode("HN")).thenReturn(Optional.empty());
                 when(carrierClient.quote(ADDRESS, DIMENSIONS, "VND"))
                                 .thenReturn(new CarrierClient.Quote(BigDecimal.valueOf(40000), "VND", "HN",
                                                 "carrier-detail", null, null));

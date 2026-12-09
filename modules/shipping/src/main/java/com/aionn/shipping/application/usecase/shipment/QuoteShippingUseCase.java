@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
+import com.aionn.shipping.application.dto.shipment.command.ShipmentItem;
 import com.aionn.shipping.application.port.in.shipment.QuoteShippingInputPort;
 import com.aionn.shipping.application.service.ParcelResolver;
 import com.aionn.shipping.application.service.ShipmentService;
@@ -29,16 +30,10 @@ public class QuoteShippingUseCase implements QuoteShippingInputPort {
     public ShippingQuoteResult executeForItems(
             String orderId,
             ShipmentAddress address,
-            List<ItemRequest> items,
+            List<ShipmentItem> items,
             BigDecimal goodsSubtotal,
             String currency) {
-        List<ParcelResolver.Item> resolverItems = items.stream()
-                .map(i -> new ParcelResolver.Item(i.skuId(), i.qty()))
-                .toList();
-        List<QuoteShippingCommand.Parcel> parcels = parcelResolver.resolveParcels(resolverItems);
+        List<QuoteShippingCommand.Parcel> parcels = parcelResolver.resolveParcels(items);
         return shipmentService.quote(new QuoteShippingCommand(orderId, address, parcels, goodsSubtotal, currency));
-    }
-
-    public record ItemRequest(String skuId, int qty) {
     }
 }

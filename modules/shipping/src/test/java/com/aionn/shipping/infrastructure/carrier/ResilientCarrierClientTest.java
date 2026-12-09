@@ -5,6 +5,7 @@ import com.aionn.shipping.application.port.out.observability.ShippingMetricsPort
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
@@ -41,7 +42,12 @@ class ResilientCarrierClientTest {
     @BeforeEach
     void setUp() {
         when(retryRegistry.retry("shipping-carrier")).thenReturn(Retry.ofDefaults("shipping-carrier"));
-        when(circuitBreakerRegistry.circuitBreaker("shipping-carrier")).thenReturn(CircuitBreaker.ofDefaults("shipping-carrier"));
+        when(circuitBreakerRegistry.getDefaultConfig())
+                .thenReturn(CircuitBreakerConfig.ofDefaults());
+        when(circuitBreakerRegistry.circuitBreaker(eq("shipping-carrier"), any(CircuitBreakerConfig.class)))
+                .thenReturn(CircuitBreaker.ofDefaults("shipping-carrier"));
+        when(circuitBreakerRegistry.circuitBreaker(eq("shipping-carrier-poll"), any(CircuitBreakerConfig.class)))
+                .thenReturn(CircuitBreaker.ofDefaults("shipping-carrier-poll"));
 
         resilientClient = new ResilientCarrierClient(
                 List.of(delegate),
