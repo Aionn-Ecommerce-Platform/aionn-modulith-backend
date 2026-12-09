@@ -1,6 +1,7 @@
 package com.aionn.ordering.adapter.rest.controller;
 
 import com.aionn.ordering.adapter.rest.dto.request.*;
+import com.aionn.ordering.adapter.rest.support.session.CurrentAdminId;
 import com.aionn.ordering.adapter.rest.dto.response.OrderGroupResponse;
 import com.aionn.ordering.adapter.rest.dto.response.OrderResponse;
 import com.aionn.ordering.adapter.rest.dto.response.MerchantOrderAnalyticsResponse;
@@ -14,7 +15,7 @@ import com.aionn.ordering.application.dto.order.result.OrderPageResult;
 import com.aionn.ordering.application.dto.order.result.PlatformOrderAnalyticsResult;
 import com.aionn.ordering.application.dto.order.result.TopProductResult;
 import com.aionn.ordering.application.port.in.order.*;
-import com.aionn.ordering.application.service.OrderService;
+import com.aionn.ordering.application.port.in.order.GetMerchantOrderStatsQueryPort;
 import com.aionn.platform.web.response.ApiResponse;
 import com.aionn.platform.web.response.PageMetadata;
 import com.aionn.platform.web.support.idempotency.IdempotentRequest;
@@ -52,6 +53,7 @@ public class OrderController {
         private final PlaceOrderGroupInputPort placeOrderGroupInputPort;
         private final ConfirmPreparationInputPort confirmPreparationInputPort;
         private final CancelOrderInputPort cancelOrderInputPort;
+        private final AdminCancelOrderInputPort adminCancelOrderInputPort;
         private final RejectOrderInputPort rejectOrderInputPort;
         private final ChangeShippingInfoInputPort changeShippingInfoInputPort;
     private final ChangeShippingAddressInputPort changeShippingAddressInputPort;
@@ -60,7 +62,7 @@ public class OrderController {
         private final GetOrderInputPort getOrderInputPort;
         private final ListOrdersInputPort listOrdersInputPort;
         private final AdminListOrdersInputPort adminListOrdersInputPort;
-private final OrderService orderService;
+        private final GetMerchantOrderStatsQueryPort getMerchantOrderStatsQueryPort;
         private final GetMerchantOrderAnalyticsInputPort getMerchantOrderAnalyticsInputPort;
         private final GetPlatformOrderAnalyticsInputPort getPlatformOrderAnalyticsInputPort;
         private final GetTopProductsInputPort getTopProductsInputPort;
@@ -68,7 +70,7 @@ private final OrderService orderService;
 
         @PostMapping
         @IdempotentRequest(ttlSeconds = 300)
-        @PreAuthorize("isAuthenticated()")
+        @PreAuthorize("hasAuthority('ROLE_BUYER')")
         @Operation(summary = "Place order")
         public ResponseEntity<ApiResponse<OrderResponse>> place(
                         @CurrentUserId String userId,
@@ -82,7 +84,7 @@ private final OrderService orderService;
 
         @PostMapping("/group")
         @IdempotentRequest(ttlSeconds = 300)
-        @PreAuthorize("isAuthenticated()")
+        @PreAuthorize("hasAuthority('ROLE_BUYER')")
         @Operation(summary = "Place a multi-merchant order group (one payment for all shops)")
         public ResponseEntity<ApiResponse<OrderGroupResponse>> placeGroup(
                         @CurrentUserId String userId,
@@ -117,6 +119,19 @@ private final OrderService orderService;
                 OrderResponse response = dtoMapper.toResponse(
                                 cancelOrderInputPort.execute(dtoMapper.toCancelOrderCommand(orderId, userId, request)));
                 return ResponseEntity.ok(ApiResponse.success(response, "Order cancelled"));
+        }
+
+        @PostMapping("/admin/{orderId}/cancel")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "Admin override cancel")
+        public ResponseEntity<ApiResponse<OrderResponse>> adminCancel(
+                        @CurrentAdminId String adminId,
+                        @PathVariable String orderId,
+                        @Valid @RequestBody CancelOrderRequest request) {
+                OrderResponse response = dtoMapper.toResponse(
+                                adminCancelOrderInputPort.execute(
+                                                dtoMapper.toAdminCancelOrderCommand(orderId, adminId, request)));
+                return ResponseEntity.ok(ApiResponse.success(response, "Order cancelled by admin"));
         }
 
         @PostMapping("/{orderId}/reject")
@@ -160,22 +175,28 @@ private final OrderService orderService;
         }
 
         @PostMapping("/{orderId}/ship")
-        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
         @Operation(summary = "Mark shipped")
         public ResponseEntity<ApiResponse<OrderResponse>> ship(
+                        @CurrentAdminId String adminId,
                         @PathVariable String orderId,
                         @Valid @RequestBody ConfirmShippedRequest request) {
                 OrderResponse response = dtoMapper.toResponse(
-                                confirmShippedInputPort.execute(dtoMapper.toConfirmShippedCommand(orderId, request)));
+                                confirmShippedInputPort.execute(
+                                                dtoMapper.toAdminConfirmShippedCommand(orderId, adminId, request)));
                 return ResponseEntity.ok(ApiResponse.success(response, "Order shipped"));
         }
 
         @PostMapping("/{orderId}/complete")
-        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
         @Operation(summary = "Complete order")
-        public ResponseEntity<ApiResponse<OrderResponse>> complete(@PathVariable String orderId) {
+        public ResponseEntity<ApiResponse<OrderResponse>> complete(
+                        @CurrentAdminId String adminId,
+                        @PathVariable String orderId,
+                        @Valid @RequestBody AdminOrderOverrideRequest request) {
                 OrderResponse response = dtoMapper.toResponse(
-                                confirmDeliveredInputPort.execute(dtoMapper.toConfirmDeliveredCommand(orderId)));
+                                confirmDeliveredInputPort.execute(
+                                                dtoMapper.toAdminConfirmDeliveredCommand(orderId, adminId, request)));
                 return ResponseEntity.ok(ApiResponse.success(response, "Order completed"));
         }
 
@@ -207,7 +228,7 @@ private final OrderService orderService;
         public ResponseEntity<ApiResponse<Map<String, Long>>> merchantOrderStats(
                         @CurrentMerchantId String ownerId) {
                 return ResponseEntity.ok(ApiResponse.success(
-                                orderService.countMerchantOrdersByStatus(ownerId),
+                                getMerchantOrderStatsQueryPort.execute(ownerId),
                                 "Order stats fetched"));
         }
 
@@ -239,10 +260,11 @@ private final OrderService orderService;
         @Operation(summary = "List all orders (platform admin)")
         public ResponseEntity<ApiResponse<List<OrderResponse>>> listForAdmin(
                         @RequestParam(required = false) String status,
+                        @RequestParam(required = false) String merchantId,
                         @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-                OrderPageResult result = adminListOrdersInputPort.execute(status, search, page, size);
+                OrderPageResult result = adminListOrdersInputPort.execute(status, merchantId, search, page, size);
                 List<OrderResponse> responses = result.content().stream()
                                 .map(dtoMapper::toResponse)
                                 .toList();

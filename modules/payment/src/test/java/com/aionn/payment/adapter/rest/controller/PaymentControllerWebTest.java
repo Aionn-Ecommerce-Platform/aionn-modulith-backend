@@ -15,6 +15,7 @@ import com.aionn.payment.adapter.rest.dto.payment.request.RefundRequest;
 import com.aionn.payment.adapter.rest.dto.payment.response.PaymentResponse;
 import com.aionn.payment.adapter.rest.exception.PaymentExceptionHandler;
 import com.aionn.payment.adapter.rest.support.session.CurrentUserIdArgumentResolver;
+import com.aionn.payment.application.dto.common.PageResult;
 import com.aionn.payment.application.dto.payment.command.InitiatePaymentCommand;
 import com.aionn.payment.application.dto.payment.command.RefundPaymentCommand;
 import com.aionn.payment.application.dto.payment.result.PaymentResult;
@@ -61,6 +62,8 @@ class PaymentControllerWebTest {
     @Mock
     private ListPaymentsByOrderInputPort listPaymentsByOrderInputPort;
     @Mock
+    private com.aionn.payment.application.port.in.payment.ListAdminPaymentsInputPort listAdminPaymentsInputPort;
+    @Mock
     private PaymentDtoMapper paymentDtoMapper;
     @Mock
     private OrderQueryPort orderQueryPort;
@@ -76,6 +79,7 @@ class PaymentControllerWebTest {
                 refundPaymentInputPort,
                 getPaymentForUserInputPort,
                 listPaymentsByOrderInputPort,
+                listAdminPaymentsInputPort,
                 paymentDtoMapper,
                 orderQueryPort,
                 merchantQueryPort
@@ -250,6 +254,23 @@ class PaymentControllerWebTest {
                 .andExpect(jsonPath("$.data[0].paymentId").value("pay-4"));
 
         verify(listPaymentsByOrderInputPort).execute("order-9");
+    }
+
+    @Test
+    void adminCanListPaymentsWithFiltersAndPaging() throws Exception {
+        PaymentResult result = sampleResult("pay-admin", "PAID");
+        PaymentResponse response = sampleResponse("pay-admin", "PAID");
+        when(listAdminPaymentsInputPort.execute(any()))
+                .thenReturn(new PageResult<>(List.of(result), 0, 20, 1));
+        when(paymentDtoMapper.toResponses(List.of(result))).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/api/v1/payments/admin")
+                        .param("status", "PAID")
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].paymentId").value("pay-admin"))
+                .andExpect(jsonPath("$.paging.totalElements").value(1));
     }
 
     @Test

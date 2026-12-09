@@ -7,6 +7,7 @@ import com.aionn.inventory.adapter.rest.dto.inventory.request.InitializeStockReq
 import com.aionn.inventory.adapter.rest.dto.inventory.request.ManualAdjustmentRequest;
 import com.aionn.inventory.adapter.rest.dto.inventory.request.TrackBatchAndExpiryRequest;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.InventoryItemResponse;
+import com.aionn.inventory.adapter.rest.dto.inventory.response.InventoryStatsResponse;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.LowStockAlertResponse;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.PublicInventoryItemResponse;
 import com.aionn.inventory.application.dto.analytics.result.LowStockAlertResult;
@@ -18,6 +19,7 @@ import com.aionn.inventory.application.dto.inventory.command.InitializeStockComm
 import com.aionn.inventory.application.dto.inventory.command.ManualAdjustmentCommand;
 import com.aionn.inventory.application.dto.inventory.command.TrackBatchAndExpiryCommand;
 import com.aionn.inventory.application.dto.inventory.result.InventoryItemResult;
+import com.aionn.inventory.application.dto.inventory.result.InventoryWarehouseStatsResult;
 import org.mapstruct.Mapper;
 
 import java.util.List;
@@ -38,6 +40,8 @@ public interface InventoryItemDtoMapper {
     AuditInventoryCommand toAuditInventoryCommand(String ownerId, String skuId, String warehouseId, AuditInventoryRequest request);
 
     InventoryItemResponse toResponse(InventoryItemResult result);
+
+    InventoryStatsResponse toStatsResponse(InventoryWarehouseStatsResult result);
 
     List<InventoryItemResponse> toResponses(List<InventoryItemResult> results);
 

@@ -12,6 +12,7 @@ import com.aionn.promotion.application.port.out.VoucherPersistencePort;
 import com.aionn.promotion.domain.exception.PromotionErrorCode;
 import com.aionn.promotion.domain.exception.PromotionException;
 import com.aionn.promotion.domain.model.PromotionCampaign;
+import com.aionn.promotion.domain.valueobject.CampaignStatus;
 import com.aionn.promotion.domain.valueobject.UserVoucherStatus;
 import java.util.Optional;
 import com.aionn.promotion.domain.model.UserVoucher;
@@ -273,29 +274,84 @@ public class VoucherService {
 
     private UserVoucherResult toResult(UserVoucher userVoucher) {
         UserVoucherResult base = mapper.toResult(userVoucher);
+        Instant now = clock.instant();
         Voucher voucher = voucherPersistencePort.findByCode(userVoucher.getVoucherCode()).orElse(null);
         if (voucher == null) {
-            return base;
+            return copyWithUsability(base, base.voucherDiscountAmount(), base.voucherCurrency(),
+                    base.voucherScope(), base.voucherType(), base.merchantId(), base.voucherValidUntil(),
+                    base.minOrderValue(), base.voucherUsageLimit(), base.voucherUsedCount(),
+                    false, "voucher-not-found");
         }
 
+        PromotionCampaign campaign = voucher.getCampaignId() == null ? null
+                : promotionCampaignPersistencePort.findById(voucher.getCampaignId()).orElse(null);
+
         BigDecimal minOrderValue = voucher.getMinOrderValue();
-        if (voucher.getCampaignId() != null) {
-            BigDecimal campaignMin = promotionCampaignPersistencePort.findById(voucher.getCampaignId())
-                    .map(campaign -> campaign.getCondition().minOrderValue())
-                    .orElse(null);
+        if (campaign != null) {
+            BigDecimal campaignMin = campaign.getCondition().minOrderValue();
             if (campaignMin != null
                     && (minOrderValue == null || campaignMin.compareTo(minOrderValue) > 0)) {
                 minOrderValue = campaignMin;
             }
         }
 
+        String unusableReason = unusableReason(userVoucher, voucher, campaign, now);
+        return copyWithUsability(base, voucher.getDiscountAmount().amount(), voucher.getDiscountAmount().currency(),
+                voucher.getScope().name(), voucher.getType().name(), voucher.getMerchantId(), voucher.getValidUntil(),
+                minOrderValue, voucher.getUsageLimit(), voucher.getUsedCount(),
+                unusableReason == null, unusableReason);
+    }
+
+    private UserVoucherResult copyWithUsability(UserVoucherResult base, BigDecimal voucherDiscountAmount,
+            String voucherCurrency, String voucherScope, String voucherType, String merchantId,
+            Instant voucherValidUntil, BigDecimal minOrderValue, int voucherUsageLimit, int voucherUsedCount,
+            boolean usable, String unusableReason) {
         return new UserVoucherResult(
                 base.userVoucherId(), base.voucherCode(), base.userId(), base.status(),
                 base.reservedOrderId(), base.appliedAmount(), base.currency(), base.claimedAt(),
                 base.reservedAt(), base.reservedExpiresAt(), base.appliedAt(), base.releasedAt(),
-                base.updatedAt(), voucher.getDiscountAmount().amount(), voucher.getDiscountAmount().currency(),
-                voucher.getScope().name(), voucher.getType().name(), voucher.getMerchantId(), voucher.getValidUntil(), minOrderValue,
-                voucher.getUsageLimit(), voucher.getUsedCount());
+                base.updatedAt(), voucherDiscountAmount, voucherCurrency, voucherScope, voucherType,
+                merchantId, voucherValidUntil, minOrderValue, voucherUsageLimit, voucherUsedCount,
+                usable, unusableReason);
+    }
+
+    /**
+     * Explains why a wallet voucher cannot be used right now. The checkout picker hides these so a
+     * user never selects a voucher that will only fail at order placement.
+     */
+    private String unusableReason(UserVoucher userVoucher, Voucher voucher, PromotionCampaign campaign, Instant now) {
+        if (userVoucher.getStatus() == UserVoucherStatus.APPLIED) {
+            return "voucher-already-used";
+        }
+        if (userVoucher.getStatus() == UserVoucherStatus.RESERVED) {
+            return "voucher-reserved";
+        }
+        if (userVoucher.getStatus() == UserVoucherStatus.EXPIRED) {
+            return "voucher-expired";
+        }
+        if (!voucher.isValidNow(now)) {
+            return "voucher-not-usable";
+        }
+        if (voucher.remainingUses() <= 0) {
+            return "voucher-sold-out";
+        }
+        if (campaign != null) {
+            if (!isCampaignWindowOpen(campaign, now)) {
+                return "campaign-not-running";
+            }
+            if (campaign.getBudgetRemaining() != null && !campaign.getBudgetRemaining().isPositive()) {
+                return "campaign-budget-exhausted";
+            }
+        }
+        return null;
+    }
+
+    private boolean isCampaignWindowOpen(PromotionCampaign campaign, Instant now) {
+        CampaignStatus status = campaign.getStatus();
+        if (status != CampaignStatus.RUNNING && status != CampaignStatus.SCHEDULED) {
+            return false;
+        }
+        return !now.isBefore(campaign.getStartDate()) && now.isBefore(campaign.getEndDate());
     }
 
     private PromotionCampaign runningCampaignOrNull(Voucher voucher) {

@@ -22,6 +22,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -87,11 +88,11 @@ class FeedbackPersistenceAdapterTest {
     void findAdminPageUsesStatusQueryWhenStatusProvided() {
         UserFeedbackEntity entity = mock(UserFeedbackEntity.class);
         Feedback feedback = feedback();
-        when(repository.findByStatusOrderByCreatedAtDesc(eq(FeedbackStatus.OPEN), any(PageRequest.class)))
+        when(repository.findAdminPage(eq(FeedbackStatus.OPEN), isNull(), isNull(), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 20), 1));
         when(feedbackDomainMapper.toDomain(entity)).thenReturn(feedback);
 
-        PageResult<Feedback> result = adapter.findAdminPage(FeedbackStatus.OPEN, null, 0, 20);
+        PageResult<Feedback> result = adapter.findAdminPage(FeedbackStatus.OPEN, null, null, 0, 20);
 
         assertThat(result.content()).containsExactly(feedback);
         assertThat(result.page()).isZero();
@@ -103,15 +104,15 @@ class FeedbackPersistenceAdapterTest {
     void findAdminPageUsesUnfilteredQueryAndClampsPaging() {
         UserFeedbackEntity entity = mock(UserFeedbackEntity.class);
         Feedback feedback = feedback();
-        when(repository.findAllByOrderByCreatedAtDesc(any(PageRequest.class)))
+        when(repository.findAdminPage(isNull(), isNull(), isNull(), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 100), 1));
         when(feedbackDomainMapper.toDomain(entity)).thenReturn(feedback);
 
-        PageResult<Feedback> result = adapter.findAdminPage(null, null, -5, 500);
+        PageResult<Feedback> result = adapter.findAdminPage(null, null, null, -5, 500);
 
         assertThat(result.content()).containsExactly(feedback);
         ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
-        verify(repository).findAllByOrderByCreatedAtDesc(captor.capture());
+        verify(repository).findAdminPage(isNull(), isNull(), isNull(), captor.capture());
         assertThat(captor.getValue().getPageNumber()).isZero();
         assertThat(captor.getValue().getPageSize()).isEqualTo(100);
     }

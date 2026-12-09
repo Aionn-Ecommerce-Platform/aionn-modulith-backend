@@ -162,3 +162,15 @@ INSERT INTO vouchers (
     'ORDER_DISCOUNT', 0, NOW(), NOW()
 )
 ON CONFLICT (voucher_code) DO NOTHING;
+
+-- V8.1__add_voucher_min_order.sql
+ALTER TABLE vouchers
+    ADD COLUMN min_order_value NUMERIC(18, 2);
+
+ALTER TABLE vouchers
+    ADD CONSTRAINT chk_vouchers_min_order
+    CHECK (min_order_value IS NULL OR min_order_value >= 0);
+
+-- V8.2__add_voucher_active.sql
+ALTER TABLE vouchers
+    ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE;

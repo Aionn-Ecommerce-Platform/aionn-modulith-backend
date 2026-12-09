@@ -46,7 +46,7 @@ public interface SecurityDtoMapper {
     RegenerateBackupCodesCommand toRegenerateBackupCodesCommand(String userId, String password, String mfaCode,
             String clientIp);
 
-    UnlockAccountCommand toUnlockAccountCommand(String userId);
+    UnlockAccountCommand toUnlockAccountCommand(String adminId, String userId);
 
     PasswordResetResponse toPasswordResetResponse(PasswordResetResult result);
 

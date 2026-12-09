@@ -1,7 +1,7 @@
 package com.aionn.payment.application.service;
 
 import com.aionn.contracts.port.ordering.OrderQueryPort;
-import com.aionn.payment.application.dto.payout.result.CodReconciliationResult;
+import com.aionn.payment.application.dto.common.PageResult;
 import com.aionn.payment.application.port.out.CodReconciliationPersistencePort;
 import com.aionn.payment.domain.exception.PaymentErrorCode;
 import com.aionn.payment.domain.exception.PaymentException;
@@ -116,11 +116,11 @@ class CodReconciliationServiceTest {
         when(codRepo.findById("COD_1")).thenReturn(Optional.of(existing));
         when(codRepo.save(existing)).thenReturn(existing);
 
-        CodReconciliationResult result = service.reconcile("COD_1", BigDecimal.valueOf(120_000),
+        CodReconciliation result = service.reconcile("COD_1", BigDecimal.valueOf(120_000),
                 BigDecimal.valueOf(5_000), "REF_1", "received");
 
-        assertThat(result.status()).isEqualTo(CodReconciliationStatus.REMITTED.name());
-        assertThat(result.netAmount()).isEqualByComparingTo(BigDecimal.valueOf(115_000));
+        assertThat(result.getStatus()).isEqualTo(CodReconciliationStatus.REMITTED);
+        assertThat(result.getNetAmount()).isEqualByComparingTo(BigDecimal.valueOf(115_000));
         verify(settlementService).releaseCod(ORDER_ID);
     }
 
@@ -130,30 +130,32 @@ class CodReconciliationServiceTest {
         when(codRepo.findById("COD_1")).thenReturn(Optional.of(existing));
         when(codRepo.save(existing)).thenReturn(existing);
 
-        CodReconciliationResult result = service.reconcile("COD_1", BigDecimal.valueOf(100_000),
+        CodReconciliation result = service.reconcile("COD_1", BigDecimal.valueOf(100_000),
                 BigDecimal.ZERO, null, "short");
 
-        assertThat(result.status()).isEqualTo(CodReconciliationStatus.MISMATCH.name());
+        assertThat(result.getStatus()).isEqualTo(CodReconciliationStatus.MISMATCH);
         verify(settlementService, never()).releaseCod(anyString());
     }
 
     @Test
-    void listUsesStatusFilterWhenProvided() {
-        when(codRepo.findByStatus("REMITTED")).thenReturn(List.of(cod()));
+    void listPagedUsesStatusFilterWhenProvided() {
+        when(codRepo.search("REMITTED", null, 0, 20)).thenReturn(List.of(cod()));
+        when(codRepo.countSearch("REMITTED", null)).thenReturn(1L);
 
-        List<CodReconciliationResult> rows = service.list("remitted");
+        PageResult<CodReconciliation> rows = service.listPaged("remitted", null, 0, 20);
 
-        assertThat(rows).hasSize(1);
-        verify(codRepo).findByStatus("REMITTED");
-        verify(codRepo, never()).findAll();
+        assertThat(rows.content()).hasSize(1);
+        assertThat(rows.totalElements()).isEqualTo(1);
+        verify(codRepo).search("REMITTED", null, 0, 20);
     }
 
     @Test
-    void listFallsBackToAllWhenStatusIsBlank() {
-        when(codRepo.findAll()).thenReturn(List.of(cod()));
+    void listPagedPassesNullFilterWhenStatusIsBlank() {
+        when(codRepo.search(null, "cod", 0, 20)).thenReturn(List.of(cod()));
+        when(codRepo.countSearch(null, "cod")).thenReturn(1L);
 
-        service.list(" ");
+        service.listPaged(" ", "cod", 0, 20);
 
-        verify(codRepo).findAll();
+        verify(codRepo).search(null, "cod", 0, 20);
     }
 }

@@ -8,15 +8,14 @@ import com.aionn.catalog.domain.exception.CatalogException;
 import com.aionn.catalog.domain.valueobject.MerchantStatus;
 import lombok.Getter;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Getter
 public class Merchant extends AggregateRoot {
-
-    private static final BigDecimal DEFAULT_COMMISSION_RATE = new BigDecimal("0.0500");
 
     private final String merchantId;
     private final String ownerId;
@@ -25,8 +24,12 @@ public class Merchant extends AggregateRoot {
     private String description;
     private String provinceCode;
     private String provinceName;
+    private String businessType;
+    private String taxCode;
+    private String pickupAddress;
+    private String contactPhone;
+    private Instant sellerTermsAcceptedAt;
     private MerchantStatus status;
-    private BigDecimal commissionRate;
     private String stripeAccountId;
     private boolean stripeChargesEnabled;
     private boolean stripePayoutsEnabled;
@@ -41,8 +44,12 @@ public class Merchant extends AggregateRoot {
             String description,
             String provinceCode,
             String provinceName,
+            String businessType,
+            String taxCode,
+            String pickupAddress,
+            String contactPhone,
+            Instant sellerTermsAcceptedAt,
             MerchantStatus status,
-            BigDecimal commissionRate,
             String stripeAccountId,
             boolean stripeChargesEnabled,
             boolean stripePayoutsEnabled,
@@ -55,8 +62,12 @@ public class Merchant extends AggregateRoot {
         this.description = description;
         this.provinceCode = provinceCode;
         this.provinceName = provinceName;
+        this.businessType = businessType;
+        this.taxCode = taxCode;
+        this.pickupAddress = pickupAddress;
+        this.contactPhone = contactPhone;
+        this.sellerTermsAcceptedAt = sellerTermsAcceptedAt;
         this.status = status;
-        this.commissionRate = commissionRate != null ? commissionRate : DEFAULT_COMMISSION_RATE;
         this.stripeAccountId = stripeAccountId;
         this.stripeChargesEnabled = stripeChargesEnabled;
         this.stripePayoutsEnabled = stripePayoutsEnabled;
@@ -64,10 +75,33 @@ public class Merchant extends AggregateRoot {
         this.updatedAt = updatedAt;
     }
 
-    public static Merchant register(String merchantId, String ownerId, String name, BigDecimal commissionRate, Clock clock) {
+    public static Merchant register(
+            String merchantId,
+            String ownerId,
+            String name,
+            Clock clock) {
+        return register(merchantId, ownerId, name, null, null, null,
+                "INDIVIDUAL", null, null, null, clock.instant(), clock);
+    }
+
+    public static Merchant register(
+            String merchantId,
+            String ownerId,
+            String name,
+            String description,
+            String provinceCode,
+            String provinceName,
+            String businessType,
+            String taxCode,
+            String pickupAddress,
+            String contactPhone,
+            Instant sellerTermsAcceptedAt,
+            Clock clock) {
         Instant now = clock.instant();
-        Merchant merchant = new Merchant(merchantId, ownerId, name, null, null, null, null,
-                MerchantStatus.PENDING, commissionRate, null, false, false, now, now);
+        Merchant merchant = new Merchant(
+                merchantId, ownerId, name, null, description, provinceCode, provinceName,
+                businessType, taxCode, pickupAddress, contactPhone, sellerTermsAcceptedAt,
+                MerchantStatus.PENDING, null, false, false, now, now);
         merchant.registerEvent(new MerchantEvents.MerchantRegistered(
                 merchantId, ownerId, name, MerchantStatus.PENDING.name(), now));
         return merchant;
@@ -81,15 +115,6 @@ public class Merchant extends AggregateRoot {
     public void updateStripeCapabilities(boolean chargesEnabled, boolean payoutsEnabled, Clock clock) {
         this.stripeChargesEnabled = chargesEnabled;
         this.stripePayoutsEnabled = payoutsEnabled;
-        this.updatedAt = clock.instant();
-    }
-
-    public void updateCommissionRate(BigDecimal newRate, Clock clock) {
-        Guard.require(newRate != null && newRate.signum() >= 0
-                && newRate.compareTo(BigDecimal.ONE) <= 0,
-                () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
-                        "commission rate must be between 0 and 1"));
-        this.commissionRate = newRate;
         this.updatedAt = clock.instant();
     }
 
@@ -131,6 +156,38 @@ public class Merchant extends AggregateRoot {
         this.status = MerchantStatus.CLOSED;
         this.updatedAt = clock.instant();
         registerEvent(new MerchantEvents.MerchantClosed(merchantId, reason, updatedAt, updatedAt));
+    }
+
+    /**
+     * Fields a seller must complete before the storefront may go live.
+     *
+     * <p>Registration already collects these, but legacy or seeded records can
+     * miss them. Keeping the rule on the aggregate lets activation and any
+     * future publish gate share one definition.
+     */
+    public List<String> missingOnboardingFields() {
+        List<String> missing = new ArrayList<>();
+        if (isBlank(pickupAddress)) {
+            missing.add("pickupAddress");
+        }
+        if (isBlank(contactPhone)) {
+            missing.add("contactPhone");
+        }
+        if (sellerTermsAcceptedAt == null) {
+            missing.add("sellerTerms");
+        }
+        if (!"INDIVIDUAL".equals(businessType) && isBlank(taxCode)) {
+            missing.add("taxCode");
+        }
+        return List.copyOf(missing);
+    }
+
+    public boolean isOnboardingComplete() {
+        return missingOnboardingFields().isEmpty();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private void ensureTransitionAllowed(MerchantStatus next) {

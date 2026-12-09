@@ -48,7 +48,18 @@ public interface PaymentProviderClient {
                         BigDecimal amount,
                         String currency,
                         String reason,
-                        String idempotencyKey) {
+                        String idempotencyKey,
+                        java.time.Instant transactionDate) {
+
+                public RefundRequest(
+                                String paymentId,
+                                String transactionNo,
+                                BigDecimal amount,
+                                String currency,
+                                String reason,
+                                String idempotencyKey) {
+                        this(paymentId, transactionNo, amount, currency, reason, idempotencyKey, null);
+                }
         }
 
         record Refund(boolean accepted, String refundTransactionNo, String declineReason) {

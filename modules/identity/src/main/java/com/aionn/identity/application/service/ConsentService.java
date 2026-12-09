@@ -35,13 +35,13 @@ public class ConsentService {
 
     public ConsentResult agreeTerms(String userId, String version, String ipAddress) {
         log.info("Recording terms consent for user: {}, version: {}", userId, version);
-        return appendDecision(userId, ConsentType.TERMS,
+        return appendDecision(userId, ConsentType.TERMS_OF_SERVICE,
                 requireCurrentVersion(version, consentPolicy.termsVersion()), ipAddress, true);
     }
 
     public ConsentResult agreePrivacy(String userId, String version, String ipAddress) {
         log.info("Recording privacy consent for user: {}, version: {}", userId, version);
-        return appendDecision(userId, ConsentType.PRIVACY,
+        return appendDecision(userId, ConsentType.PRIVACY_POLICY,
                 requireCurrentVersion(version, consentPolicy.privacyVersion()), ipAddress, true);
     }
 

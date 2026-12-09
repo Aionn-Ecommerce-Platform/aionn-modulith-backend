@@ -11,6 +11,8 @@ import com.aionn.identity.adapter.rest.dto.admin.response.UserSummaryResponse;
 import com.aionn.identity.adapter.rest.exception.IdentityExceptionHandler;
 import com.aionn.identity.adapter.rest.mapper.admin.AdminUserDtoMapper;
 import com.aionn.identity.adapter.rest.mapper.security.SecurityDtoMapper;
+import com.aionn.identity.adapter.rest.support.MockAuthenticationArgumentResolver;
+import com.aionn.identity.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.identity.application.dto.admin.command.RemoveUserRolesCommand;
 import com.aionn.identity.application.dto.admin.command.UpdateUserRolesCommand;
 import com.aionn.identity.application.dto.admin.command.UpdateUserStatusCommand;
@@ -33,6 +35,7 @@ import com.aionn.identity.domain.valueobject.UserStatus;
 import com.aionn.platform.web.response.PageMetadata;
 import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
 import com.aionn.platform.infrastructure.web.ClientIpResolver;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +43,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -87,10 +93,23 @@ class AdminUserControllerWebTest {
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new IdentityExceptionHandler())
+                                .addInterceptors(new MockSecurityInterceptor())
                                 .setMessageConverters(new JacksonJsonHttpMessageConverter(
                                                 JacksonMapperFactory.create()))
-                                .setCustomArgumentResolvers(new ClientIpArgumentResolver(new ClientIpResolver()))
+                                .setCustomArgumentResolvers(
+                                                new ClientIpArgumentResolver(new ClientIpResolver()),
+                                                new MockAuthenticationArgumentResolver())
                                 .build();
+
+                SecurityContextHolder.getContext().setAuthentication(
+                                new UsernamePasswordAuthenticationToken(
+                                                "admin-1", "n/a",
+                                                List.of(new SimpleGrantedAuthority("ROLE_SYSTEM_ADMIN"))));
+        }
+
+        @AfterEach
+        void tearDown() {
+                SecurityContextHolder.clearContext();
         }
 
         @Test
@@ -255,9 +274,11 @@ class AdminUserControllerWebTest {
         void updateStatusChangesUserStatus() throws Exception {
                 UserStatusResult result = new UserStatusResult("SUSPENDED");
                 UserStatusResponse response = new UserStatusResponse(UserStatus.SUSPENDED);
-                UpdateUserStatusCommand command = new UpdateUserStatusCommand("user-1", UserStatus.SUSPENDED);
+                UpdateUserStatusCommand command = new UpdateUserStatusCommand(
+                                "admin-1", "user-1", UserStatus.SUSPENDED);
 
-                when(adminUserDtoMapper.toUpdateStatusCommand(eq("user-1"), any(UpdateUserStatusRequest.class)))
+                when(adminUserDtoMapper.toUpdateStatusCommand(
+                                eq("admin-1"), eq("user-1"), any(UpdateUserStatusRequest.class)))
                                 .thenReturn(command);
                 when(updateUserStatusInputPort.execute(command)).thenReturn(result);
                 when(adminUserDtoMapper.toStatusResponse(result)).thenReturn(response);
@@ -288,8 +309,8 @@ class AdminUserControllerWebTest {
 
         @Test
         void unlockAccountUnlocksLockedUser() throws Exception {
-                when(securityDtoMapper.toUnlockAccountCommand("user-1"))
-                                .thenReturn(new UnlockAccountCommand("user-1"));
+                when(securityDtoMapper.toUnlockAccountCommand("admin-1", "user-1"))
+                                .thenReturn(new UnlockAccountCommand("admin-1", "user-1"));
                 doNothing().when(unlockAccountInputPort).execute(any(UnlockAccountCommand.class));
 
                 mockMvc.perform(post("/api/v1/admin/users/unlock")

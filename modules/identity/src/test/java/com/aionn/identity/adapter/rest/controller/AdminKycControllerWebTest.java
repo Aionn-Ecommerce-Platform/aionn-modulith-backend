@@ -72,13 +72,13 @@ class AdminKycControllerWebTest {
     private static KycResult sampleResult(String status) {
         Instant now = Instant.now();
         return new KycResult("kyc-1", "user-1", "ID_CARD", null, status,
-                "sumsub", null, "basic-kyc-level", null, null, null, null, null, now, null);
+                "shufti", null, null, null, null, null, null, now, null, null, null);
     }
 
     private static KycResponse sampleResponse(String status) {
         Instant now = Instant.now();
         return new KycResponse("kyc-1", "user-1", "ID_CARD", null, status,
-                "sumsub", null, "basic-kyc-level", null, null, null, null, null, now, null);
+                "shufti", null, null, null, null, null, null, now, null, null, null);
     }
 
     @Test

@@ -14,7 +14,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +41,7 @@ class CatalogMerchantQueryAdapterTest {
 
     @Test
     void findMerchantIdByOwnerIdReturnsIdWhenPresent() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(merchantPersistencePort.findByOwnerId("owner-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.findMerchantIdByOwnerId("owner-1")).contains("m-1");
@@ -56,7 +55,7 @@ class CatalogMerchantQueryAdapterTest {
 
     @Test
     void findOwnerIdByMerchantIdReturnsOwner() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.findOwnerIdByMerchantId("m-1")).contains("owner-1");
@@ -69,22 +68,8 @@ class CatalogMerchantQueryAdapterTest {
     }
 
     @Test
-    void findCommissionRateReturnsRateWhenMerchantExists() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.0750"), FIXED);
-        when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
-
-        assertThat(adapter.findCommissionRate("m-1")).contains(new BigDecimal("0.0750"));
-    }
-
-    @Test
-    void findCommissionRateReturnsEmptyForBlankInput() {
-        assertThat(adapter.findCommissionRate(null)).isEmpty();
-        assertThat(adapter.findCommissionRate("")).isEmpty();
-    }
-
-    @Test
     void findStripeConnectInfoReturnsEmptyWhenNoStripeAccount() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.findStripeConnectInfo("m-1")).isEmpty();
@@ -92,7 +77,7 @@ class CatalogMerchantQueryAdapterTest {
 
     @Test
     void findStripeConnectInfoReturnsInfoWhenLinked() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         merchant.linkStripeAccount("acct_test", FIXED);
         merchant.updateStripeCapabilities(true, false, FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
@@ -107,7 +92,7 @@ class CatalogMerchantQueryAdapterTest {
 
     @Test
     void saveStripeAccountIdPersistsChanges() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         adapter.saveStripeAccountId("m-1", "acct_test");
@@ -129,7 +114,7 @@ class CatalogMerchantQueryAdapterTest {
 
     @Test
     void updateStripeCapabilitiesPersistsChanges() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         merchant.linkStripeAccount("acct_test", FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 

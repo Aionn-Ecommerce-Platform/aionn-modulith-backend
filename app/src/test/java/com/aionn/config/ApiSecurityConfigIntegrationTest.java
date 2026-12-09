@@ -20,6 +20,7 @@ import com.aionn.identity.infrastructure.security.web.BearerAuthenticationFilter
 import com.aionn.platform.infrastructure.outbox.OutboxDeadLetterService;
 import com.aionn.ucp.adapter.rest.controller.DiscoveryController;
 import com.aionn.ucp.adapter.rest.controller.UcpOrderController;
+import com.aionn.ucp.adapter.rest.support.UcpCallerResolver;
 import com.aionn.ucp.application.order.UcpOrderApplicationService;
 import com.aionn.ucp.infrastructure.schema.PinnedBusinessProfileValidator;
 import java.util.List;
@@ -65,6 +66,9 @@ class ApiSecurityConfigIntegrationTest {
 
         @MockitoBean
         private UcpOrderApplicationService ucpOrderApplicationService;
+
+        @MockitoBean
+        private UcpCallerResolver ucpCallerResolver;
 
         @Test
         void unmatchedRequestRequiresAuthenticationAndReceivesSecurityHeaders() throws Exception {

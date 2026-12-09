@@ -279,3 +279,53 @@ CREATE INDEX idx_collections_active_order ON collections(active, display_order);
 CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE INDEX idx_products_slug ON products(slug);
+
+-- V2.1__add_item_level_reviews.sql
+ALTER TABLE product_reviews
+    ADD COLUMN sku_id VARCHAR(50);
+
+DROP INDEX IF EXISTS uq_reviews_user_product;
+
+CREATE UNIQUE INDEX uq_reviews_user_order_sku
+    ON product_reviews (user_id, order_id, sku_id)
+    WHERE order_id IS NOT NULL AND sku_id IS NOT NULL;
+
+CREATE INDEX idx_reviews_order_sku
+    ON product_reviews (order_id, sku_id);
+
+-- V2.2__add_product_description.sql
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS description TEXT;
+
+ALTER TABLE product_translations
+    ADD COLUMN IF NOT EXISTS description TEXT;
+
+-- Existing rows only had the shared ai_description field. Keep old products
+-- readable on the storefront until merchants fill in the new description.
+UPDATE products
+   SET description = ai_description
+ WHERE description IS NULL
+   AND ai_description IS NOT NULL;
+
+UPDATE product_translations
+   SET description = ai_description
+ WHERE description IS NULL
+   AND ai_description IS NOT NULL;
+
+-- V2.3__product_soft_delete.sql
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS deleted_from_status VARCHAR(20);
+
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
+-- V2.5__merchant_onboarding_fields.sql
+-- Seller onboarding now collects business identity and pickup information in
+-- addition to the shop name.
+
+ALTER TABLE merchants
+    ADD COLUMN business_type VARCHAR(20) NOT NULL DEFAULT 'INDIVIDUAL',
+    ADD COLUMN tax_code VARCHAR(50),
+    ADD COLUMN pickup_address TEXT,
+    ADD COLUMN contact_phone VARCHAR(30),
+    ADD COLUMN seller_terms_accepted_at TIMESTAMPTZ;

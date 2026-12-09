@@ -5,7 +5,7 @@
 # Scope note: shipment creation requires ROLE_MERCHANT (granted only through the
 # admin role endpoint) and register/label call the live GHN carrier. Neither is
 # reachable from a self-service smoke run, so this script covers the quote path
-# (served from the seeded shipping_rates table), read endpoints and authz guards.
+# (served by the live GHN fee API), read endpoints and authz guards.
 
 set -euo pipefail
 
@@ -115,28 +115,16 @@ ACCESS_TOKEN=$(json_field "$complete_resp" "accessToken")
 [ -n "$ACCESS_TOKEN" ] || fail "accessToken missing from registration response"
 ok "E2E user authenticated"
 
-# --- 2. Quote from the seeded rate table -------------------------------------
-step "2. Quote shipping fee from configured zone rates"
+# --- 2. Quote live GHN fee ---------------------------------------------------
+step "2. Quote shipping fee via the GHN carrier"
 ORDER_ID="ORD-E2E-SHIP-$SUFFIX"
-
-hn_resp=$(http_call POST /api/v1/shipping/shipments/quote 200 "$ACCESS_TOKEN" "$(quote_body "$ORDER_ID" 'VN-HN')")
-HN_FEE=$(json_field_num "$hn_resp" "fee")
-HN_SOURCE=$(json_field "$hn_resp" "source")
-HN_ZONE=$(json_field "$hn_resp" "zoneCode")
-[ "$HN_SOURCE" = "configured-rate" ] || fail "expected source configured-rate, got '$HN_SOURCE'"
-[ "$HN_ZONE" = "VN-HN" ] || fail "expected zoneCode VN-HN, got '$HN_ZONE'"
-case "$HN_FEE" in 30000|30000.0|30000.00) ;; *) fail "expected VN-HN fee 30000, got '$HN_FEE'" ;; esac
-ok "VN-HN quote resolved from configured rate (fee=$HN_FEE)"
 
 sg_resp=$(http_call POST /api/v1/shipping/shipments/quote 200 "$ACCESS_TOKEN" "$(quote_body "$ORDER_ID" 'VN-SG')")
 SG_FEE=$(json_field_num "$sg_resp" "fee")
-case "$SG_FEE" in 35000|35000.0|35000.00) ;; *) fail "expected VN-SG fee 35000, got '$SG_FEE'" ;; esac
-ok "VN-SG quote resolved from configured rate (fee=$SG_FEE)"
-
-dn_resp=$(http_call POST /api/v1/shipping/shipments/quote 200 "$ACCESS_TOKEN" "$(quote_body "$ORDER_ID" 'VN-DN')")
-DN_FEE=$(json_field_num "$dn_resp" "fee")
-case "$DN_FEE" in 40000|40000.0|40000.00) ;; *) fail "expected VN-DN fee 40000, got '$DN_FEE'" ;; esac
-ok "VN-DN quote resolved from configured rate (fee=$DN_FEE)"
+SG_SOURCE=$(json_field "$sg_resp" "source")
+[ "$SG_SOURCE" = "carrier" ] || fail "expected source carrier, got '$SG_SOURCE'"
+case "$SG_FEE" in ""|0|0.0|0.00) fail "expected a positive GHN fee, got '$SG_FEE'" ;; esac
+ok "VN-SG quote resolved from GHN (fee=$SG_FEE)"
 
 # --- 3. Validation and authorization guards ----------------------------------
 step "3. Validation and authorization guards"

@@ -4,6 +4,7 @@ import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.infrastructure.persistence.entity.WarehouseEntity;
 import com.aionn.inventory.infrastructure.persistence.mapper.WarehouseDomainMapper;
 import com.aionn.inventory.infrastructure.persistence.repository.WarehouseRepository;
+import com.aionn.contracts.port.catalog.MerchantDirectoryQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,6 +32,8 @@ class WarehousePersistenceAdapterTest {
     private WarehouseRepository jpa;
     @Mock
     private WarehouseDomainMapper mapper;
+    @Mock
+    private MerchantDirectoryQueryPort merchantDirectoryQueryPort;
 
     @InjectMocks
     private WarehousePersistenceAdapter adapter;

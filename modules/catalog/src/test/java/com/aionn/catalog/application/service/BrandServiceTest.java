@@ -178,8 +178,9 @@ class BrandServiceTest {
     @Test
     void listReturnsPagedResults() {
         Brand brand = Brand.create(BRAND_ID, "Acme", null, null, FIXED);
-        when(brandPersistencePort.list(any(OffsetPagination.class))).thenReturn(List.of(brand));
-        when(brandPersistencePort.count()).thenReturn(1L);
+        when(brandPersistencePort.list(any(OffsetPagination.class), any(), any()))
+                .thenReturn(List.of(brand));
+        when(brandPersistencePort.count(any(), any())).thenReturn(1L);
 
         PageResult<Brand> page = brandService.list(OffsetPagination.of(0, 20));
 

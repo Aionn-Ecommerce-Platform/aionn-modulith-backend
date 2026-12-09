@@ -28,6 +28,13 @@ notification:
     locale: ${NOTIFICATION_DEFAULT_LOCALE:vi-VN}
     english-locale: ${NOTIFICATION_ENGLISH_LOCALE:en-US}
 
+  rate-limit:
+    enabled: ${NOTIFICATION_RATE_LIMIT_ENABLED:true}
+    email-per-minute: ${NOTIFICATION_RATE_LIMIT_EMAIL_PER_MINUTE:60}
+    sms-per-minute: ${NOTIFICATION_RATE_LIMIT_SMS_PER_MINUTE:60}
+    push-per-minute: ${NOTIFICATION_RATE_LIMIT_PUSH_PER_MINUTE:60}
+    in-app-per-minute: ${NOTIFICATION_RATE_LIMIT_IN_APP_PER_MINUTE:60}
+
   email:
     provider: ${NOTIFICATION_EMAIL_PROVIDER:logging}
     from: ${NOTIFICATION_EMAIL_FROM:}

@@ -100,7 +100,7 @@ class VoucherControllerWebTest {
                                 null, "VND",
                                 now, null, null, null, null, now,
                                 new BigDecimal("50000"), "VND", "PLATFORM", "ORDER_DISCOUNT", null,
-                                now.plusSeconds(86400), null, 100, 0);
+                                now.plusSeconds(86400), null, 100, 0, true, null);
         }
 
         @Test
@@ -112,7 +112,8 @@ class VoucherControllerWebTest {
                                 .andExpect(status().isCreated())
                                 .andExpect(jsonPath("$.data.voucherCode").value("V-1"))
                                 .andExpect(jsonPath("$.data.status").value("CLAIMED"))
-                                .andExpect(jsonPath("$.data.voucherType").value("ORDER_DISCOUNT"));
+                                .andExpect(jsonPath("$.data.voucherType").value("ORDER_DISCOUNT"))
+                                .andExpect(jsonPath("$.data.usable").value(true));
 
                 verify(claimVoucherInputPort).execute(any(VoucherCommands.ClaimVoucher.class));
         }

@@ -22,6 +22,8 @@ public interface UserVoucherResultMapper {
     @Mapping(target = "minOrderValue", ignore = true)
     @Mapping(target = "voucherUsageLimit", ignore = true)
     @Mapping(target = "voucherUsedCount", ignore = true)
+    @Mapping(target = "usable", ignore = true)
+    @Mapping(target = "unusableReason", ignore = true)
     UserVoucherResult toResult(UserVoucher userVoucher);
 
     List<UserVoucherResult> toResults(List<UserVoucher> userVouchers);

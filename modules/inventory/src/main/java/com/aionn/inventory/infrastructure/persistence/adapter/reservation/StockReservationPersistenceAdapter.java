@@ -1,10 +1,12 @@
 package com.aionn.inventory.infrastructure.persistence.adapter.reservation;
 
 import com.aionn.inventory.application.port.out.StockReservationPersistencePort;
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.domain.model.StockReservation;
 import com.aionn.inventory.infrastructure.persistence.entity.StockReservationEntity;
 import com.aionn.inventory.infrastructure.persistence.mapper.StockReservationDomainMapper;
 import com.aionn.inventory.infrastructure.persistence.repository.StockReservationRepository;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
@@ -50,6 +52,22 @@ public class StockReservationPersistenceAdapter implements StockReservationPersi
         return jpa.findExpired(now, PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(mapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public PageResult<StockReservation> search(String status, String search, OffsetPagination pagination) {
+        String normalizedStatus = status == null || status.isBlank() ? null : status.trim();
+        String normalizedSearch = search == null || search.isBlank()
+                ? null
+                : "%" + search.trim().toLowerCase() + "%";
+        var page = jpa.search(normalizedStatus, normalizedSearch,
+                PageRequest.of(pagination.page(), pagination.size()));
+        return new PageResult<>(
+                page.stream().map(mapper::toDomain).toList(),
+                pagination.page(),
+                pagination.size(),
+                page.getNumberOfElements(),
+                page.getTotalElements());
     }
 }
 

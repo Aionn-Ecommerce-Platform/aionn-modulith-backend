@@ -14,6 +14,7 @@ final class GhnStubServer implements AutoCloseable {
 
     private final HttpServer server;
     private final Map<String, Response> responses = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, String>> bodyResponses = new ConcurrentHashMap<>();
     private final Map<String, String> receivedBodies = new ConcurrentHashMap<>();
     private final Map<String, Map<String, String>> receivedHeaders = new ConcurrentHashMap<>();
     private final Map<String, Integer> hitCounts = new ConcurrentHashMap<>();
@@ -28,8 +29,10 @@ final class GhnStubServer implements AutoCloseable {
             GhnStubServer stub = new GhnStubServer(http);
             http.createContext("/", exchange -> {
                 String path = exchange.getRequestURI().getPath();
+                String body;
                 try (InputStream in = exchange.getRequestBody()) {
-                    stub.receivedBodies.put(path, new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                    body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                    stub.receivedBodies.put(path, body);
                 }
                 Map<String, String> headers = new LinkedHashMap<>();
                 exchange.getRequestHeaders()
@@ -37,8 +40,9 @@ final class GhnStubServer implements AutoCloseable {
                 stub.receivedHeaders.put(path, headers);
                 stub.hitCounts.merge(path, 1, Integer::sum);
 
-                Response response = stub.responses.getOrDefault(path,
-                        new Response(404, "{\"code\":404,\"message\":\"no stub for " + path + "\"}"));
+                Response response = stub.bodyResponseFor(path, body)
+                        .orElseGet(() -> stub.responses.getOrDefault(path,
+                                new Response(404, "{\"code\":404,\"message\":\"no stub for " + path + "\"}")));
                 byte[] payload = response.body().getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(response.status(), payload.length);
@@ -59,6 +63,23 @@ final class GhnStubServer implements AutoCloseable {
     GhnStubServer stub(String path, int status, String body) {
         responses.put(path, new Response(status, body));
         return this;
+    }
+
+    GhnStubServer stubForBody(String path, String bodyContains, String body) {
+        bodyResponses.computeIfAbsent(path, ignored -> new ConcurrentHashMap<>())
+                .put(bodyContains, body);
+        return this;
+    }
+
+    private java.util.Optional<Response> bodyResponseFor(String path, String body) {
+        Map<String, String> variants = bodyResponses.get(path);
+        if (variants == null || body == null) {
+            return java.util.Optional.empty();
+        }
+        return variants.entrySet().stream()
+                .filter(entry -> body.contains(entry.getKey()))
+                .map(entry -> new Response(200, entry.getValue()))
+                .findFirst();
     }
 
     String baseUrl() {

@@ -18,5 +18,9 @@ public interface BrandPersistencePort {
 
     List<Brand> list(OffsetPagination pagination);
 
+    List<Brand> list(OffsetPagination pagination, String search, String status);
+
     long count();
+
+    long count(String search, String status);
 }

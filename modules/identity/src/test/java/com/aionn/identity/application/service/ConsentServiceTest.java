@@ -73,7 +73,7 @@ class ConsentServiceTest {
         ArgumentCaptor<UserConsent> captor = ArgumentCaptor.forClass(UserConsent.class);
         verify(consentPersistencePort).append(captor.capture());
         UserConsent persisted = captor.getValue();
-        assertThat(persisted.getConsentType()).isEqualTo(ConsentType.TERMS);
+        assertThat(persisted.getConsentType()).isEqualTo(ConsentType.TERMS_OF_SERVICE);
         assertThat(persisted.getVersion()).isEqualTo("v1");
         assertThat(persisted.getUserId()).isEqualTo(USER_ID);
         assertThat(persisted.getAgreedAt()).isEqualTo(FIXED_NOW);
@@ -131,7 +131,7 @@ class ConsentServiceTest {
     @Test
     void listMyDelegatesToPort() {
         when(userPersistencePort.findById(USER_ID)).thenReturn(Optional.of(activeUser()));
-        ConsentResult one = new ConsentResult("c1", USER_ID, "TERMS", "v1", true,
+        ConsentResult one = new ConsentResult("c1", USER_ID, "TERMS_OF_SERVICE", "v1", true,
                 Instant.now(), null, "1.1.1.1");
         when(consentPersistencePort.findHistory(USER_ID)).thenReturn(List.of(one));
 

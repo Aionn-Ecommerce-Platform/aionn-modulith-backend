@@ -16,6 +16,6 @@ public class UpdateGlobalCommissionRateUseCase implements UpdateGlobalCommission
 
     @Override
     public void execute(UpdateGlobalCommissionRateCommand command) {
-        catalogSettingsPort.updateDefaultCommissionRate(command.defaultCommissionRate());
+        catalogSettingsPort.updatePlatformCommissionRate(command.platformCommissionRate());
     }
 }

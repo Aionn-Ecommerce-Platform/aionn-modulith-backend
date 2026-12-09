@@ -10,6 +10,7 @@ import com.aionn.chat.application.port.out.MessagePersistencePort;
 import com.aionn.chat.domain.exception.ChatErrorCode;
 import com.aionn.chat.domain.exception.ChatException;
 import com.aionn.chat.domain.model.Conversation;
+import com.aionn.chat.domain.valueobject.ConversationScope;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.contracts.port.identity.SupportAgentQueryPort;
 import com.aionn.sharedkernel.application.port.EventPublisher;
@@ -124,8 +125,9 @@ public class ConversationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ConversationResult> listForUser(String userId, boolean includeArchived, String search, int limit) {
-        List<Conversation> conversations = participantConversations(userId, includeArchived, search, limit);
+    public List<ConversationResult> listForUser(String userId, boolean includeArchived, String search, int limit,
+            ConversationScope scope) {
+        List<Conversation> conversations = participantConversations(userId, includeArchived, search, limit, scope);
         Map<String, String> participantByConversation = new LinkedHashMap<>();
         Map<String, MessagePersistencePort.UnreadWindow> windows = unreadWindows(userId, conversations,
                 participantByConversation);
@@ -153,9 +155,9 @@ public class ConversationService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Long> getUnreadCounts(String userId) {
+    public Map<String, Long> getUnreadCounts(String userId, ConversationScope scope) {
         List<Conversation> conversations = participantConversations(userId, false, null,
-                conversationPolicy.unreadScanLimit());
+                conversationPolicy.unreadScanLimit(), scope);
         Map<String, String> participantByConversation = new LinkedHashMap<>();
         Map<String, MessagePersistencePort.UnreadWindow> windows = unreadWindows(userId, conversations,
                 participantByConversation);
@@ -183,10 +185,22 @@ public class ConversationService {
     }
 
     private List<Conversation> participantConversations(String userId, boolean includeArchived, String search,
-            int limit) {
+            int limit, ConversationScope scope) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
+        if (scope == ConversationScope.BUYER) {
+            return conversationPersistencePort.findByBuyer(userId, includeArchived, normalizedSearch, limit);
+        }
+        if (scope == ConversationScope.MERCHANT) {
+            String merchantId = participantResolver.merchantIdOrNull(userId);
+            if (merchantId == null) {
+                return List.of();
+            }
+            return conversationPersistencePort.findByMerchant(
+                    merchantId, userId, includeArchived, normalizedSearch, limit);
+        }
         String merchantId = participantResolver.merchantIdOrNull(userId);
         return conversationPersistencePort.findByParticipant(userId, merchantId, includeArchived,
-                search == null || search.isBlank() ? null : search.trim(), limit);
+                normalizedSearch, limit);
     }
 
     private Conversation required(String conversationId) {

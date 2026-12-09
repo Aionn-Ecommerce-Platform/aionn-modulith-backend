@@ -148,7 +148,7 @@ class ProductServiceTest {
                 lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation ->
                                 ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
                 Merchant activeMerchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme",
-                                new BigDecimal("0.05"), FIXED);
+                                FIXED);
                 activeMerchant.activate(ADMIN_ID, "test", FIXED);
                 lenient().when(merchantPersistencePort.findById(MERCHANT_ID))
                                 .thenReturn(Optional.of(activeMerchant));
@@ -256,7 +256,7 @@ class ProductServiceTest {
 
         @Test
         void createPersistsAndPublishes() {
-                Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+                Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", FIXED);
                 merchant.activate(ADMIN_ID, "test", FIXED);
                 when(merchantPersistencePort.findById(MERCHANT_ID)).thenReturn(Optional.of(merchant));
                 when(productPersistencePort.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));

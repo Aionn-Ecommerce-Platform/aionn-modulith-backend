@@ -2396,7 +2396,7 @@ INSERT INTO social_accounts
     (social_account_id, user_id, provider, provider_user_id, created_at)
 SELECT '01M9SOC' || lpad(b.rn::text, 19, '0'),
        b.user_id,
-       CASE WHEN b.rn % 2 = 0 THEN 'GOOGLE' ELSE 'FACEBOOK' END,
+       'GOOGLE',
        'social-demo-' || b.rn,
        NOW() - make_interval(days => (b.rn * 4)::int)
   FROM buyers b

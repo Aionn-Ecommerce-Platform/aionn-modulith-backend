@@ -114,8 +114,9 @@ sequenceDiagram
   - `GET /ucp/v1/identity/links/{platformId}/{platformSubject}`: Query link status.
   - `DELETE /ucp/v1/identity/links/{platformId}/{platformSubject}`: Revoke link.
 - **Controller**: [`UcpIdentityController`](../../modules/ucp/src/main/java/com/aionn/ucp/adapter/rest/controller/UcpIdentityController.java)
-- **Port**: `UcpIdentityLinkPort` (backed by [`InMemoryUcpIdentityLinkAdapter`](../../modules/ucp/src/main/java/com/aionn/ucp/infrastructure/adapter/InMemoryUcpIdentityLinkAdapter.java))
+- **Port**: `UcpIdentityLinkPort` (durable `JpaUcpIdentityLinkAdapter` is primary; the in-memory adapter remains for tests)
 - **Security**: IDOR protection ensures callers can only manipulate links authorized for their authenticated subject context.
+- **Consumption**: Cart, checkout and order requests resolve the linked customer via [`UcpCallerResolver`](../../modules/ucp/src/main/java/com/aionn/ucp/adapter/rest/support/UcpCallerResolver.java). A platform credential sends `X-UCP-Subject`; the platform id is always taken from the credential, never from the header.
 
 ### Flow 3: Catalog Search & Lookup
 
@@ -193,6 +194,46 @@ Internal system exceptions are never exposed to external clients. All errors are
   "correlation_id": "c61b0a88-d635-47e8-b648-5c1cfdcaec57"
 }
 ```
+
+### Authentication, Scopes & Identity Resolution
+
+Every protected UCP request (everything except discovery and `catalog.*`) passes through
+[`UcpAgentAuthenticationFilter`](../../modules/ucp/src/main/java/com/aionn/ucp/adapter/rest/filter/UcpAgentAuthenticationFilter.java):
+
+1. **Buyer JWT** (existing `BearerAuthenticationFilter`): the principal is the Aionn customer.
+2. **Agent API key** (`X-UCP-Api-Key`): resolved through the `AgentCredentialPort`, implemented by
+   `modules/identity` against `agent_identities` (SHA-256 key hash, `ACTIVE` status, expiry). The
+   agent authenticates **as its owner**, so a cart/checkout/order always belongs to a real customer.
+3. **Provisioned platform key** (`UCP_PLATFORM_API_KEYS`): authenticates the platform itself.
+   Without `X-UCP-Subject` the request keeps the isolated `ucp:platform:<id>` guest principal;
+   with a subject the platform must own an `ACTIVE`, unexpired identity link, otherwise the request
+   fails closed with `identity_link_required` / `identity_link_inactive`.
+
+The `UCP-Agent` profile header is kept for observability/correlation only. Credentials are
+provisioned by the business, so a self-asserted platform profile is never treated as identity;
+the effective platform comes from the API key, and the buyer comes from the JWT/agent owner or a
+durable identity link.
+
+Scopes are enforced per capability by [`UcpScopePolicy`](../../modules/ucp/src/main/java/com/aionn/ucp/application/policy/UcpScopePolicy.java).
+The agent identity store is the source of truth; UCP-specific scopes are preferred, and the legacy
+permission names remain accepted for compatibility.
+
+| Operation | UCP scope | Legacy permission |
+| --- | --- | --- |
+| Catalog search/lookup/product | public | — |
+| `GET /carts/**` | `ucp.cart.read` | `READ_CART` |
+| `POST/PUT/DELETE /carts/**` | `ucp.cart.write` | `WRITE_CART` |
+| `GET /checkout-sessions/**` | `ucp.checkout.read` | `READ_CART` |
+| create/update/cancel checkout | `ucp.checkout.write` | `WRITE_CART` |
+| `POST /checkout-sessions/{id}/complete` | `ucp.checkout.complete` | `PLACE_ORDERS` |
+| `GET /orders/**` | `ucp.order.read` | `READ_ORDERS` |
+| identity links | `ucp.identity.link` | `READ_PROFILE` |
+| anything unknown under `/ucp/**` | `ucp.full` (fail-closed) | — |
+
+Legacy markers expand as follows: `scope:basic` grants the read-only baseline
+(`ucp.cart.read`, `ucp.checkout.read`, `ucp.order.read`); `scope:full` grants `ucp.full`.
+A denied request returns `403` with code `insufficient_scope` and
+`WWW-Authenticate: Bearer error="insufficient_scope"`.
 
 ### Observability & Metrics
 

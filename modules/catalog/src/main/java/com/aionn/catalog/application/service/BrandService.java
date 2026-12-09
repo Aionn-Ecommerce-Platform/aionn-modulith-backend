@@ -64,8 +64,13 @@ public class BrandService {
 
     @Transactional(readOnly = true)
     public PageResult<Brand> list(OffsetPagination pagination) {
-        List<Brand> brands = brandPersistencePort.list(pagination);
-        long total = brandPersistencePort.count();
+        return list(pagination, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Brand> list(OffsetPagination pagination, String search, String status) {
+        List<Brand> brands = brandPersistencePort.list(pagination, search, status);
+        long total = brandPersistencePort.count(search, status);
         return new PageResult<>(brands, pagination.page(), pagination.size(), total);
     }
 

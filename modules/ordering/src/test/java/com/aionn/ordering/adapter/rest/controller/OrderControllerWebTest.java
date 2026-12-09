@@ -1,6 +1,7 @@
 package com.aionn.ordering.adapter.rest.controller;
 
 import com.aionn.ordering.adapter.rest.support.session.CurrentMerchantIdArgumentResolver;
+import com.aionn.ordering.adapter.rest.support.session.CurrentAdminIdArgumentResolver;
 import com.aionn.ordering.application.dto.order.result.MerchantOrderAnalyticsResult;
 import com.aionn.ordering.application.dto.order.result.PlatformOrderAnalyticsResult;
 import com.aionn.contracts.port.catalog.MerchantOwnershipVerifierPort;
@@ -47,6 +48,7 @@ class OrderControllerWebTest {
     @Mock private PlaceOrderGroupInputPort placeOrderGroupInputPort;
     @Mock private ConfirmPreparationInputPort confirmPreparationInputPort;
     @Mock private CancelOrderInputPort cancelOrderInputPort;
+    @Mock private AdminCancelOrderInputPort adminCancelOrderInputPort;
     @Mock private RejectOrderInputPort rejectOrderInputPort;
     @Mock private ChangeShippingInfoInputPort changeShippingInfoInputPort;
     @Mock private ChangeShippingAddressInputPort changeShippingAddressInputPort;
@@ -55,7 +57,7 @@ class OrderControllerWebTest {
     @Mock private GetOrderInputPort getOrderInputPort;
     @Mock private ListOrdersInputPort listOrdersInputPort;
     @Mock private AdminListOrdersInputPort adminListOrdersInputPort;
-    @Mock private com.aionn.ordering.application.service.OrderService orderService;
+    @Mock private com.aionn.ordering.application.port.in.order.GetMerchantOrderStatsQueryPort getMerchantOrderStatsQueryPort;
     @Mock private GetMerchantOrderAnalyticsInputPort getMerchantOrderAnalyticsInputPort;
     @Mock private GetPlatformOrderAnalyticsInputPort getPlatformOrderAnalyticsInputPort;
     @Mock private GetTopProductsInputPort getTopProductsInputPort;
@@ -68,9 +70,10 @@ class OrderControllerWebTest {
     void setUp() {
         OrderController controller = new OrderController(
                 placeOrderInputPort, placeOrderGroupInputPort,
-                confirmPreparationInputPort, cancelOrderInputPort, rejectOrderInputPort,
+                confirmPreparationInputPort, cancelOrderInputPort,
+                adminCancelOrderInputPort, rejectOrderInputPort,
                 changeShippingInfoInputPort, changeShippingAddressInputPort, confirmShippedInputPort, confirmDeliveredInputPort,
-                getOrderInputPort, listOrdersInputPort, adminListOrdersInputPort, orderService,
+                getOrderInputPort, listOrdersInputPort, adminListOrdersInputPort, getMerchantOrderStatsQueryPort,
                 getMerchantOrderAnalyticsInputPort,
                 getPlatformOrderAnalyticsInputPort, getTopProductsInputPort, dtoMapper);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -78,6 +81,7 @@ class OrderControllerWebTest {
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(
                         JacksonMapperFactory.create()))
                 .setCustomArgumentResolvers(new CurrentUserIdArgumentResolver(),
+                        new CurrentAdminIdArgumentResolver(),
                         new CurrentMerchantIdArgumentResolver(merchantOwnershipVerifierPort))
                 .build();
 
@@ -93,8 +97,10 @@ class OrderControllerWebTest {
         lenient().when(dtoMapper.toRejectOrderCommand(any(), any(), any())).thenReturn(new RejectOrderCommand("order-1", "merchant-1", "Reason"));
         lenient().when(dtoMapper.toChangeShippingInfoCommand(any(), any(), any())).thenReturn(
                 new ChangeShippingInfoCommand("order-1", "user-1", null));
-        lenient().when(dtoMapper.toConfirmShippedCommand(any(), any())).thenReturn(new ConfirmShippedCommand("order-1", "ship-1"));
-        lenient().when(dtoMapper.toConfirmDeliveredCommand(any())).thenReturn(new ConfirmDeliveredCommand("order-1"));
+        lenient().when(dtoMapper.toAdminConfirmShippedCommand(any(), any(), any()))
+                        .thenReturn(new ConfirmShippedCommand("order-1", "ship-1"));
+        lenient().when(dtoMapper.toAdminConfirmDeliveredCommand(any(), any(), any()))
+                        .thenReturn(new ConfirmDeliveredCommand("order-1"));
     }
 
     @AfterEach
@@ -191,7 +197,7 @@ class OrderControllerWebTest {
 
         mockMvc.perform(post("/api/v1/ordering/orders/order-1/ship")
                         .contentType(APPLICATION_JSON)
-                        .content("{\"shipmentId\":\"ship-1\"}"))
+                        .content("{\"shipmentId\":\"ship-1\",\"reason\":\"webhook failed\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -201,7 +207,9 @@ class OrderControllerWebTest {
         when(confirmDeliveredInputPort.execute(any(ConfirmDeliveredCommand.class))).thenReturn(result);
         when(dtoMapper.toResponse(result)).thenReturn(sampleResponse("COMPLETED"));
 
-        mockMvc.perform(post("/api/v1/ordering/orders/order-1/complete"))
+        mockMvc.perform(post("/api/v1/ordering/orders/order-1/complete")
+                .contentType(APPLICATION_JSON)
+                .content("{\"reason\":\"delivered manually\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -240,7 +248,7 @@ class OrderControllerWebTest {
     @Test
     void listForAdminReturnsPagedOrders() throws Exception {
         OrderResult result = sampleResult("PENDING");
-        when(adminListOrdersInputPort.execute(any(), any(), anyInt(), anyInt()))
+        when(adminListOrdersInputPort.execute(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new com.aionn.ordering.application.dto.order.result.OrderPageResult(List.of(result), 1));
         when(dtoMapper.toResponse(result)).thenReturn(sampleResponse("PENDING"));
 

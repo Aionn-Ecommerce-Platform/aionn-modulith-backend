@@ -2,6 +2,7 @@ package com.aionn.payment.application.port.out;
 
 import com.aionn.payment.domain.model.Payment;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,5 +17,10 @@ public interface PaymentPersistencePort {
     Optional<Payment> findByIdempotencyKey(String idempotencyKey);
 
     List<Payment> findByOrderId(String orderId);
+
+    List<Payment> searchAdmin(String status, String gateway, String search,
+            Instant from, Instant to, int page, int size);
+
+    long countAdmin(String status, String gateway, String search, Instant from, Instant to);
 }
 

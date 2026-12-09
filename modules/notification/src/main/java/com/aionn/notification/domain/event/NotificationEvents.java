@@ -68,15 +68,6 @@ public final class NotificationEvents {
             Instant occurredAt) implements NotificationEvent {
     }
 
-    public record ProviderConfigured(
-            String providerId,
-            String providerType,
-            boolean active,
-            String configuredBy,
-            Instant updatedAt,
-            Instant occurredAt) implements NotificationEvent {
-    }
-
     public record AnalyticsReportGenerated(
             String reportId,
             String campaignId,

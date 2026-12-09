@@ -275,7 +275,8 @@ class ConversationServiceTest {
                 when(messagePersistencePort.countUnreadForConversations(any()))
                                 .thenReturn(Map.of("conv-1", 0L));
 
-                assertThat(service().listForUser("owner-1", true, null, 25)).hasSize(1);
+                assertThat(service().listForUser("owner-1", true, null, 25,
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL)).hasSize(1);
                 verify(conversationPersistencePort).findByParticipant("owner-1", "mer-1", true, null, 25);
                 verify(messagePersistencePort).countUnreadForConversations(any());
         }
@@ -292,7 +293,8 @@ class ConversationServiceTest {
                 when(messagePersistencePort.countUnreadForConversations(any()))
                                 .thenReturn(Map.of("conv-1", 3L, "conv-2", 0L));
 
-                Map<String, Long> counts = service().getUnreadCounts("buyer-1");
+                Map<String, Long> counts = service().getUnreadCounts("buyer-1",
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL);
 
                 assertThat(counts).containsEntry("conv-1", 3L).containsEntry("conv-2", 0L);
                 verify(messagePersistencePort).countUnreadForConversations(any());

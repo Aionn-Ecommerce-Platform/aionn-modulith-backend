@@ -1,7 +1,8 @@
 package com.aionn.payment.application.service;
 
 import com.aionn.contracts.port.ordering.OrderQueryPort;
-import com.aionn.payment.application.dto.payout.result.CodReconciliationResult;
+import com.aionn.payment.application.dto.common.PageResult;
+import com.aionn.payment.application.dto.payout.result.CodReconciliationStatsResult;
 import com.aionn.payment.application.port.out.CodReconciliationPersistencePort;
 import com.aionn.payment.domain.exception.PaymentErrorCode;
 import com.aionn.payment.domain.exception.PaymentException;
@@ -41,7 +42,7 @@ public class CodReconciliationService {
                 orderId, shipmentId, order.totalAmount());
     }
 
-    public CodReconciliationResult reconcile(String codId, BigDecimal collectedAmount,
+    public CodReconciliation reconcile(String codId, BigDecimal collectedAmount,
             BigDecimal carrierFee, String remittanceRef, String note) {
         CodReconciliation cod = codRepo.findById(codId)
                 .orElseThrow(() -> new PaymentException(PaymentErrorCode.PAYMENT_NOT_FOUND));
@@ -50,27 +51,35 @@ public class CodReconciliationService {
         if (saved.getStatus() == CodReconciliationStatus.REMITTED) {
             settlementService.releaseCod(saved.getOrderId());
         }
-        return toResult(saved);
+        return saved;
     }
 
     @Transactional(readOnly = true)
-    public List<CodReconciliationResult> list(String status) {
-        List<CodReconciliation> rows = status == null || status.isBlank()
-                ? codRepo.findAll()
-                : codRepo.findByStatus(status.toUpperCase());
-        return rows.stream().map(CodReconciliationService::toResult).toList();
+    public PageResult<CodReconciliation> listPaged(String status, String search, int page, int size) {
+        String filter = blankToNull(status);
+        String term = blankToNull(search);
+        List<CodReconciliation> rows = codRepo.search(
+                filter == null ? null : filter.toUpperCase(), term, page, size);
+        long total = codRepo.countSearch(
+                filter == null ? null : filter.toUpperCase(), term);
+        return new PageResult<>(rows, page, size, total);
+    }
+
+    @Transactional(readOnly = true)
+    public CodReconciliationStatsResult stats() {
+        long pending = codRepo.countByStatus(CodReconciliationStatus.PENDING.name());
+        long remitted = codRepo.countByStatus(CodReconciliationStatus.REMITTED.name());
+        long mismatch = codRepo.countByStatus(CodReconciliationStatus.MISMATCH.name());
+        return new CodReconciliationStatsResult(pending + remitted + mismatch,
+                pending, remitted, mismatch);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static boolean isCod(OrderQueryPort.OrderSummary order) {
         return order.paymentMethodId() != null
                 && "COD".equalsIgnoreCase(order.paymentMethodId());
-    }
-
-    private static CodReconciliationResult toResult(CodReconciliation c) {
-        return new CodReconciliationResult(
-                c.getCodId(), c.getOrderId(), c.getShipmentId(), c.getMerchantId(),
-                c.getTrackingCode(), c.getExpectedAmount(), c.getCollectedAmount(),
-                c.getCarrierFee(), c.getNetAmount(), c.getCurrency(), c.getStatus().name(),
-                c.getRemittanceRef(), c.getNote(), c.getRemittedAt(), c.getCreatedAt(), c.getUpdatedAt());
     }
 }

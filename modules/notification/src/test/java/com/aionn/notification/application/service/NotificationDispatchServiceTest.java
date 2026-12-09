@@ -468,6 +468,67 @@ class NotificationDispatchServiceTest {
         assertThat(chat).hasSize(1);
         assertThat(system).hasSize(1);
     }
+
+    @Test
+    void prepareByEventAccumulatesChatNotificationPerConversation() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        NotificationTemplate chatTemplate = NotificationTemplate.create("tpl-chat", EVENT,
+                NotificationChannel.IN_APP, NotificationCategory.CHAT, "vi-VN",
+                "{{name}} vừa gửi tin nhắn", "{{message}}", CLOCK);
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(
+                eq(EVENT), eq(NotificationChannel.IN_APP), anyString()))
+                .thenReturn(Optional.of(chatTemplate));
+        Notification existing = Notification.create("noti-chat", "user-1", "tpl-chat",
+                NotificationChannel.IN_APP, NotificationCategory.CHAT,
+                "old subject", "old message", null, "chat:conv-1", CLOCK);
+        existing.markSent(CLOCK);
+        existing.markRead(CLOCK);
+        when(notificationPersistencePort.findReusableChat("user-1", "chat:conv-1"))
+                .thenReturn(Optional.of(existing));
+        echoSave();
+
+        List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.CHAT, List.of(NotificationChannel.IN_APP),
+                "vi-VN", null, Map.of(
+                        "name", "Buyer 001",
+                        "message", "hello again",
+                        "conversationId", "conv-1")));
+
+        assertThat(prepared).isEmpty();
+        assertThat(existing.getContent()).isEqualTo("hello again");
+        assertThat(existing.getStatus()).isEqualTo(NotificationStatus.SENT);
+        assertThat(existing.getReadAt()).isNull();
+        verify(notificationPersistencePort).save(existing);
+        verify(realtimePort).publishCreated("user-1", "noti-chat", existing.getCreatedAt());
+    }
+
+    @Test
+    void prepareByEventStoresConversationDedupeKeyForNewChatNotification() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        NotificationTemplate chatTemplate = NotificationTemplate.create("tpl-chat", EVENT,
+                NotificationChannel.IN_APP, NotificationCategory.CHAT, "vi-VN",
+                "{{name}} vừa gửi tin nhắn", "{{message}}", CLOCK);
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(
+                eq(EVENT), eq(NotificationChannel.IN_APP), anyString()))
+                .thenReturn(Optional.of(chatTemplate));
+        when(notificationPersistencePort.findReusableChat("user-1", "chat:conv-1"))
+                .thenReturn(Optional.empty());
+        echoSave();
+
+        List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.CHAT, List.of(NotificationChannel.IN_APP),
+                "vi-VN", null, Map.of(
+                        "name", "Buyer 001",
+                        "message", "hello",
+                        "conversationId", "conv-1")));
+
+        assertThat(prepared).hasSize(1);
+        assertThat(prepared.get(0).getDedupeKey()).isEqualTo("chat:conv-1");
+        assertThat(prepared.get(0).getContent()).isEqualTo("hello");
+    }
+
     @Test
     void pageMineReturnsPagedNotificationsAndUnreadCount() {
         NotificationDispatchService dispatch = service();

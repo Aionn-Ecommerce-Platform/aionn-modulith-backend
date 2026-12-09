@@ -77,8 +77,22 @@ public class NotificationDispatchService {
                         command.eventType(), channel, locale);
                 continue;
             }
+            String dedupeKey = chatDedupeKey(command.category(), channel, command.context());
+            if (dedupeKey != null) {
+                Optional<Notification> reusable = notificationPersistencePort
+                        .findReusableChat(command.userId(), dedupeKey);
+                if (reusable.isPresent()) {
+                    NotificationTemplate.Rendered rendered = template.render(
+                            command.context() == null ? Map.of() : command.context());
+                    Notification notification = reusable.get();
+                    notification.refreshChat(rendered.subject(), rendered.content(), clock);
+                    Notification saved = notificationPersistencePort.save(notification);
+                    realtimePort.publishCreated(saved.getUserId(), saved.getNotiId(), saved.getCreatedAt());
+                    continue;
+                }
+            }
             prepared.add(persistPending(template, command.userId(), channel,
-                    command.category(), command.campaignId(), command.context()));
+                    command.category(), command.campaignId(), command.context(), dedupeKey));
         }
         return prepared;
     }
@@ -92,7 +106,43 @@ public class NotificationDispatchService {
                                 + " channel=" + command.channel()
                                 + " locale=" + locale));
         return persistPending(template, command.userId(), command.channel(),
-                command.category(), command.campaignId(), command.context());
+                command.category(), command.campaignId(), command.context(), null);
+    }
+
+    /**
+     * Persists an administrator-authored notification. No template is involved:
+     * the subject and content are stored exactly as the admin typed them.
+     */
+    public List<Notification> prepareCustom(NotificationCommands.SendCustom command) {
+        NotificationSubscription subscription = notificationSubscriptionPersistencePort.findByUserId(command.userId())
+                .orElseGet(() -> notificationSubscriptionPersistencePort.save(
+                        NotificationSubscription.createDefault(command.userId(), clock)));
+        NotificationCategory category = command.category() == null
+                ? NotificationCategory.SYSTEM
+                : command.category();
+        List<NotificationChannel> requested = command.channels() == null || command.channels().isEmpty()
+                ? List.of(NotificationChannel.IN_APP)
+                : command.channels();
+        NotificationPreferenceSnapshot preferences = notificationPreferenceQueryPort.find(command.userId());
+        List<Notification> prepared = new ArrayList<>();
+        for (NotificationChannel channel : requested) {
+            if (!subscription.isEnabled(category, channel)) {
+                log.debug("Skipping custom {} for user {} - subscription disabled", channel, command.userId());
+                continue;
+            }
+            if (!isCategoryEnabled(category, preferences)) {
+                log.debug("Skipping custom {} for user {} - account setting disabled", category, command.userId());
+                continue;
+            }
+            Notification notification = Notification.create(IdGenerator.ulid(), command.userId(), null,
+                    channel, category, command.subject(), command.content(), command.campaignId(), clock);
+            Notification saved = notificationPersistencePort.save(notification);
+            if (channel == NotificationChannel.IN_APP) {
+                realtimePort.publishCreated(saved.getUserId(), saved.getNotiId(), saved.getCreatedAt());
+            }
+            prepared.add(saved);
+        }
+        return prepared;
     }
 
     public Notification recordSent(NotificationCommands.RecordSent command) {
@@ -165,16 +215,29 @@ public class NotificationDispatchService {
 
     private Notification persistPending(NotificationTemplate template, String userId,
             NotificationChannel channel, NotificationCategory category,
-            String campaignId, Map<String, String> context) {
+            String campaignId, Map<String, String> context, String dedupeKey) {
         NotificationTemplate.Rendered rendered = template.render(context == null ? Map.of() : context);
         Notification notification = Notification.create(IdGenerator.ulid(), userId,
                 template.getTemplateId(), channel, category,
-                rendered.subject(), rendered.content(), campaignId, clock);
+                rendered.subject(), rendered.content(), campaignId, dedupeKey, clock);
         Notification saved = notificationPersistencePort.save(notification);
         if (channel == NotificationChannel.IN_APP) {
             realtimePort.publishCreated(saved.getUserId(), saved.getNotiId(), saved.getCreatedAt());
         }
         return saved;
+    }
+
+    private static String chatDedupeKey(NotificationCategory category,
+            NotificationChannel channel, Map<String, String> context) {
+        if (category != NotificationCategory.CHAT
+                || channel != NotificationChannel.IN_APP
+                || context == null) {
+            return null;
+        }
+        String conversationId = context.get("conversationId");
+        return conversationId == null || conversationId.isBlank()
+                ? null
+                : "chat:" + conversationId;
     }
 
     private Optional<NotificationTemplate> findTemplate(String eventType,

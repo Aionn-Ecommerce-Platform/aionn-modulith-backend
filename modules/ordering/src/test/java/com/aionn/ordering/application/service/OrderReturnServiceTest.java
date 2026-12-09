@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -201,7 +202,8 @@ class OrderReturnServiceTest {
                         List.of(new RequestReturnCommand.Item("sku-1", 1))));
 
         assertEquals(ReturnStatus.REQUESTED, result.getStatus());
-        verify(orderReturnPersistencePort).save(any(OrderReturn.class));
+        assertEquals(0, result.getRefundAmount().amount().compareTo(BigDecimal.valueOf(150)));
+        verify(orderReturnPersistencePort, atLeastOnce()).save(any(OrderReturn.class));
     }
 
     @Test
@@ -535,7 +537,7 @@ class OrderReturnServiceTest {
         service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "VND", "wh-1");
 
         verify(paymentGateway).refund("payment-123", BigDecimal.valueOf(100), "VND",
-                "return approved (admin)", "return:return-1:refund");
+                "return refund", "return:return-1:refund");
     }
 
     @Test
@@ -558,7 +560,7 @@ class OrderReturnServiceTest {
 
         verify(paymentGateway).refund(
                 "payment-123", BigDecimal.valueOf(100), "VND",
-                "return approved (admin)", "return:return-1:refund");
+                "return refund", "return:return-1:refund");
         verify(orderReturnPersistencePort, times(2)).save(orderReturn);
     }
 

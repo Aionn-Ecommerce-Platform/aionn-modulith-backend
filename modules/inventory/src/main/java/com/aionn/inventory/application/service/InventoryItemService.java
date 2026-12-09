@@ -170,6 +170,11 @@ public class InventoryItemService {
         return inventoryItemPersistencePort.summarizeByWarehouse(warehouseId);
     }
 
+    @Transactional(readOnly = true)
+    public InventoryItemPersistencePort.WarehouseStats adminStats() {
+        return inventoryItemPersistencePort.summarizeAll();
+    }
+
     private OwnerContext ownerContext(String ownerId, String warehouseId) {
         String merchantId = merchantQueryPort.findMerchantIdByOwnerId(ownerId)
                 .orElseThrow(() -> new InventoryException(InventoryErrorCode.WAREHOUSE_FORBIDDEN,

@@ -8,7 +8,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +25,7 @@ class MerchantOwnershipVerifierPersistenceAdapterTest {
 
     @Test
     void returnsTrueWhenOwnerMatches() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.0500"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.isOwnedBy("m-1", "owner-1")).isTrue();
@@ -34,7 +33,7 @@ class MerchantOwnershipVerifierPersistenceAdapterTest {
 
     @Test
     void returnsFalseWhenOwnerDoesNotMatch() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.0500"), FIXED);
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.isOwnedBy("m-1", "other-owner")).isFalse();

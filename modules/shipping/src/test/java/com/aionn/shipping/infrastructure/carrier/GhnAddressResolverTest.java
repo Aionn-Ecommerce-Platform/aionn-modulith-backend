@@ -42,7 +42,8 @@ class GhnAddressResolverTest {
     void setUp() {
         stub = GhnStubServer.start();
         GhnProperties properties = new GhnProperties(stub.baseUrl(), "test-token", "shop-9",
-                1454, "21211", null, 2, 2, null, null, null);
+                1454, "21211", null, 2, 2, null, null, null,
+                null, null, null, null, null, null);
         resolver = new GhnAddressResolver(properties, addressLookupPort, objectMapper);
     }
 
@@ -142,6 +143,23 @@ class GhnAddressResolverTest {
                 districts(), wards());
 
         assertThat(resolver.resolve(address()).provinceId()).isEqualTo(201);
+    }
+
+    @Test
+    void skipsDuplicateProvinceThatHasNoDistricts() {
+        vnResolves("Hà Nội", "NO-CODE", "Quận Hoàn Kiếm", "NO-CODE", "Phường Phúc Xá");
+        stub.stub(PROVINCE_PATH, "{\"code\":200,\"data\":["
+                + "{\"ProvinceID\":2002,\"ProvinceName\":\"Hà Nội 02\"},"
+                + "{\"ProvinceID\":201,\"ProvinceName\":\"Hà Nội\"}]}");
+        stub.stubForBody(DISTRICT_PATH, "\"province_id\":2002", "{\"code\":200,\"data\":[]}");
+        stub.stubForBody(DISTRICT_PATH, "\"province_id\":201", districts());
+        stub.stub(WARD_PATH, wards());
+
+        GhnAddressResolver.ResolvedGhn resolved = resolver.resolve(address());
+
+        assertThat(resolved.provinceId()).isEqualTo(201);
+        assertThat(resolved.districtId()).isEqualTo(1454);
+        assertThat(resolved.wardCode()).isEqualTo("21211");
     }
 
     @Test
@@ -278,7 +296,8 @@ class GhnAddressResolverTest {
     @Test
     void wrapsTransportFailure() {
         GhnProperties unreachable = new GhnProperties("http://127.0.0.1:1", "token", "shop-9",
-                1454, "21211", null, 2, 2, null, null, null);
+                1454, "21211", null, 2, 2, null, null, null,
+                null, null, null, null, null, null);
         GhnAddressResolver offline = new GhnAddressResolver(unreachable, addressLookupPort, objectMapper);
         vnResolves("Hà Nội", "VN-HN-HK", "Quận Hoàn Kiếm", "VN-HN-HK-PX", "Phường Phúc Xá");
 

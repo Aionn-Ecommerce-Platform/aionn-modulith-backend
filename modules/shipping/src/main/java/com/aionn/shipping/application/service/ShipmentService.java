@@ -16,7 +16,6 @@ import com.aionn.shipping.application.port.out.CarrierWebhookIdempotencyPort;
 import com.aionn.shipping.application.port.out.ShipmentEventPersistencePort;
 import com.aionn.shipping.application.port.out.ShipmentItemPersistencePort;
 import com.aionn.shipping.application.port.out.ShipmentPersistencePort;
-import com.aionn.shipping.application.port.out.ShippingRatePersistencePort;
 import com.aionn.shipping.application.port.out.integration.ShippingIntegrationEventPublisherPort;
 import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
@@ -34,11 +33,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -51,7 +48,6 @@ public class ShipmentService {
     private final ShipmentPersistencePort shipmentPersistencePort;
     private final ShipmentEventPersistencePort shipmentEventPersistencePort;
     private final ShipmentItemPersistencePort shipmentItemPersistencePort;
-    private final ShippingRatePersistencePort shippingRatePersistencePort;
     private final EventPublisher eventPublisher;
     private final CarrierClient carrierClient;
     private final ShippingIntegrationEventPublisherPort integrationEventPublisher;
@@ -61,7 +57,6 @@ public class ShipmentService {
     private final Clock clock;
     private final CarrierWebhookSecurityPolicy webhookSecurityPolicy;
     private final CarrierWebhookIdempotencyPort webhookIdempotencyPort;
-    private final TransactionTemplate transactionTemplate;
 
     public Shipment createShipment(CreateShipmentCommand command) {
         return createShipmentsPerConsignment(command).getFirst();
@@ -73,10 +68,12 @@ public class ShipmentService {
             merchantId = merchantQueryPort.findMerchantIdByOwnerId(command.ownerId())
                     .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN));
         }
-        OrderQueryPort.OrderSummary order = null;
+        OrderQueryPort.OrderSummary order = orderQueryPort.findOrderSummary(command.orderId())
+                .orElse(null);
         if (command.ownerId() != null && !command.ownerId().isBlank()) {
-            order = orderQueryPort.findOrderSummary(command.orderId())
-                    .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND));
+            if (order == null) {
+                throw new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND);
+            }
             if (!merchantId.equals(order.merchantId())
                     || (command.userId() != null && !command.userId().equals(order.userId()))) {
                 throw new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN,
@@ -119,9 +116,7 @@ public class ShipmentService {
         }
         List<Shipment> created = new ArrayList<>(consignments.size());
         String shipmentUserId = order != null ? order.userId() : command.userId();
-        BigDecimal codAmount = order != null && order.totalAmount() != null
-                ? order.totalAmount()
-                : command.codAmount();
+        BigDecimal codAmount = resolveCodAmount(order, command.codAmount());
         String currency = resolveCurrency(order != null ? order.currency() : command.currency());
         for (WarehouseConsignment warehouseConsignment : consignments) {
             ParcelConsolidator.Consignment consignment = warehouseConsignment.consignment();
@@ -155,6 +150,7 @@ public class ShipmentService {
         if (shipment.getTrackingCode() != null) {
             return shipment;
         }
+        normalizeCodForPrepaid(shipment);
         shipment.registerWithCarrier(reg.trackingCode(), reg.carrierOrderId(), reg.expectedDate(), clock);
         Shipment saved = shipmentPersistencePort.save(shipment);
         shipmentEventPersistencePort.record(saved.getShipmentId(), ShipmentStatus.REGISTERED.name(),
@@ -292,42 +288,6 @@ public class ShipmentService {
             throw new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
                     "Cannot quote shipping: no parcel dimensions provided");
         }
-        ShippingQuoteResult configuredRate = transactionTemplate.execute(status -> shippingRatePersistencePort
-                .findByZoneCode(command.address().provinceCode())
-                .map(rate -> {
-                    if (!currency.equalsIgnoreCase(rate.getCurrency())) {
-                        throw new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
-                                "Configured rate currency does not match requested currency");
-                    }
-                    BigDecimal total = BigDecimal.ZERO;
-                    for (ParcelConsolidator.Consignment consignment : consignments) {
-                        // Bill the greater of actual and volumetric weight, as the carrier does.
-                        int chargeable = new ShipmentDimensions(consignment.weightGram(),
-                                consignment.lengthCm(), consignment.widthCm(), consignment.heightCm())
-                                .chargeableWeightGram();
-                        total = total.add(rate.feeFor(chargeable, command.goodsSubtotal()));
-                    }
-                    boolean expressRequested = "EXPRESS".equalsIgnoreCase(command.serviceCode());
-                    BigDecimal expressTotal = total.add(rate.getExpressExtraFee());
-                    Instant expressEta = rate.getExpressEtaDays() == null ? null
-                            : clock.instant().plus(Duration.ofDays(rate.getExpressEtaDays()));
-                    List<ShippingQuoteResult.ShippingOption> options = new ArrayList<>();
-                    options.add(new ShippingQuoteResult.ShippingOption(
-                            "STANDARD", "Standard delivery", total, null));
-                    if (rate.hasExpress()) {
-                        options.add(new ShippingQuoteResult.ShippingOption(
-                                "EXPRESS", "Express delivery", expressTotal, expressEta));
-                    }
-                    BigDecimal selected = expressRequested && rate.hasExpress() ? expressTotal : total;
-                    Instant selectedEta = expressRequested && rate.hasExpress() ? expressEta : null;
-                    return new ShippingQuoteResult(selected, rate.getCurrency(), rate.getZoneCode(),
-                            "configured-rate", rate.getCondition(), selectedEta, null, options);
-                })
-                .orElse(null));
-        if (configuredRate != null) {
-            return configuredRate;
-        }
-
         BigDecimal totalFee = BigDecimal.ZERO;
         String zoneCode = null;
         String detail = null;
@@ -380,8 +340,17 @@ public class ShipmentService {
 
     @Transactional(readOnly = true)
     public Shipment loadShipmentForUpdate(String shipmentId) {
-        return shipmentPersistencePort.findByIdForUpdate(shipmentId)
+        Shipment shipment = shipmentPersistencePort.findByIdForUpdate(shipmentId)
                 .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND));
+        // Shipments created before the COD rule fix may still carry the full total.
+        normalizeCodForPrepaid(shipment);
+        return shipment;
+    }
+
+    private void normalizeCodForPrepaid(Shipment shipment) {
+        orderQueryPort.findOrderSummary(shipment.getOrderId())
+                .ifPresent(order -> shipment.normalizeCodAmount(
+                        resolveCodAmount(order, shipment.getCodAmount())));
     }
 
     @Transactional(readOnly = true)
@@ -428,6 +397,21 @@ public class ShipmentService {
     private Shipment required(String shipmentId) {
         return shipmentPersistencePort.findById(shipmentId)
                 .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND));
+    }
+
+    private BigDecimal resolveCodAmount(OrderQueryPort.OrderSummary order, BigDecimal fallback) {
+        if (order == null) {
+            return fallback == null ? BigDecimal.ZERO : fallback;
+        }
+        String paymentMethod = order.paymentMethodId();
+        boolean cashOnDelivery = paymentMethod == null
+                || paymentMethod.isBlank()
+                || "COD".equalsIgnoreCase(paymentMethod);
+        if (!cashOnDelivery) {
+            // Prepaid orders (VNPay, saved card) must never collect cash again at the door.
+            return BigDecimal.ZERO;
+        }
+        return order.totalAmount() == null ? BigDecimal.ZERO : order.totalAmount();
     }
 
     private String resolveCurrency(String currency) {

@@ -34,6 +34,8 @@ public class GhnAddressResolver {
     private static final String PROVINCE_PATH = "/shiip/public-api/master-data/province";
     private static final String DISTRICT_PATH = "/shiip/public-api/master-data/district";
     private static final String WARD_PATH = "/shiip/public-api/master-data/ward";
+    private static final String PROVINCE_NEW_PATH = "/shiip/public-api/v3/master-data/province/all";
+    private static final String WARD_NEW_PATH = "/shiip/public-api/v3/master-data/ward/all-by-province-id";
 
     private final GhnProperties properties;
     private final AddressLookupPort addressLookupPort;
@@ -45,6 +47,8 @@ public class GhnAddressResolver {
     private final AtomicReference<List<JsonNode>> provincesCache = new AtomicReference<>();
     private final Map<Integer, List<JsonNode>> districtsByProvince = new ConcurrentHashMap<>();
     private final Map<Integer, List<JsonNode>> wardsByDistrict = new ConcurrentHashMap<>();
+    private final AtomicReference<List<JsonNode>> provincesNewCache = new AtomicReference<>();
+    private final Map<Integer, List<JsonNode>> wardsNewByProvince = new ConcurrentHashMap<>();
 
     public ResolvedGhn resolve(ShipmentAddress address) {
         if (address == null) {
@@ -57,30 +61,84 @@ public class GhnAddressResolver {
                                 + ", district=" + address.districtId()
                                 + ", ward=" + address.wardCode() + ")"));
 
-        JsonNode province = matchProvince(vn).orElseThrow(() -> noMatch(
-                "province", vn.provinceName(), vn.provinceCode(), null));
-        int provinceId = province.get("ProvinceID").asInt();
-
-        JsonNode district = matchDistrict(provinceId, vn).orElseThrow(() -> noMatch(
-                "district", vn.districtName(), vn.districtCode(), " in province " + vn.provinceName()));
-        int districtId = district.get("DistrictID").asInt();
-
-        JsonNode ward = matchWard(districtId, vn).orElseThrow(() -> noMatch(
-                "ward", vn.wardName(), vn.wardCode(), " in district " + vn.districtName()));
+        JsonNode district = null;
+        JsonNode ward = null;
+        int provinceId = -1;
+        int districtId = -1;
+        List<JsonNode> provinceCandidates = matchAllByPrimaryThenAlias(
+                provinces(), "ProvinceName", normalize(vn.provinceName()));
+        if (provinceCandidates.isEmpty()) {
+            throw noMatch("province", vn.provinceName(), vn.provinceCode(), null);
+        }
+        for (JsonNode candidate : provinceCandidates) {
+            int candidateProvinceId = candidate.get("ProvinceID").asInt();
+            Optional<JsonNode> candidateDistrict = matchDistrict(candidateProvinceId, vn);
+            if (candidateDistrict.isEmpty()) {
+                continue;
+            }
+            int candidateDistrictId = candidateDistrict.get().get("DistrictID").asInt();
+            Optional<JsonNode> candidateWard = matchWard(candidateDistrictId, vn);
+            if (candidateWard.isEmpty()) {
+                if (district == null) {
+                    district = candidateDistrict.get();
+                    provinceId = candidateProvinceId;
+                    districtId = candidateDistrictId;
+                }
+                continue;
+            }
+            district = candidateDistrict.get();
+            ward = candidateWard.get();
+            provinceId = candidateProvinceId;
+            districtId = candidateDistrictId;
+            break;
+        }
+        if (district == null) {
+            throw noMatch("district", vn.districtName(), vn.districtCode(),
+                    " in province " + vn.provinceName());
+        }
+        if (ward == null) {
+            throw noMatch("ward", vn.wardName(), vn.wardCode(),
+                    " in district " + vn.districtName());
+        }
         String ghnWardCode = ward.get("WardCode").asText();
 
         return new ResolvedGhn(provinceId, districtId, ghnWardCode,
                 vn.provinceName(), vn.districtName(), vn.wardName());
     }
 
+    /**
+     * Resolve an address against GHN's current 2-level catalogue (province +
+     * ward, no district). New wards often absorb the old district name, so when
+     * the old ward has no direct match we fall back to the old district name.
+     */
+    public ResolvedGhnNew resolveNew(ShipmentAddress address) {
+        if (address == null) {
+            throw new ShippingException(ShippingErrorCode.INVALID_ARGUMENT, "address is required");
+        }
+        AddressLookupPort.ResolvedAddress vn = addressLookupPort
+                .resolve(address.provinceCode(), address.districtId(), address.wardCode())
+                .orElseThrow(() -> new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
+                        "Unknown VN address (province=" + address.provinceCode()
+                                + ", district=" + address.districtId()
+                                + ", ward=" + address.wardCode() + ")"));
+        List<JsonNode> provinces = provincesNew();
+        JsonNode province = matchByPrimaryThenAlias(provinces, "name", normalize(vn.provinceName()))
+                .orElseThrow(() -> noMatch("province", vn.provinceName(), vn.provinceCode(), null));
+        int provinceId = province.get("_id").asInt();
+        List<JsonNode> wards = wardsNew(provinceId);
+        Optional<JsonNode> ward = matchByPrimaryThenAlias(wards, "name", normalize(vn.wardName()))
+                .or(() -> matchByPrimaryThenAlias(wards, "name", normalize(vn.districtName())));
+        if (ward.isEmpty()) {
+            throw noMatch("ward", vn.wardName(), vn.wardCode(),
+                    " in province " + vn.provinceName());
+        }
+        return new ResolvedGhnNew(province.get("name").asText(), ward.get().get("name").asText());
+    }
+
     private static ShippingException noMatch(String level, String name, String code, String scope) {
         return new ShippingException(ShippingErrorCode.INVALID_ARGUMENT,
                 "GHN has no matching " + level + " for '" + name + "' (code " + code + ")"
                         + (scope == null ? "" : scope));
-    }
-
-    private Optional<JsonNode> matchProvince(AddressLookupPort.ResolvedAddress vn) {
-        return matchByPrimaryThenAlias(provinces(), "ProvinceName", normalize(vn.provinceName()));
     }
 
     private Optional<JsonNode> matchDistrict(int provinceId, AddressLookupPort.ResolvedAddress vn) {
@@ -121,6 +179,27 @@ public class GhnAddressResolver {
                 .findFirst();
     }
 
+    /**
+     * GHN master data can contain duplicate province names (for example "Hà Nội" and
+     * "Hà Nội 02"), and a duplicate may have no districts. Return every candidate in
+     * priority order so resolution can fall through to the usable one.
+     */
+    private static List<JsonNode> matchAllByPrimaryThenAlias(List<JsonNode> nodes, String nameField,
+            String normalizedTarget) {
+        if (normalizedTarget.isEmpty()) {
+            return List.of();
+        }
+        List<JsonNode> matches = new ArrayList<>();
+        nodes.stream()
+                .filter(n -> matchesPrimary(n, nameField, normalizedTarget))
+                .forEach(matches::add);
+        nodes.stream()
+                .filter(n -> matchesAlias(n, normalizedTarget))
+                .filter(n -> !matches.contains(n))
+                .forEach(matches::add);
+        return matches;
+    }
+
     private static boolean codeMatches(JsonNode node, String vnCode) {
         if (vnCode == null || vnCode.isBlank()) {
             return false;
@@ -140,7 +219,7 @@ public class GhnAddressResolver {
     }
 
     private static boolean matchesAlias(JsonNode node, String normalizedTarget) {
-        JsonNode aliases = node.get("NameExtension");
+        JsonNode aliases = node.has("NameExtension") ? node.get("NameExtension") : node.get("extension_names");
         if (aliases == null || !aliases.isArray()) {
             return false;
         }
@@ -201,13 +280,31 @@ public class GhnAddressResolver {
         });
     }
 
+    private List<JsonNode> provincesNew() {
+        List<JsonNode> snapshot = provincesNewCache.get();
+        if (snapshot == null) {
+            provincesNewCache.compareAndSet(null,
+                    fetchList(PROVINCE_NEW_PATH + "?offset=0&limit=200", "GET", null,
+                            "GHN provinces (new)"));
+            snapshot = provincesNewCache.get();
+        }
+        return snapshot;
+    }
+
+    private List<JsonNode> wardsNew(int provinceId) {
+        return wardsNewByProvince.computeIfAbsent(provinceId, id -> fetchList(
+                WARD_NEW_PATH + "?province_id=" + id + "&offset=0&limit=200", "GET", null,
+                "GHN wards (new, province=" + id + ")"));
+    }
+
     private List<JsonNode> fetchList(String pathOrUrl, String method, Map<String, Object> body, String label) {
         try {
             HttpRequest.Builder req = HttpRequest.newBuilder()
                     .uri(URI.create(properties.baseUrl() + pathOrUrl))
                     .timeout(Duration.ofSeconds(15))
                     .header("Content-Type", "application/json")
-                    .header("Token", properties.token());
+                    .header("Token", properties.token())
+                    .header("ShopId", properties.shopId() == null ? "" : properties.shopId());
             if ("POST".equalsIgnoreCase(method)) {
                 String json = body == null ? "{}" : objectMapper.writeValueAsString(body);
                 req.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
@@ -245,5 +342,8 @@ public class GhnAddressResolver {
 
     public record ResolvedGhn(int provinceId, int districtId, String wardCode,
             String provinceName, String districtName, String wardName) {
+    }
+
+    public record ResolvedGhnNew(String provinceName, String wardName) {
     }
 }

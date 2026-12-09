@@ -5,6 +5,7 @@ import com.aionn.inventory.application.dto.reservation.command.ReleaseReservatio
 import com.aionn.inventory.application.dto.reservation.command.ReserveStockCommand;
 import com.aionn.inventory.application.port.out.InventoryItemPersistencePort;
 import com.aionn.inventory.application.port.out.StockAdjustmentPersistencePort;
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.port.out.StockReservationPersistencePort;
 import com.aionn.inventory.application.port.out.WarehousePersistencePort;
 import com.aionn.inventory.application.policy.InventoryReservationPolicy;
@@ -16,6 +17,7 @@ import com.aionn.inventory.domain.model.StockReservation;
 import com.aionn.inventory.domain.valueobject.InventoryItemKey;
 import com.aionn.inventory.domain.valueobject.ReservationStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -148,6 +150,11 @@ public class StockReservationService {
                 return stockReservationPersistencePort.findById(reservationId)
                                 .orElseThrow(() -> new InventoryException(
                                                 InventoryErrorCode.STOCK_RESERVATION_NOT_FOUND));
+        }
+
+        @Transactional(readOnly = true)
+        public PageResult<StockReservation> list(String status, String search, OffsetPagination pagination) {
+                return stockReservationPersistencePort.search(status, search, pagination);
         }
 
         private int ttlSeconds(ReserveStockCommand command) {

@@ -29,9 +29,13 @@ public interface ShipmentRepository extends JpaRepository<ShipmentEntity, String
 
     List<ShipmentEntity> findByStatusOrderByCreatedAtDesc(String status, Pageable pageable);
 
+    // BULKTRK codes belong to the demo bulk shipment seed and do not exist at
+    // the carrier. Polling them floods the carrier with 404s and trips the
+    // circuit breaker, so keep them out of the active-tracking query.
     @Query("""
             SELECT s FROM ShipmentEntity s
              WHERE s.trackingCode IS NOT NULL AND s.status NOT IN :terminalStatuses
+               AND s.trackingCode NOT LIKE 'BULKTRK%'
              ORDER BY s.lastPolledAt ASC NULLS FIRST
             """)
     List<ShipmentEntity> findActiveTracking(@Param("terminalStatuses") Collection<String> terminalStatuses,

@@ -13,6 +13,8 @@ import com.aionn.identity.domain.valueobject.AgentStatus;
 import com.aionn.identity.domain.valueobject.SecurityAuditEventType;
 import com.aionn.sharedkernel.util.IdGenerator;
 import com.aionn.sharedkernel.util.Sha256Hasher;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,7 @@ public class AgentService {
 
     private static final int AGENT_NAME_SUFFIX_LENGTH = 8;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     public record Created(AgentIdentity agent, String apiKey) {
     }
@@ -74,6 +77,10 @@ public class AgentService {
     public AgentIdentity updatePermissions(String ownerUserId, String agentId, String permissionsJson) {
         log.info("Updating permissions for agent: {} owned by: {}", agentId, ownerUserId);
         AgentIdentity agentIdentity = getOwnedAgent(ownerUserId, agentId);
+        if (!hasAtLeastOnePermission(permissionsJson)) {
+            throw new IdentityException(IdentityErrorCode.AGENT_PERMISSION_REQUIRED,
+                    IdentityErrorCode.AGENT_PERMISSION_REQUIRED.getDefaultMessage());
+        }
         agentIdentity.updatePermissions(permissionsJson, clock);
         AgentIdentity updated = agentPersistencePort.update(agentIdentity);
         log.info("Agent permissions updated successfully: {}", agentId);
@@ -97,6 +104,25 @@ public class AgentService {
 
         log.info("Agent suspended successfully: {}", agentId);
         return suspended;
+    }
+
+    public AgentIdentity resume(String ownerUserId, String agentId) {
+        log.info("Resuming agent: {} owned by: {}", agentId, ownerUserId);
+        AgentIdentity agentIdentity = getOwnedAgent(ownerUserId, agentId);
+        agentIdentity.activate(clock);
+        AgentIdentity resumed = agentPersistencePort.update(agentIdentity);
+        SecurityAudit audit = SecurityAudit.builder()
+                .id(IdGenerator.ulid())
+                .userId(ownerUserId)
+                .eventType(SecurityAuditEventType.AGENT_ACTIVATED)
+                .description("Agent resumed: " + agentId)
+                .deviceId(agentId)
+                .timestamp(nowUtc())
+                .build();
+        agentAuditPort.save(audit);
+
+        log.info("Agent resumed successfully: {}", agentId);
+        return resumed;
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +149,44 @@ public class AgentService {
         AgentIdentity agentIdentity = getOwnedAgent(ownerUserId, agentId);
         agentPersistencePort.deleteByIdAndOwnerId(agentIdentity.getId(), ownerUserId);
         log.info("Agent revoked successfully: {}", agentId);
+    }
+
+    private boolean hasAtLeastOnePermission(String permissionsJson) {
+        if (permissionsJson == null || permissionsJson.isBlank()) {
+            return false;
+        }
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(permissionsJson);
+            if (root.isArray()) {
+                for (JsonNode node : root) {
+                    if (node.isTextual() && !node.asText().isBlank()) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (root.isObject()) {
+                for (var entry : root.properties()) {
+                    JsonNode value = entry.getValue();
+                    if (value.isBoolean() && value.asBoolean()) {
+                        return true;
+                    }
+                    if (value.isTextual() && !value.asText().isBlank()) {
+                        return true;
+                    }
+                    if (value.isArray()) {
+                        for (JsonNode item : value) {
+                            if (item.isTextual() && !item.asText().isBlank()) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Invalid JSON is rejected by request validation; treat it as empty.
+        }
+        return false;
     }
 
     private AgentIdentity getOwnedAgent(String ownerUserId, String agentId) {

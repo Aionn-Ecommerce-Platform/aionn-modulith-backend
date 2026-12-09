@@ -10,12 +10,13 @@ public record KycResult(
         String status,
         String provider,
         String providerApplicantId,
-        String providerLevelName,
         String providerReviewStatus,
         String reviewerId,
         String reviewNote,
         String decisionAdminId,
         String rejectReason,
         Instant submittedAt,
-        Instant approvedAt) {
+        Instant approvedAt,
+        Integer providerFaceMatchScore,
+        String providerDeclinedCodes) {
 }

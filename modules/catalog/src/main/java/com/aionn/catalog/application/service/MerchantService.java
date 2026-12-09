@@ -1,7 +1,5 @@
 package com.aionn.catalog.application.service;
 
-import java.math.BigDecimal;
-
 import com.aionn.catalog.application.dto.merchant.command.ActivateMerchantCommand;
 import com.aionn.catalog.application.dto.merchant.command.CloseMerchantCommand;
 import com.aionn.catalog.application.dto.merchant.command.RegisterMerchantCommand;
@@ -11,21 +9,23 @@ import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.catalog.application.port.out.merchant.MerchantPersistencePort;
 import com.aionn.catalog.application.port.out.observability.CatalogMetricsPort;
 import com.aionn.contracts.port.identity.AddressLookupPort;
+import com.aionn.contracts.port.identity.UserRoleCommandPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.catalog.domain.exception.CatalogErrorCode;
 import com.aionn.catalog.domain.exception.CatalogException;
 import com.aionn.catalog.domain.model.Merchant;
 import com.aionn.sharedkernel.util.IdGenerator;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
-import com.aionn.catalog.application.port.out.settings.CatalogSettingsPort;
+import com.aionn.sharedkernel.domain.vo.PhoneNumber;
 import com.aionn.catalog.application.dto.common.PageResult;
-import com.aionn.catalog.application.dto.merchant.command.UpdateMerchantCommissionRateCommand;
 import com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,20 +41,76 @@ public class MerchantService {
     private final EventPublisher eventPublisher;
     private final OrderQueryPort orderQueryPort;
     private final AddressLookupPort addressLookupPort;
+    private final UserRoleCommandPort userRoleCommandPort;
     private final CatalogMetricsPort metricsPort;
-    private final CatalogSettingsPort catalogSettingsPort;
     private final Clock clock;
 
     public Merchant register(RegisterMerchantCommand command) {
         if (merchantPersistencePort.existsByOwnerId(command.ownerId())) {
             throw new CatalogException(CatalogErrorCode.MERCHANT_ALREADY_EXISTS);
         }
-        BigDecimal rate = catalogSettingsPort.getDefaultCommissionRate();
-        Merchant merchant = Merchant.register(IdGenerator.ulid(), command.ownerId(), command.name(), rate, clock);
+        if (!command.acceptSellerTerms()) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "Seller terms must be accepted");
+        }
+        String businessType = normalizeBusinessType(command.businessType());
+        String taxCode = trimToNull(command.taxCode());
+        if (!"INDIVIDUAL".equals(businessType) && taxCode == null) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "Tax code is required for household and company sellers");
+        }
+        try {
+            PhoneNumber.of(command.contactPhone());
+        } catch (IllegalArgumentException ex) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "Invalid contact phone: " + command.contactPhone());
+        }
+        AddressLookupPort.ResolvedProvince province = addressLookupPort
+                .resolveProvince(command.provinceCode())
+                .orElseThrow(() -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                        "Unknown province code: " + command.provinceCode()));
+
+        Instant now = clock.instant();
+        Merchant merchant = Merchant.register(
+                IdGenerator.ulid(),
+                command.ownerId(),
+                command.name().trim(),
+                trimToNull(command.description()),
+                province.code(),
+                province.name(),
+                businessType,
+                taxCode,
+                command.pickupAddress().trim(),
+                command.contactPhone().trim(),
+                now,
+                clock);
         Merchant saved = merchantPersistencePort.save(merchant);
+        // A seller must be able to open the merchant console as soon as the
+        // storefront exists; the storefront itself still stays PENDING until
+        // an admin activates it.
+        userRoleCommandPort.ensureRole(command.ownerId(), "MERCHANT");
         eventPublisher.publish(merchant.pullEvents());
         metricsPort.merchantLifecycle("registered");
         return saved;
+    }
+
+    private static final Set<String> BUSINESS_TYPES = Set.of("INDIVIDUAL", "HOUSEHOLD", "COMPANY");
+
+    private static String normalizeBusinessType(String value) {
+        String normalized = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (!BUSINESS_TYPES.contains(normalized)) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "Unsupported business type: " + value);
+        }
+        return normalized;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     public Merchant updateProfile(UpdateMerchantProfileCommand command) {
@@ -87,6 +143,11 @@ public class MerchantService {
 
     public Merchant activate(ActivateMerchantCommand command) {
         Merchant merchant = required(command.merchantId());
+        List<String> missing = merchant.missingOnboardingFields();
+        if (!missing.isEmpty()) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "Seller onboarding incomplete: " + String.join(", ", missing));
+        }
         merchant.activate(command.adminId(), command.reason(), clock);
         Merchant saved = merchantPersistencePort.save(merchant);
         eventPublisher.publish(merchant.pullEvents());
@@ -95,13 +156,19 @@ public class MerchantService {
     }
 
     public Merchant close(CloseMerchantCommand command) {
-        Merchant merchant = ownedBy(command.merchantId(), command.ownerId());
+        Merchant merchant = command.adminOverride()
+                ? required(command.merchantId())
+                : ownedBy(command.merchantId(), command.ownerId());
         if (orderQueryPort.hasOpenOrdersForMerchant(merchant.getMerchantId())) {
             throw new CatalogException(CatalogErrorCode.MERCHANT_HAS_OPEN_ORDERS);
         }
         merchant.close(command.reason(), clock);
         Merchant saved = merchantPersistencePort.save(merchant);
         eventPublisher.publish(merchant.pullEvents());
+        if (command.adminOverride()) {
+            log.info("Admin {} closed merchant {}: {}",
+                    command.ownerId(), saved.getMerchantId(), command.reason());
+        }
         metricsPort.merchantLifecycle("closed");
         return saved;
     }
@@ -129,14 +196,6 @@ public class MerchantService {
                 merchantPersistencePort.search(pagination, search, provinceCode);
         return new PageResult<>(
                 page.content(), pagination.page(), pagination.size(), page.totalElements());
-    }
-
-    public Merchant updateCommissionRate(UpdateMerchantCommissionRateCommand command) {
-        Merchant merchant = required(command.merchantId());
-        merchant.updateCommissionRate(command.commissionRate(), clock);
-        Merchant saved = merchantPersistencePort.save(merchant);
-        eventPublisher.publish(merchant.pullEvents());
-        return saved;
     }
 
     @Transactional(readOnly = true)

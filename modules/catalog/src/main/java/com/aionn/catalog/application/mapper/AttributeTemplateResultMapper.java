@@ -9,5 +9,6 @@ import org.mapstruct.Mapping;
 public interface AttributeTemplateResultMapper {
 
     @Mapping(target = "attributes", expression = "java(template.filterabilityMap())")
+    @Mapping(target = "translations", expression = "java(template.translationsMap())")
     AttributeTemplateResult toResult(AttributeTemplate template);
 }

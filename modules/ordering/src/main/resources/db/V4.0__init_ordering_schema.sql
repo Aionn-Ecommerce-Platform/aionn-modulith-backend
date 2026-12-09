@@ -145,3 +145,16 @@ CREATE TABLE order_placement_operations (
     PRIMARY KEY (user_id, idempotency_key),
     CONSTRAINT uq_order_placement_operation_order UNIQUE (order_id)
 );
+
+-- V4.1__order_price_and_return_reason.sql
+ALTER TABLE order_items
+    ADD COLUMN original_unit_price NUMERIC(18, 2);
+
+ALTER TABLE order_returns
+    ADD COLUMN reason_type VARCHAR(30) NOT NULL DEFAULT 'OTHER';
+
+-- V4.2__group_checkout_parent_order.sql
+-- Multi-merchant checkout stores the group id in orders.parent_order_id. The
+-- group itself is a virtual aggregate (there is no parent order row), so the
+-- 1:1 self-reference constraint from the original schema must be removed.
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS fk_orders_parent;

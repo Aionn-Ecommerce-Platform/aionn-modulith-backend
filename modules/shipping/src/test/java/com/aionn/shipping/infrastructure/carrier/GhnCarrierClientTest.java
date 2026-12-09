@@ -52,6 +52,8 @@ class GhnCarrierClientTest {
         when(addressResolver.resolve(any())).thenReturn(
                 new GhnAddressResolver.ResolvedGhn(201, 1454, "21211",
                         "TP. Hồ Chí Minh", "Quận 7", "Phường Tân Phú"));
+        when(addressResolver.resolveNew(any())).thenReturn(
+                new GhnAddressResolver.ResolvedGhnNew("Hồ Chí Minh", "Phường Tân Phú"));
         when(defaultsPolicy.defaultCurrency()).thenReturn("VND");
     }
 
@@ -62,7 +64,8 @@ class GhnCarrierClientTest {
 
     private GhnProperties properties(Integer serviceId) {
         return new GhnProperties(stub.baseUrl(), "test-token", "shop-9", 1454, "21211",
-                serviceId, 2, 2, "KHONGCHOXEMHANG", "https://labels.test/printA5", null);
+                serviceId, 2, 2, "KHONGCHOXEMHANG", "https://labels.test/printA5", null,
+                null, null, null, null, null, null);
     }
 
     private GhnCarrierClient client(Integer serviceId) {
@@ -366,7 +369,8 @@ class GhnCarrierClientTest {
     @Test
     void transportFailureIsWrappedAsCarrierError() {
         GhnProperties unreachable = new GhnProperties("http://127.0.0.1:1", "token", "shop-9",
-                1454, "21211", null, 2, 2, null, null, null);
+                1454, "21211", null, 2, 2, null, null, null,
+                null, null, null, null, null, null);
         GhnCarrierClient carrier = new GhnCarrierClient(unreachable, addressResolver, objectMapper, defaultsPolicy);
 
         assertThatThrownBy(() -> carrier.fetchLabel("GHN123"))

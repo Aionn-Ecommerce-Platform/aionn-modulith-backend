@@ -1,7 +1,9 @@
 package com.aionn.ucp.adapter.rest.controller;
 
 import com.aionn.ucp.adapter.rest.dto.order.UcpOrderModels.UcpOrderResponse;
+import com.aionn.ucp.adapter.rest.support.UcpCallerResolver;
 import com.aionn.ucp.application.order.UcpOrderApplicationService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,23 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class UcpOrderController {
 
     private final UcpOrderApplicationService orderService;
+    private final UcpCallerResolver callerResolver;
 
     @GetMapping(value = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<UcpOrderResponse> getOrder(
             @PathVariable("id") String orderId,
-            Authentication authentication) {
-        String userId = getAuthenticatedUserId(authentication);
+            Authentication authentication,
+            HttpServletRequest servletRequest) {
+        String userId = callerResolver.resolveUserId(authentication, servletRequest);
         UcpOrderResponse response = orderService.getOrder(orderId, userId);
         return ResponseEntity.ok(response);
-    }
-
-    private String getAuthenticatedUserId(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()
-                || "anonymousUser".equals(authentication.getPrincipal())) {
-            return null;
-        }
-        String name = authentication.getName();
-        // Platform credentials own guest orders directly; buyer JWTs carry the buyer id.
-        return name != null && !name.isBlank() ? name : null;
     }
 }

@@ -5,7 +5,9 @@ import com.aionn.ucp.adapter.rest.dto.cart.response.UcpItemResponse;
 import com.aionn.ucp.adapter.rest.dto.cart.UcpResponseMetadata;
 import com.aionn.ucp.adapter.rest.dto.cart.response.UcpTotalResponse;
 import com.aionn.ucp.adapter.rest.dto.order.UcpOrderModels.*;
+import com.aionn.ucp.adapter.rest.support.UcpCallerResolver;
 import com.aionn.ucp.application.order.UcpOrderApplicationService;
+import com.aionn.ucp.application.port.out.UcpIdentityLinkPort;
 import com.aionn.ucp.domain.exception.UcpProtocolException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.Clock;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,12 +35,16 @@ class UcpOrderControllerTest {
         @Mock
         private UcpOrderApplicationService orderService;
 
+        @Mock
+        private UcpIdentityLinkPort identityLinkPort;
+
         private MockMvc mockMvc;
 
         @BeforeEach
         void setUp() {
                 mockMvc = MockMvcBuilders
-                                .standaloneSetup(new UcpOrderController(orderService))
+                                .standaloneSetup(new UcpOrderController(orderService,
+                                                new UcpCallerResolver(identityLinkPort, Clock.systemUTC())))
                                 .setControllerAdvice(new UcpControllerAdvice())
                                 .build();
         }

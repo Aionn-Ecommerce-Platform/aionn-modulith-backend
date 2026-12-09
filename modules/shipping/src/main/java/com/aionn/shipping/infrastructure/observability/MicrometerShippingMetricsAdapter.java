@@ -19,11 +19,6 @@ public class MicrometerShippingMetricsAdapter implements ShippingMetricsPort {
     }
 
     @Override
-    public void rateLifecycle(String transition) {
-        registry.counter("shipping.rate.lifecycle", "transition", transition).increment();
-    }
-
-    @Override
     public void carrierOutcome(String operation, String outcome) {
         registry.counter("shipping.carrier.outcome",
                 "operation", operation, "outcome", outcome).increment();

@@ -100,16 +100,19 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
   @Query("""
       SELECT o FROM OrderEntity o
        WHERE (:hasStatuses = false OR o.status IN :statuses)
+         AND (:hasMerchant = false OR o.merchantId = :merchantId)
          AND (:hasSearch = false
               OR LOWER(o.orderId) LIKE :searchPattern
               OR LOWER(o.orderSn) LIKE :searchPattern
-              OR LOWER(o.userId) LIKE :searchPattern
-              OR LOWER(o.merchantId) LIKE :searchPattern)
+              OR LOWER(o.addressFullName) LIKE :searchPattern
+              OR LOWER(o.addressPhone) LIKE :searchPattern)
        ORDER BY o.createdAt DESC
       """)
   List<OrderEntity> searchAdminOrders(
       boolean hasStatuses,
       Collection<String> statuses,
+      boolean hasMerchant,
+      String merchantId,
       boolean hasSearch,
       String searchPattern,
       Pageable pageable);
@@ -117,15 +120,18 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
   @Query("""
       SELECT COUNT(o) FROM OrderEntity o
        WHERE (:hasStatuses = false OR o.status IN :statuses)
+         AND (:hasMerchant = false OR o.merchantId = :merchantId)
          AND (:hasSearch = false
               OR LOWER(o.orderId) LIKE :searchPattern
               OR LOWER(o.orderSn) LIKE :searchPattern
-              OR LOWER(o.userId) LIKE :searchPattern
-              OR LOWER(o.merchantId) LIKE :searchPattern)
+              OR LOWER(o.addressFullName) LIKE :searchPattern
+              OR LOWER(o.addressPhone) LIKE :searchPattern)
       """)
   long countSearchAdminOrders(
       boolean hasStatuses,
       Collection<String> statuses,
+      boolean hasMerchant,
+      String merchantId,
       boolean hasSearch,
       String searchPattern);
 

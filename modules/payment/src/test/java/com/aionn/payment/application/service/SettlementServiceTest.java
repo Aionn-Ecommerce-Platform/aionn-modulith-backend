@@ -4,11 +4,10 @@ import java.util.List;
 
 import com.aionn.payment.application.port.out.MerchantBalancePersistencePort;
 import com.aionn.payment.application.port.out.SettlementLedgerPersistencePort;
-import com.aionn.payment.application.policy.PaymentSettlementPolicy;
 import com.aionn.payment.domain.model.MerchantBalance;
 import com.aionn.payment.domain.model.SettlementLedgerEntry;
 
-import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.PlatformCommissionQueryPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,9 +36,7 @@ class SettlementServiceTest {
     @Mock
     private OrderQueryPort orderQueryPort;
     @Mock
-    private MerchantQueryPort merchantQueryPort;
-    @Mock
-    private PaymentSettlementPolicy settlementPolicy;
+    private PlatformCommissionQueryPort platformCommissionQueryPort;
 
     private Clock clock;
     private SettlementService service;
@@ -47,9 +44,10 @@ class SettlementServiceTest {
     @BeforeEach
     void setUp() {
         clock = FIXED;
-        lenient().when(settlementPolicy.defaultCommissionRate()).thenReturn(new BigDecimal("0.0500"));
-        service = new SettlementService(balanceRepo, ledgerRepo, orderQueryPort, merchantQueryPort,
-                settlementPolicy, clock);
+        lenient().when(platformCommissionQueryPort.getPlatformCommissionRate())
+                .thenReturn(new BigDecimal("0.0500"));
+        service = new SettlementService(balanceRepo, ledgerRepo, orderQueryPort,
+                platformCommissionQueryPort, clock);
     }
 
     @Test
@@ -57,7 +55,6 @@ class SettlementServiceTest {
         OrderQueryPort.OrderSummary summary = new OrderQueryPort.OrderSummary(
                 "order-1", "user-1", "merch-1", BigDecimal.valueOf(100), "VND");
         when(orderQueryPort.findOrderSummary("order-1")).thenReturn(Optional.of(summary));
-        when(merchantQueryPort.findCommissionRate("merch-1")).thenReturn(Optional.of(BigDecimal.valueOf(0.05)));
 
         MerchantBalance balance = MerchantBalance.empty("merch-1", "VND", clock.instant());
         when(balanceRepo.createIfAbsentAndLock("merch-1", "VND", clock.instant())).thenReturn(balance);
@@ -73,7 +70,6 @@ class SettlementServiceTest {
         OrderQueryPort.OrderSummary summary = new OrderQueryPort.OrderSummary(
                 "order-1", "user-1", "merch-1", new BigDecimal("101"), "VND");
         when(orderQueryPort.findOrderSummary("order-1")).thenReturn(Optional.of(summary));
-        when(merchantQueryPort.findCommissionRate("merch-1")).thenReturn(Optional.of(new BigDecimal("0.05")));
         MerchantBalance balance = MerchantBalance.empty("merch-1", "VND", clock.instant());
         when(balanceRepo.createIfAbsentAndLock("merch-1", "VND", clock.instant())).thenReturn(balance);
 
@@ -91,7 +87,6 @@ class SettlementServiceTest {
         OrderQueryPort.OrderSummary summary = new OrderQueryPort.OrderSummary(
                 "order-1", "user-1", "merch-1", new BigDecimal("1.01"), "USD");
         when(orderQueryPort.findOrderSummary("order-1")).thenReturn(Optional.of(summary));
-        when(merchantQueryPort.findCommissionRate("merch-1")).thenReturn(Optional.of(new BigDecimal("0.05")));
         MerchantBalance balance = MerchantBalance.empty("merch-1", "USD", clock.instant());
         when(balanceRepo.createIfAbsentAndLock("merch-1", "USD", clock.instant())).thenReturn(balance);
 
@@ -245,7 +240,6 @@ class SettlementServiceTest {
         OrderQueryPort.OrderSummary summary = new OrderQueryPort.OrderSummary(
                 "order-2", "user-1", "merch-1", BigDecimal.valueOf(100), "VND");
         when(orderQueryPort.findOrderSummary("order-2")).thenReturn(Optional.of(summary));
-        when(merchantQueryPort.findCommissionRate("merch-1")).thenReturn(Optional.of(BigDecimal.valueOf(0.05)));
         MerchantBalance balance = new MerchantBalance(
                 "merch-1", "VND", BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(75),
                 0L, clock.instant(), clock.instant());

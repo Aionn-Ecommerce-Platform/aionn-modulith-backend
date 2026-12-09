@@ -6,6 +6,7 @@ public record PromotionBannerResult(
         String imageUrl,
         String imagePublicId,
         String linkUrl,
+        boolean active,
         int displayOrder
 ) {
 }

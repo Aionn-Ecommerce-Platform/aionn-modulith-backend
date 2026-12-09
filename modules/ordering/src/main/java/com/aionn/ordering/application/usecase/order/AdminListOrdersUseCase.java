@@ -17,8 +17,8 @@ public class AdminListOrdersUseCase implements AdminListOrdersInputPort {
 
     @Override
     @Transactional(readOnly = true)
-    public OrderPageResult execute(String status, String search, int page, int limit) {
-        OrderService.OrderPage result = orderService.searchAdminPage(status, search, page, limit);
+    public OrderPageResult execute(String status, String merchantId, String search, int page, int limit) {
+        OrderService.OrderPage result = orderService.searchAdminPage(status, merchantId, search, page, limit);
         return new OrderPageResult(orderResultMapper.toResults(result.content()), result.totalElements());
     }
 }

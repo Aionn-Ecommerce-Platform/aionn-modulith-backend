@@ -16,7 +16,7 @@ public class UnlockAccountUseCase implements UnlockAccountInputPort {
     @Override
     @Transactional
     public void execute(UnlockAccountCommand command) {
-        adminUserService.unlockAccount(command.userId());
+        adminUserService.unlockAccount(command.adminId(), command.userId());
     }
 }
 

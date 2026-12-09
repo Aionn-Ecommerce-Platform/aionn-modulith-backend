@@ -80,6 +80,9 @@ public class Feedback {
     }
 
     public void reply(String adminId, String reply, FeedbackStatus newStatus, Instant handledAt) {
+        if (this.status == FeedbackStatus.CLOSED) {
+            throw new IllegalStateException("Closed feedback cannot be modified");
+        }
         FeedbackStatus targetStatus = newStatus != null
                 ? newStatus
                 : (this.status == FeedbackStatus.OPEN ? FeedbackStatus.IN_REVIEW : this.status);

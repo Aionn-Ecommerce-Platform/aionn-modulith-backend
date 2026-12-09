@@ -40,9 +40,10 @@ public interface ProductReviewPersistencePort {
     long countByStatus(ReviewStatus status);
 
     List<ProductReview> searchAdminReviews(String search, ReviewStatus status, Integer rating,
-            OffsetPagination pagination);
+            java.time.Instant from, java.time.Instant to, OffsetPagination pagination);
 
-    long countAdminReviews(String search, ReviewStatus status, Integer rating);
+    long countAdminReviews(String search, ReviewStatus status, Integer rating,
+            java.time.Instant from, java.time.Instant to);
 
     double getAverageRating(String productId);
 

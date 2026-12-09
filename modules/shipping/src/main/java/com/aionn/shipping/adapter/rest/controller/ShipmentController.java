@@ -8,28 +8,23 @@ import com.aionn.shipping.adapter.rest.dto.shipment.response.ShipmentEventRespon
 import com.aionn.shipping.adapter.rest.dto.shipment.response.ShipmentResponse;
 import com.aionn.shipping.adapter.rest.dto.rate.response.ShippingQuoteResponse;
 import com.aionn.shipping.adapter.rest.mapper.shipment.ShipmentDtoMapper;
-import com.aionn.shipping.adapter.rest.mapper.rate.ShippingRateDtoMapper;
+import com.aionn.shipping.adapter.rest.mapper.rate.ShippingQuoteDtoMapper;
 import com.aionn.shipping.adapter.rest.support.session.CurrentUserId;
 import com.aionn.shipping.application.dto.shipment.command.CancelShipmentCommand;
-import com.aionn.shipping.application.dto.shipment.command.CreateShipmentCommand;
-import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
 import com.aionn.shipping.application.dto.shipment.command.ResolveIssueCommand;
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentResult;
 import com.aionn.shipping.application.port.in.shipment.CancelShipmentInputPort;
+import com.aionn.shipping.application.port.in.shipment.CreateReturnPickupInputPort;
 import com.aionn.shipping.application.port.in.shipment.CreateShipmentInputPort;
 import com.aionn.shipping.application.port.in.shipment.FetchLabelInputPort;
 import com.aionn.shipping.application.port.in.shipment.GetShipmentInputPort;
+import com.aionn.shipping.application.port.in.shipment.ListReturnPickupsInputPort;
 import com.aionn.shipping.application.port.in.shipment.ListShipmentEventsInputPort;
 import com.aionn.shipping.application.port.in.shipment.ListShipmentsByOrderInputPort;
 import com.aionn.shipping.application.port.in.shipment.QuoteShippingInputPort;
 import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort;
 import com.aionn.shipping.application.port.in.shipment.ResolveIssueInputPort;
-import com.aionn.shipping.application.service.ParcelResolver;
-import com.aionn.shipping.application.service.ReturnPickupService;
-import com.aionn.shipping.application.mapper.ShipmentResultMapper;
-import com.aionn.shipping.domain.model.Shipment;
-import com.aionn.shipping.application.usecase.shipment.QuoteShippingUseCase;
 import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -61,11 +56,10 @@ public class ShipmentController {
         private final GetShipmentInputPort getShipmentInputPort;
         private final ListShipmentsByOrderInputPort listShipmentsByOrderInputPort;
         private final ListShipmentEventsInputPort listShipmentEventsInputPort;
+        private final CreateReturnPickupInputPort createReturnPickupInputPort;
+        private final ListReturnPickupsInputPort listReturnPickupsInputPort;
         private final ShipmentDtoMapper shipmentDtoMapper;
-        private final ShippingRateDtoMapper shippingRateDtoMapper;
-        private final ParcelResolver parcelResolver;
-        private final ReturnPickupService returnPickupService;
-        private final ShipmentResultMapper shipmentResultMapper;
+        private final ShippingQuoteDtoMapper shippingQuoteDtoMapper;
 
         @PostMapping("/quote")
         @PreAuthorize("isAuthenticated()")
@@ -74,12 +68,11 @@ public class ShipmentController {
                                 + "items carry skuId+qty, parcel dims are resolved from the catalog server-side")
         public ResponseEntity<ApiResponse<ShippingQuoteResponse>> quote(
                         @Valid @RequestBody QuoteShippingRequest request) {
-                List<QuoteShippingUseCase.ItemRequest> items = shipmentDtoMapper.toQuoteItems(request);
                 ShippingQuoteResult result = quoteShippingInputPort.executeForItems(
-                                request.orderId(), request.address(), items, request.goodsSubtotal(),
-                                request.currency());
+                                request.orderId(), request.address(), shipmentDtoMapper.toQuoteItems(request),
+                                request.goodsSubtotal(), request.currency());
                 return ResponseEntity.ok(ApiResponse.success(
-                                shippingRateDtoMapper.toResponse(result),
+                                shippingQuoteDtoMapper.toResponse(result),
                                 "Quote computed"));
         }
 
@@ -89,11 +82,9 @@ public class ShipmentController {
         public ResponseEntity<ApiResponse<ShipmentResponse>> create(
                         @CurrentUserId String ownerId,
                         @Valid @RequestBody CreateShipmentRequest request) {
-                List<ParcelResolver.Item> items = shipmentDtoMapper.toParcelItems(request);
-                List<QuoteShippingCommand.Parcel> parcels = parcelResolver.resolveParcels(items);
-                CreateShipmentCommand command = shipmentDtoMapper.toCreateShipmentCommand(ownerId, request, parcels);
                 return ApiResponse.createdResponse("Shipment created",
-                                shipmentDtoMapper.toResponse(createShipmentInputPort.execute(command)));
+                                shipmentDtoMapper.toResponse(createShipmentInputPort.executeFromItems(
+                                                shipmentDtoMapper.toCreateShipmentCommand(ownerId, request))));
         }
 
         @PostMapping("/{shipmentId}/register")
@@ -174,13 +165,9 @@ public class ShipmentController {
         public ResponseEntity<ApiResponse<List<ShipmentResponse>>> listByOrder(
                         @CurrentUserId String userId,
                         @PathVariable String orderId) {
-                List<ShipmentResult> results = listShipmentsByOrderInputPort.execute(orderId, userId)
-                                .stream()
-                                // Returns have their own tracking list; keep order views outbound-only.
-                                .filter(result -> !"RETURN".equals(result.type()))
-                                .toList();
                 return ResponseEntity.ok(ApiResponse.success(
-                                shipmentDtoMapper.toResponses(results),
+                                shipmentDtoMapper.toResponses(
+                                                listShipmentsByOrderInputPort.execute(orderId, userId)),
                                 "Shipments fetched"));
         }
 
@@ -190,9 +177,9 @@ public class ShipmentController {
         public ResponseEntity<ApiResponse<ShipmentResponse>> createReturnPickup(
                         @CurrentUserId String ownerId,
                         @PathVariable String returnId) {
-                Shipment pickup = returnPickupService.createForReturn(returnId, ownerId);
                 return ApiResponse.createdResponse("Return pickup created",
-                                shipmentDtoMapper.toResponse(shipmentResultMapper.toResult(pickup)));
+                                shipmentDtoMapper.toResponse(
+                                                createReturnPickupInputPort.execute(returnId, ownerId)));
         }
 
         @GetMapping("/by-return/{returnId}")
@@ -201,12 +188,9 @@ public class ShipmentController {
         public ResponseEntity<ApiResponse<List<ShipmentResponse>>> listByReturn(
                         @CurrentUserId String ownerId,
                         @PathVariable String returnId) {
-                List<ShipmentResult> results = returnPickupService.listForReturn(returnId, ownerId)
-                                .stream()
-                                .map(shipmentResultMapper::toResult)
-                                .toList();
                 return ResponseEntity.ok(ApiResponse.success(
-                                shipmentDtoMapper.toResponses(results),
+                                shipmentDtoMapper.toResponses(
+                                                listReturnPickupsInputPort.execute(returnId, ownerId)),
                                 "Return pickups fetched"));
         }
 }

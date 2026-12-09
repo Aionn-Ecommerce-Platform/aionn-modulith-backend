@@ -1,6 +1,5 @@
 package com.aionn.shipping.adapter.rest.controller;
 
-import com.aionn.shipping.application.service.ParcelResolver;
 import org.mockito.ArgumentMatchers;
 
 import com.aionn.shipping.adapter.rest.dto.shipment.request.CancelShipmentRequest;
@@ -9,23 +8,24 @@ import com.aionn.shipping.adapter.rest.dto.shipment.request.QuoteShippingRequest
 import com.aionn.shipping.adapter.rest.exception.ShippingExceptionHandler;
 import com.aionn.shipping.adapter.rest.support.session.CurrentUserId;
 import com.aionn.shipping.adapter.rest.mapper.shipment.ShipmentDtoMapper;
-import com.aionn.shipping.adapter.rest.mapper.rate.ShippingRateDtoMapper;
+import com.aionn.shipping.adapter.rest.mapper.rate.ShippingQuoteDtoMapper;
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.command.CancelShipmentCommand;
-import com.aionn.shipping.application.dto.shipment.command.CreateShipmentCommand;
-import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
+import com.aionn.shipping.application.dto.shipment.command.CreateShipmentFromItemsCommand;
+import com.aionn.shipping.application.dto.shipment.command.ShipmentItem;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentEventResult;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentResult;
 import com.aionn.shipping.application.port.in.shipment.CancelShipmentInputPort;
+import com.aionn.shipping.application.port.in.shipment.CreateReturnPickupInputPort;
 import com.aionn.shipping.application.port.in.shipment.CreateShipmentInputPort;
 import com.aionn.shipping.application.port.in.shipment.FetchLabelInputPort;
 import com.aionn.shipping.application.port.in.shipment.GetShipmentInputPort;
+import com.aionn.shipping.application.port.in.shipment.ListReturnPickupsInputPort;
 import com.aionn.shipping.application.port.in.shipment.ListShipmentEventsInputPort;
 import com.aionn.shipping.application.port.in.shipment.ListShipmentsByOrderInputPort;
 import com.aionn.shipping.application.port.in.shipment.QuoteShippingInputPort;
 import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort;
 import com.aionn.shipping.application.port.in.shipment.ResolveIssueInputPort;
-import com.aionn.shipping.application.usecase.shipment.QuoteShippingUseCase;
 import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
@@ -84,14 +84,12 @@ class ShipmentControllerWebTest {
     @Mock
     private ListShipmentEventsInputPort listShipmentEventsInputPort;
     @Mock
-    private ParcelResolver parcelResolver;
+    private CreateReturnPickupInputPort createReturnPickupInputPort;
     @Mock
-    private com.aionn.shipping.application.service.ReturnPickupService returnPickupService;
-    @Mock
-    private com.aionn.shipping.application.mapper.ShipmentResultMapper shipmentResultMapper;
+    private ListReturnPickupsInputPort listReturnPickupsInputPort;
 
     private final ShipmentDtoMapper shipmentDtoMapper = Mappers.getMapper(ShipmentDtoMapper.class);
-    private final ShippingRateDtoMapper shippingRateDtoMapper = Mappers.getMapper(ShippingRateDtoMapper.class);
+    private final ShippingQuoteDtoMapper shippingQuoteDtoMapper = Mappers.getMapper(ShippingQuoteDtoMapper.class);
 
     private MockMvc mockMvc;
     private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -108,11 +106,10 @@ class ShipmentControllerWebTest {
                 getShipmentInputPort,
                 listShipmentsByOrderInputPort,
                 listShipmentEventsInputPort,
+                createReturnPickupInputPort,
+                listReturnPickupsInputPort,
                 shipmentDtoMapper,
-                shippingRateDtoMapper,
-                parcelResolver,
-                returnPickupService,
-                shipmentResultMapper
+                shippingQuoteDtoMapper
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ShippingExceptionHandler())
@@ -124,7 +121,7 @@ class ShipmentControllerWebTest {
     @Test
     void quoteReturnsQuoteResult() throws Exception {
         ShippingQuoteResult quote = new ShippingQuoteResult(
-                BigDecimal.valueOf(30000), "VND", "HN", "configured-rate",
+                BigDecimal.valueOf(30000), "VND", "HN", "carrier",
                 "<=2kg", null, null);
         when(quoteShippingInputPort.executeForItems(any(), any(), anyList(), any(), any()))
                 .thenReturn(quote);
@@ -142,7 +139,7 @@ class ShipmentControllerWebTest {
                 .andExpect(jsonPath("$.data.fee").value(30000))
                 .andExpect(jsonPath("$.data.currency").value("VND"));
 
-        ArgumentCaptor<List<QuoteShippingUseCase.ItemRequest>> itemsCaptor = ArgumentCaptor.captor();
+        ArgumentCaptor<List<ShipmentItem>> itemsCaptor = ArgumentCaptor.captor();
         verify(quoteShippingInputPort).executeForItems(any(), any(), itemsCaptor.capture(), any(), any());
         assertThat(itemsCaptor.getValue()).hasSize(1);
         assertThat(itemsCaptor.getValue().get(0).skuId()).isEqualTo("sku-1");
@@ -151,10 +148,8 @@ class ShipmentControllerWebTest {
 
     @Test
     void createReturnsCreatedWhenMerchantResolved() throws Exception {
-        when(createShipmentInputPort.execute(any(CreateShipmentCommand.class)))
+        when(createShipmentInputPort.executeFromItems(any(CreateShipmentFromItemsCommand.class)))
                 .thenReturn(sample("S_1", "REQUESTED"));
-        when(parcelResolver.resolveParcels(anyList()))
-                .thenReturn(List.of(new QuoteShippingCommand.Parcel("sku-1", 500, null, null, null, 1)));
 
         ShipmentAddress address = new ShipmentAddress(
                 "John", "0912345678", "addr", "00001", "001", "HN", "VN");
@@ -169,15 +164,20 @@ class ShipmentControllerWebTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.shipmentId").value("S_1"));
 
-        verify(createShipmentInputPort).execute(any(CreateShipmentCommand.class));
+        ArgumentCaptor<CreateShipmentFromItemsCommand> commandCaptor =
+                ArgumentCaptor.captor();
+        verify(createShipmentInputPort).executeFromItems(commandCaptor.capture());
+        assertThat(commandCaptor.getValue().items()).singleElement().satisfies(item -> {
+            assertThat(item.skuId()).isEqualTo("sku-1");
+            assertThat(item.qty()).isEqualTo(1);
+        });
+        assertThat(commandCaptor.getValue().ownerId()).isEqualTo("user-1");
     }
 
     @Test
     void createReturnsForbiddenWhenOwnerHasNoMerchant() throws Exception {
-        when(createShipmentInputPort.execute(any(CreateShipmentCommand.class)))
+        when(createShipmentInputPort.executeFromItems(any(CreateShipmentFromItemsCommand.class)))
                 .thenThrow(new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN));
-        when(parcelResolver.resolveParcels(anyList()))
-                .thenReturn(List.of(new QuoteShippingCommand.Parcel("sku-1", 500, null, null, null, 1)));
 
         ShipmentAddress address = new ShipmentAddress(
                 "John", "0912345678", "addr", "00001", "001", "HN", "VN");
@@ -259,14 +259,33 @@ class ShipmentControllerWebTest {
     }
 
     @Test
-    void listEventsReturnsTrackingTimeline() throws Exception {
-        when(listShipmentEventsInputPort.execute("S_1", "user-1")).thenReturn(List.of(
+    void listEventsReturnsTrackingTimeline() throws Exception {        when(listShipmentEventsInputPort.execute("S_1", "user-1")).thenReturn(List.of(
                 new ShipmentEventResult("E_1", "S_1", "REGISTERED", "Picked up", "HN", Instant.now())));
 
         mockMvc.perform(get("/api/v1/shipping/shipments/S_1/events"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].eventId").value("E_1"))
                 .andExpect(jsonPath("$.data[0].status").value("REGISTERED"));
+    }
+
+    @Test
+    void createReturnPickupReturnsCreatedShipment() throws Exception {
+        when(createReturnPickupInputPort.execute("RET_1", "user-1"))
+                .thenReturn(sample("S_RET", "REQUESTED"));
+
+        mockMvc.perform(post("/api/v1/shipping/shipments/returns/RET_1"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.shipmentId").value("S_RET"));
+    }
+
+    @Test
+    void listByReturnReturnsPickups() throws Exception {
+        when(listReturnPickupsInputPort.execute("RET_1", "user-1"))
+                .thenReturn(List.of(sample("S_RET", "REQUESTED")));
+
+        mockMvc.perform(get("/api/v1/shipping/shipments/by-return/RET_1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].shipmentId").value("S_RET"));
     }
 
     private ShipmentResult sample(String id, String status) {

@@ -59,7 +59,7 @@ class PricingQueryAdapterTest {
 
     @Test
     void resolvePricingMapsRequestedSkus() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", BigDecimal.valueOf(0.05), FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", FIXED);
         merchant.activate(ADMIN_ID, "test", FIXED);
         when(merchantPersistencePort.findById(MERCHANT_ID)).thenReturn(java.util.Optional.of(merchant));
         when(productPersistencePort.findAllBySkuIds(List.of("sku-1"))).thenReturn(List.of(publishedProduct()));

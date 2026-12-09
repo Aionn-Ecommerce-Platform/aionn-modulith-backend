@@ -33,6 +33,15 @@ public record SendByEvent(
             Map<String, String> context) implements Command {
     }
 
+    public record SendCustom(
+            String userId,
+            String subject,
+            String content,
+            NotificationCategory category,
+            List<NotificationChannel> channels,
+            String campaignId) implements Command {
+    }
+
     public record MarkRead(String userId, String notiId) implements Command {
     }
 

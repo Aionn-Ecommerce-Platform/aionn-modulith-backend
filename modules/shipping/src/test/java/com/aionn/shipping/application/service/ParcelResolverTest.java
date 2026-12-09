@@ -2,6 +2,7 @@ package com.aionn.shipping.application.service;
 
 import com.aionn.contracts.port.catalog.CatalogQueryPort;
 import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
+import com.aionn.shipping.application.dto.shipment.command.ShipmentItem;
 import com.aionn.shipping.domain.exception.ShippingException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,7 +38,7 @@ class ParcelResolverTest {
                         List.of(product(variant("sku-1", parcel(500)))), List.of()));
 
         List<QuoteShippingCommand.Parcel> parcels = parcelResolver.resolveParcels(
-                List.of(new ParcelResolver.Item("sku-1", 2)));
+                List.of(new ShipmentItem("sku-1", 2)));
 
         assertThat(parcels).singleElement().satisfies(parcel -> {
             assertThat(parcel.weightGram()).isEqualTo(1000);
@@ -56,7 +57,7 @@ class ParcelResolverTest {
                         product(variant("sku-1", parcel(900)))), List.of()));
 
         List<QuoteShippingCommand.Parcel> parcels = parcelResolver.resolveParcels(
-                List.of(new ParcelResolver.Item("sku-1", 1)));
+                List.of(new ShipmentItem("sku-1", 1)));
 
         assertThat(parcels).singleElement()
                 .satisfies(parcel -> assertThat(parcel.weightGram()).isEqualTo(500));
@@ -68,7 +69,7 @@ class ParcelResolverTest {
                 .thenReturn(new CatalogQueryPort.LookupResult(List.of(), List.of("missing")));
 
         assertThatThrownBy(() -> parcelResolver.resolveParcels(
-                List.of(new ParcelResolver.Item("missing", 1))))
+                List.of(new ShipmentItem("missing", 1))))
                 .isInstanceOf(ShippingException.class)
                 .hasMessageContaining("missing");
     }
@@ -80,7 +81,7 @@ class ParcelResolverTest {
                         List.of(product(variant("sku-1", parcel(null)))), List.of()));
 
         assertThatThrownBy(() -> parcelResolver.resolveParcels(
-                List.of(new ParcelResolver.Item("sku-1", 1))))
+                List.of(new ShipmentItem("sku-1", 1))))
                 .isInstanceOf(ShippingException.class)
                 .hasMessageContaining("shipping weight");
     }
@@ -92,7 +93,7 @@ class ParcelResolverTest {
                         List.of(product(variant("sku-1", parcel(0)))), List.of()));
 
         assertThatThrownBy(() -> parcelResolver.resolveParcels(
-                List.of(new ParcelResolver.Item("sku-1", 1))))
+                List.of(new ShipmentItem("sku-1", 1))))
                 .isInstanceOf(ShippingException.class);
     }
 

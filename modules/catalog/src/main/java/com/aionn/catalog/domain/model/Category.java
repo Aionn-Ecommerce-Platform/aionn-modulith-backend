@@ -76,6 +76,11 @@ public class Category extends AggregateRoot {
     }
 
     public void update(String name, String iconUrl, Boolean active, Clock clock) {
+        update(name, iconUrl, active, null, clock);
+    }
+
+    public void update(String name, String iconUrl, Boolean active,
+            java.util.Map<String, String> translations, Clock clock) {
         Guard.require(deletedAt == null,
                 () -> new CatalogException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Cannot update deleted category"));
         boolean changed = false;
@@ -95,6 +100,36 @@ public class Category extends AggregateRoot {
         if (active != null && active != this.active) {
             this.active = active;
             changed = true;
+        }
+        if (translations != null) {
+            for (java.util.Map.Entry<String, String> entry : translations.entrySet()) {
+                String locale = entry.getKey();
+                if (locale == null || locale.isBlank()) {
+                    continue;
+                }
+                String translatedName = entry.getValue() == null ? "" : entry.getValue().trim();
+                int index = -1;
+                for (int i = 0; i < this.translations.size(); i++) {
+                    if (locale.equalsIgnoreCase(this.translations.get(i).locale())) {
+                        index = i;
+                        break;
+                    }
+                }
+                if (translatedName.isEmpty()) {
+                    if (index >= 0) {
+                        this.translations.remove(index);
+                        changed = true;
+                    }
+                } else if (index >= 0) {
+                    if (!translatedName.equals(this.translations.get(index).name())) {
+                        this.translations.set(index, new Translation(locale, translatedName));
+                        changed = true;
+                    }
+                } else {
+                    this.translations.add(new Translation(locale, translatedName));
+                    changed = true;
+                }
+            }
         }
         if (!changed) {
             return;

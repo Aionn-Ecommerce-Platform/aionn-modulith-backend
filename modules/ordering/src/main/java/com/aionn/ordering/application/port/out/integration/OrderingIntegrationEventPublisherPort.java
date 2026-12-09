@@ -17,6 +17,7 @@ public interface OrderingIntegrationEventPublisherPort {
     enum CancellationKind {
         USER_CANCELLED,
         AUTO_CANCELLED,
-        MERCHANT_REJECTED
+        MERCHANT_REJECTED,
+        ADMIN_CANCELLED
     }
 }

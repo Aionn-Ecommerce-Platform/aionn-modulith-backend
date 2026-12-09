@@ -38,25 +38,32 @@ public interface FlashSaleRegistrationRepository extends JpaRepository<FlashSale
             """)
     List<FlashSaleRegistrationEntity> findByCampaign(String campaignId, String status, Pageable pageable);
 
+    @Query("""
+            SELECT r FROM FlashSaleRegistrationEntity r
+              WHERE r.status = :status
+              ORDER BY r.submittedAt DESC
+            """)
+    List<FlashSaleRegistrationEntity> findByStatus(@Param("status") String status, Pageable pageable);
+
     @Query(value = """
             SELECT r.* FROM flash_sale_registrations r
-            LEFT JOIN products p ON p.product_id = r.product_id
-            LEFT JOIN merchants m ON m.merchant_id = r.merchant_id
-            LEFT JOIN promotion_campaigns c ON c.campaign_id = r.campaign_id
             WHERE r.status = :status
-              AND (:search IS NULL
-                   OR r.registration_id ILIKE CONCAT('%', :search, '%')
+              AND (r.registration_id ILIKE CONCAT('%', :search, '%')
                    OR r.campaign_id ILIKE CONCAT('%', :search, '%')
                    OR r.merchant_id ILIKE CONCAT('%', :search, '%')
                    OR r.product_id ILIKE CONCAT('%', :search, '%')
                    OR r.sku_id ILIKE CONCAT('%', :search, '%')
-                   OR p.name ILIKE CONCAT('%', :search, '%')
-                   OR m.name ILIKE CONCAT('%', :search, '%')
-                   OR c.name ILIKE CONCAT('%', :search, '%'))
+                   OR r.product_id IN (:productIds)
+                   OR r.merchant_id IN (:merchantIds)
+                   OR r.campaign_id IN (:campaignIds))
             ORDER BY r.submitted_at DESC
             """, nativeQuery = true)
-    List<FlashSaleRegistrationEntity> findByStatusAndSearch(@Param("status") String status,
+    List<FlashSaleRegistrationEntity> findByStatusAndSearchIds(
+            @Param("status") String status,
             @Param("search") String search,
+            @Param("productIds") List<String> productIds,
+            @Param("merchantIds") List<String> merchantIds,
+            @Param("campaignIds") List<String> campaignIds,
             Pageable pageable);
 
     @Query("""

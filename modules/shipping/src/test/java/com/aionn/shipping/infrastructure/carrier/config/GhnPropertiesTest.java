@@ -14,7 +14,8 @@ class GhnPropertiesTest {
     private static GhnProperties properties(Integer serviceTypeId, Integer paymentTypeId,
             String requiredNote, String labelPrintUrl) {
         return new GhnProperties("https://ghn.test", "token", "shop-1", 1454, "21211",
-                null, serviceTypeId, paymentTypeId, requiredNote, labelPrintUrl, null);
+                null, serviceTypeId, paymentTypeId, requiredNote, labelPrintUrl, null,
+                null, null, null, null, null, null);
     }
 
     @Test

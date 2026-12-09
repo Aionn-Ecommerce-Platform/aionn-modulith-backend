@@ -14,7 +14,13 @@ public record GhnProperties(
         Integer paymentTypeId,
         String requiredNote,
         String labelPrintUrl,
-        String webhookSecret) {
+        String webhookSecret,
+        String fromName,
+        String fromPhone,
+        String fromAddress,
+        String fromWardName,
+        String fromDistrictName,
+        String fromProvinceName) {
 
     public GhnProperties {
         if (serviceTypeId == null) {

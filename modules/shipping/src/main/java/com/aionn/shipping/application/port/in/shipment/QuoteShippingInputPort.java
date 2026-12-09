@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 
 import com.aionn.shipping.application.dto.rate.result.ShippingQuoteResult;
 import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
-import com.aionn.shipping.application.usecase.shipment.QuoteShippingUseCase;
+import com.aionn.shipping.application.dto.shipment.command.ShipmentItem;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 
 import java.util.List;
@@ -17,5 +17,5 @@ public interface QuoteShippingInputPort {
      * catalog so the fee comes from real item weights, never a guessed parcel.
      */
     ShippingQuoteResult executeForItems(String orderId, ShipmentAddress address,
-            List<QuoteShippingUseCase.ItemRequest> items, BigDecimal goodsSubtotal, String currency);
+            List<ShipmentItem> items, BigDecimal goodsSubtotal, String currency);
 }

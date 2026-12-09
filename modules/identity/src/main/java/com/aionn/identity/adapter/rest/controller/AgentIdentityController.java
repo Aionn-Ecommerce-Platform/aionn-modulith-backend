@@ -33,6 +33,7 @@ public class AgentIdentityController {
         private final CreateAgentIdentityInputPort createAgentIdentityInputPort;
         private final UpdateAgentPermissionsInputPort updateAgentPermissionsInputPort;
         private final SuspendAgentInputPort suspendAgentInputPort;
+        private final ResumeAgentInputPort resumeAgentInputPort;
         private final GetAgentAuditLogsQueryPort getAgentAuditLogsQueryPort;
         private final RevokeAgentInputPort revokeAgentInputPort;
         private final AgentIdentityDtoMapper agentIdentityDtoMapper;
@@ -66,7 +67,6 @@ public class AgentIdentityController {
                 var result = createAgentIdentityInputPort.execute(
                                 agentIdentityDtoMapper.toCreateCommand(authentication.getName(), request));
                 var response = agentIdentityDtoMapper.toResponse(result);
-                // The raw API key is shown once; never let a proxy/browser cache it.
                 return noStoreResponseFactory.ok(ApiResponse.success(response, "Agent identity created"));
         }
 
@@ -91,6 +91,17 @@ public class AgentIdentityController {
                                 .execute(agentIdentityDtoMapper.toSuspendCommand(authentication.getName(), agentId));
                 var response = agentIdentityDtoMapper.toResponse(result);
                 return ResponseEntity.ok(ApiResponse.success(response, "Agent suspended"));
+        }
+
+        @PostMapping("/{agentId}/resume")
+        @Operation(summary = "Resume agent identity", description = "Reactivate a suspended AI agent identity by agent ID")
+        public ResponseEntity<ApiResponse<AgentIdentityResponse>> resume(
+                        Authentication authentication,
+                        @PathVariable String agentId) {
+                var result = resumeAgentInputPort
+                                .execute(agentIdentityDtoMapper.toResumeCommand(authentication.getName(), agentId));
+                var response = agentIdentityDtoMapper.toResponse(result);
+                return ResponseEntity.ok(ApiResponse.success(response, "Agent resumed"));
         }
 
         @GetMapping("/{agentId}/audit-logs")

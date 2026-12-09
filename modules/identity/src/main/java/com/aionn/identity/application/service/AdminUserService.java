@@ -39,7 +39,7 @@ public class AdminUserService {
     public Set<String> updateRoles(String userId, Set<UserRole> roles) {
         log.info("Updating roles for user: {}", userId);
         IdentityUser user = getUser(userId);
-        user.setRoles(requireRoles(roles));
+        user.setRoles(requireCompatibleRoles(requireRoles(roles)));
         IdentityUser saved = adminUserPersistencePort.save(user);
         return toRoleNames(saved);
     }
@@ -59,13 +59,18 @@ public class AdminUserService {
         return toRoleNames(saved);
     }
 
-    public String updateStatus(String userId, UserStatus status) {
+    public String updateStatus(String adminId, String userId, UserStatus status) {
         log.info("Updating status for user: {} to {}", userId, status);
         if (UserStatus.DELETED.equals(status)) {
             throw new IdentityException(IdentityErrorCode.INVALID_USER_STATUS,
                     "Use the account deletion flow to delete an account");
         }
         IdentityUser user = getUser(userId);
+        if (Objects.equals(adminId, userId)) {
+            throw new IdentityException(IdentityErrorCode.ACCESS_DENIED,
+                    "You cannot change your own account status");
+        }
+        requireSystemAdminForStaffTarget(adminId, user);
         if (UserStatus.DELETED.equals(user.getStatus())) {
             throw new IdentityException(IdentityErrorCode.INVALID_USER_STATUS,
                     "Deleted accounts cannot be restored");
@@ -89,11 +94,32 @@ public class AdminUserService {
         authSessionPersistencePort.saveAll(sessions);
     }
 
-    public void unlockAccount(String userId) {
+    public void unlockAccount(String adminId, String userId) {
         log.info("Unlocking account for user: {}", userId);
         IdentityUser user = getUser(userId);
+        requireSystemAdminForStaffTarget(adminId, user);
         user.unlock();
         adminUserPersistencePort.save(user);
+    }
+
+    /**
+     * Staff accounts are privileged: a CS admin may manage buyers/merchants but
+     * only a system admin may change another staff account.
+     */
+    private void requireSystemAdminForStaffTarget(String adminId, IdentityUser target) {
+        boolean targetIsStaff = target.getRoles().contains(UserRole.CS_ADMIN)
+                || target.getRoles().contains(UserRole.SYSTEM_ADMIN);
+        if (!targetIsStaff) {
+            return;
+        }
+        if (adminId == null) {
+            throw new IdentityException(IdentityErrorCode.ACCESS_DENIED);
+        }
+        IdentityUser admin = getUser(adminId);
+        if (!admin.getRoles().contains(UserRole.SYSTEM_ADMIN)) {
+            throw new IdentityException(IdentityErrorCode.ACCESS_DENIED,
+                    "Only a system admin can manage staff accounts");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -146,6 +172,21 @@ public class AdminUserService {
         if (roles.stream().anyMatch(Objects::isNull)) {
             throw new IdentityException(IdentityErrorCode.INVALID_USER_ROLE,
                     "Roles must not contain null values");
+        }
+        return roles;
+    }
+
+    private static Set<UserRole> requireCompatibleRoles(Set<UserRole> roles) {
+        boolean csAdmin = roles.contains(UserRole.CS_ADMIN);
+        boolean systemAdmin = roles.contains(UserRole.SYSTEM_ADMIN);
+        boolean customerRole = roles.contains(UserRole.BUYER) || roles.contains(UserRole.MERCHANT);
+        if ((csAdmin || systemAdmin) && customerRole) {
+            throw new IdentityException(IdentityErrorCode.INVALID_USER_ROLE,
+                    "Staff roles cannot be combined with BUYER or MERCHANT");
+        }
+        if (csAdmin && systemAdmin) {
+            throw new IdentityException(IdentityErrorCode.INVALID_USER_ROLE,
+                    "CS_ADMIN and SYSTEM_ADMIN cannot be combined");
         }
         return roles;
     }

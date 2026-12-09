@@ -79,14 +79,19 @@ public enum IdentityErrorCode {
 	KYC_DOCUMENT_TYPE_INVALID("IDENTITY_410", "KYC document type is invalid"),
 	KYC_DOCUMENT_OWNERSHIP_INVALID("IDENTITY_411", "KYC document does not belong to this user"),
 	KYC_DOCUMENT_URL_INVALID("IDENTITY_412", "KYC document URL is invalid"),
+	KYC_SESSION_EXPIRED("IDENTITY_413", "KYC verification session has expired"),
 
 	AGENT_NOT_FOUND("IDENTITY_501", "Agent identity not found"),
 	AGENT_CREATION_NOT_ALLOWED("IDENTITY_502", "User is not allowed to create agents"),
+	AGENT_PERMISSION_REQUIRED("IDENTITY_503", "At least one permission is required"),
 
 	CONSENT_NOT_FOUND("IDENTITY_601", "Consent record not found"),
 	INVALID_IP_ADDRESS("IDENTITY_602", "Invalid IP address format"),
 	CONSENT_VERSION_MISMATCH("IDENTITY_603", "Consent version is outdated"),
 	CONSENT_REQUIRED("IDENTITY_604", "Terms of service and privacy policy consent is required"),
+
+	LEGAL_DOCUMENT_NOT_FOUND("IDENTITY_801", "Legal document not found"),
+	INVALID_LEGAL_DOCUMENT("IDENTITY_802", "Invalid legal document"),
 
 	FEEDBACK_NOT_FOUND("IDENTITY_701", "Feedback not found");
 

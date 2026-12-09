@@ -1,5 +1,6 @@
 package com.aionn.identity.infrastructure.persistence.adapter.account;
 
+import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.identity.application.dto.user.view.DataExportRequestView;
 import com.aionn.identity.application.port.out.user.DataExportPort;
 import com.aionn.identity.domain.exception.IdentityErrorCode;
@@ -41,6 +42,7 @@ public class DataExportPersistenceAdapter implements DataExportPort {
     private final UserRepository userRepository;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final OrderQueryPort orderQueryPort;
     private final Clock clock;
 
     /**
@@ -164,6 +166,7 @@ public class DataExportPersistenceAdapter implements DataExportPort {
                        full_address, address_type, is_default, created_at, updated_at
                   FROM user_addresses WHERE user_id = ? ORDER BY created_at DESC
                 """, userId));
+        data.put("orders", orderQueryPort.findOrdersForUser(userId));
         data.put("consents", query("""
                 SELECT consent_type, version, agreed_at, revoked_at, ip_address
                   FROM user_consents WHERE user_id = ? ORDER BY agreed_at DESC
@@ -180,7 +183,7 @@ public class DataExportPersistenceAdapter implements DataExportPort {
                   FROM user_feedbacks WHERE user_id = ? ORDER BY created_at DESC
                 """, userId));
         data.put("kycProfiles", query("""
-                SELECT kyc_id, doc_type, status, provider, provider_level_name,
+                SELECT kyc_id, doc_type, status, provider,
                        provider_review_status, submitted_at, approved_at, reject_reason, created_at
                   FROM kyc_profiles WHERE user_id = ? ORDER BY created_at DESC
                 """, userId));

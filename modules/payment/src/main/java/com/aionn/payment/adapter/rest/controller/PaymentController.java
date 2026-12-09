@@ -7,20 +7,27 @@ import com.aionn.payment.adapter.rest.dto.payment.request.RefundRequest;
 import com.aionn.payment.adapter.rest.dto.payment.response.PaymentResponse;
 import com.aionn.payment.adapter.rest.mapper.payment.PaymentDtoMapper;
 import com.aionn.payment.adapter.rest.support.session.CurrentUserId;
+import com.aionn.payment.application.dto.common.PageResult;
 import com.aionn.payment.application.dto.payment.command.InitiatePaymentCommand;
 import com.aionn.payment.application.dto.payment.command.RefundPaymentCommand;
+import com.aionn.payment.application.dto.payment.result.PaymentResult;
 import com.aionn.payment.application.port.in.payment.GetPaymentForUserInputPort;
 import com.aionn.payment.application.port.in.payment.InitiatePaymentInputPort;
+import com.aionn.payment.application.port.in.payment.ListAdminPaymentsInputPort;
 import com.aionn.payment.application.port.in.payment.ListPaymentsByOrderInputPort;
 import com.aionn.payment.application.port.in.payment.RefundPaymentInputPort;
 import com.aionn.payment.domain.exception.PaymentErrorCode;
 import com.aionn.payment.domain.exception.PaymentException;
 import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
 import com.aionn.platform.web.support.idempotency.IdempotentRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -32,8 +39,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -46,6 +55,7 @@ public class PaymentController {
     private final RefundPaymentInputPort refundPaymentInputPort;
     private final GetPaymentForUserInputPort getPaymentForUserInputPort;
     private final ListPaymentsByOrderInputPort listPaymentsByOrderInputPort;
+    private final ListAdminPaymentsInputPort listAdminPaymentsInputPort;
     private final PaymentDtoMapper paymentDtoMapper;
     private final OrderQueryPort orderQueryPort;
     private final MerchantQueryPort merchantQueryPort;
@@ -72,6 +82,25 @@ public class PaymentController {
         RefundPaymentCommand command = paymentDtoMapper.toCommand(paymentId, request, idempotencyKey);
         return ResponseEntity.ok(ApiResponse.success(
                 paymentDtoMapper.toResponse(refundPaymentInputPort.execute(command)), "Payment refunded"));
+    }
+
+    @GetMapping("/admin")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "List payments for administrators")
+    public ResponseEntity<ApiResponse<List<PaymentResponse>>> listAdmin(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String gateway,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        PageResult<PaymentResult> result = listAdminPaymentsInputPort.execute(
+                paymentDtoMapper.toListAdminPaymentsQuery(status, gateway, search, from, to, page, size));
+        return ResponseEntity.ok(ApiResponse.successWithPaging(
+                paymentDtoMapper.toResponses(result.content()),
+                PageMetadata.of(result.page(), result.size(), result.totalElements()),
+                "Payments fetched"));
     }
 
     @GetMapping("/{paymentId}")

@@ -14,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,7 +36,7 @@ class MerchantPersistenceAdapterTest {
 
     @Test
     void saveMapsThroughEntityAndBack() {
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         MerchantEntity entity = new MerchantEntity();
         when(mapper.toEntity(domain)).thenReturn(entity);
         when(jpa.save(entity)).thenReturn(entity);
@@ -50,7 +49,7 @@ class MerchantPersistenceAdapterTest {
 
     @Test
     void savePreservesExistingVersionForOptimisticLocking() {
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         MerchantEntity existing = new MerchantEntity();
         existing.setVersion(7L);
         MerchantEntity entity = new MerchantEntity();
@@ -67,7 +66,7 @@ class MerchantPersistenceAdapterTest {
     @Test
     void findByIdReturnsMappedDomainWhenPresent() {
         MerchantEntity entity = new MerchantEntity();
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(jpa.findById("m-1")).thenReturn(Optional.of(entity));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
@@ -84,7 +83,7 @@ class MerchantPersistenceAdapterTest {
     @Test
     void findByOwnerIdMapsResult() {
         MerchantEntity entity = new MerchantEntity();
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(jpa.findByOwnerId("owner-1")).thenReturn(Optional.of(entity));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
@@ -100,7 +99,7 @@ class MerchantPersistenceAdapterTest {
     @Test
     void listReturnsMappedPage() {
         MerchantEntity entity = new MerchantEntity();
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(jpa.findAllForStorefront(any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(domain);
@@ -116,7 +115,7 @@ class MerchantPersistenceAdapterTest {
         when(jpa.findAllForStorefront(any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(
-                Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), FIXED));
+                Merchant.register("m-1", "owner-1", "Acme", FIXED));
 
         adapter.list(OffsetPagination.of(0, 10));
 

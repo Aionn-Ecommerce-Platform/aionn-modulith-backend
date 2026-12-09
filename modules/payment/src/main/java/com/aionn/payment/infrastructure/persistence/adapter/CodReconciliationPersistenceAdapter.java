@@ -6,6 +6,7 @@ import com.aionn.payment.infrastructure.persistence.entity.CodReconciliationEnti
 import com.aionn.payment.infrastructure.persistence.mapper.CodReconciliationDomainMapper;
 import com.aionn.payment.infrastructure.persistence.repository.CodReconciliationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -42,5 +43,41 @@ public class CodReconciliationPersistenceAdapter implements CodReconciliationPer
     @Override
     public List<CodReconciliation> findAll() {
         return jpa.findAllByOrderByCreatedAtDesc().stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public List<CodReconciliation> findByStatus(String status, int page, int size) {
+        return jpa.findByStatusOrderByCreatedAtAsc(status,
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public List<CodReconciliation> findAll(int page, int size) {
+        return jpa.findAllByOrderByCreatedAtDesc(
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public long countByStatus(String status) {
+        return jpa.countByStatus(status);
+    }
+
+    @Override
+    public long countAll() {
+        return jpa.count();
+    }
+
+    @Override
+    public List<CodReconciliation> search(String status, String search, int page, int size) {
+        return jpa.search(status == null ? "" : status, search == null ? "" : search,
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public long countSearch(String status, String search) {
+        return jpa.countSearch(status == null ? "" : status, search == null ? "" : search);
     }
 }

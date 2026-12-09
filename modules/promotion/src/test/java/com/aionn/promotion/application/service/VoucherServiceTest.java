@@ -138,7 +138,7 @@ class VoucherServiceTest {
                     uv.getAppliedAmount() == null ? null : uv.getAppliedAmount().currency(),
                     uv.getClaimedAt(), uv.getReservedAt(), uv.getReservedExpiresAt(),
                     uv.getAppliedAt(), uv.getReleasedAt(), uv.getUpdatedAt(),
-                    null, null, null, null, null, null, null, 0, 0);
+                    null, null, null, null, null, null, null, 0, 0, false, null);
         });
     }
 
@@ -487,6 +487,60 @@ class VoucherServiceTest {
 
         assertThat(result.voucherDiscountAmount()).isNull();
         assertThat(result.voucherScope()).isNull();
+        assertThat(result.usable()).isFalse();
+        assertThat(result.unusableReason()).isEqualTo("voucher-not-found");
+    }
+
+    @Test
+    void getMineMarksVoucherUsableWhenCampaignIsRunning() {
+        mapperEchoes();
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "V-1"))
+                .thenReturn(Optional.of(claimed()));
+        when(voucherPersistencePort.findByCode("V-1"))
+                .thenReturn(Optional.of(platformVoucher("camp-1")));
+        when(promotionCampaignPersistencePort.findById("camp-1"))
+                .thenReturn(Optional.of(runningCampaign(null)));
+
+        UserVoucherResult result = service().getMine("user-1", "V-1");
+
+        assertThat(result.usable()).isTrue();
+        assertThat(result.unusableReason()).isNull();
+    }
+
+    @Test
+    void getMineMarksVoucherUnusableWhenCampaignHasEnded() {
+        mapperEchoes();
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "V-1"))
+                .thenReturn(Optional.of(claimed()));
+        when(voucherPersistencePort.findByCode("V-1"))
+                .thenReturn(Optional.of(platformVoucher("camp-ended")));
+        PromotionCampaign ended = PromotionCampaign.create("camp-ended", "Ended",
+                CampaignType.DISCOUNT, Money.of(new BigDecimal("1000000"), "VND"),
+                NOW.minusSeconds(30), NOW.minusSeconds(10), "admin-1", CLOCK);
+        ended.activate(CLOCK);
+        ended.end(CLOCK);
+        ended.pullEvents();
+        when(promotionCampaignPersistencePort.findById("camp-ended"))
+                .thenReturn(Optional.of(ended));
+
+        UserVoucherResult result = service().getMine("user-1", "V-1");
+
+        assertThat(result.usable()).isFalse();
+        assertThat(result.unusableReason()).isEqualTo("campaign-not-running");
+    }
+
+    @Test
+    void getMineMarksAlreadyAppliedVoucherUnusable() {
+        mapperEchoes();
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "V-1"))
+                .thenReturn(Optional.of(applied("order-1", Money.of(new BigDecimal("50000"), "VND"))));
+        when(voucherPersistencePort.findByCode("V-1"))
+                .thenReturn(Optional.of(platformVoucher("camp-1")));
+
+        UserVoucherResult result = service().getMine("user-1", "V-1");
+
+        assertThat(result.usable()).isFalse();
+        assertThat(result.unusableReason()).isEqualTo("voucher-already-used");
     }
 
     @Test

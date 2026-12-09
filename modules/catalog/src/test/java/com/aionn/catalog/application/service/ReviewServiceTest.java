@@ -199,7 +199,7 @@ class ReviewServiceTest {
         Product product = productWithSku("sku-1");
         when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
         when(merchantPersistencePort.findByOwnerId("stranger")).thenReturn(Optional.of(
-                Merchant.register("other-mer", "stranger", "X", new BigDecimal("0.05"), FIXED)));
+                Merchant.register("other-mer", "stranger", "X", FIXED)));
 
         assertThatThrownBy(() -> reviewService.merchantReply(
                 new MerchantReplyCommand("stranger", REVIEW_ID, "hi")))
@@ -214,7 +214,7 @@ class ReviewServiceTest {
         when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
         Product product = productWithSku("sku-1");
         when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", new BigDecimal("0.05"), FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", FIXED);
         when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
         when(productReviewPersistencePort.save(review)).thenReturn(review);
 
@@ -299,7 +299,7 @@ class ReviewServiceTest {
     @Test
     void getMerchantReviewsUsesAuthenticatedOwnersMerchantAndReplyFilter() {
         ProductReview review = makeReview();
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", new BigDecimal("0.05"), clock);
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", clock);
         when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
         when(productReviewPersistencePort.findByMerchantId(MERCHANT_ID, false, null, OffsetPagination.of(1, 10)))
                 .thenReturn(List.of(review));

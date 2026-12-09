@@ -7,14 +7,12 @@ import com.aionn.shipping.adapter.rest.dto.shipment.request.ResolveIssueRequest;
 import com.aionn.shipping.adapter.rest.dto.shipment.response.ShipmentEventResponse;
 import com.aionn.shipping.adapter.rest.dto.shipment.response.ShipmentResponse;
 import com.aionn.shipping.application.dto.shipment.command.CancelShipmentCommand;
-import com.aionn.shipping.application.dto.shipment.command.CreateShipmentCommand;
+import com.aionn.shipping.application.dto.shipment.command.CreateShipmentFromItemsCommand;
 import com.aionn.shipping.application.dto.shipment.command.FetchLabelCommand;
-import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
 import com.aionn.shipping.application.dto.shipment.command.ResolveIssueCommand;
+import com.aionn.shipping.application.dto.shipment.command.ShipmentItem;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentEventResult;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentResult;
-import com.aionn.shipping.application.service.ParcelResolver;
-import com.aionn.shipping.application.usecase.shipment.QuoteShippingUseCase;
 import org.mapstruct.Mapper;
 
 import java.util.List;
@@ -31,22 +29,19 @@ public interface ShipmentDtoMapper {
 
     ResolveIssueCommand toCommand(ResolveIssueRequest request, String shipmentId);
 
-    default List<QuoteShippingUseCase.ItemRequest> toQuoteItems(QuoteShippingRequest request) {
+    default List<ShipmentItem> toQuoteItems(QuoteShippingRequest request) {
         return request.items().stream()
-                .map(item -> new QuoteShippingUseCase.ItemRequest(item.skuId(), item.qty()))
+                .map(item -> new ShipmentItem(item.skuId(), item.qty()))
                 .toList();
     }
 
-    default List<ParcelResolver.Item> toParcelItems(CreateShipmentRequest request) {
-        return request.items().stream()
-                .map(item -> new ParcelResolver.Item(item.skuId(), item.qty()))
+    default CreateShipmentFromItemsCommand toCreateShipmentCommand(
+            String ownerId, CreateShipmentRequest request) {
+        List<ShipmentItem> items = request.items().stream()
+                .map(item -> new ShipmentItem(item.skuId(), item.qty()))
                 .toList();
-    }
-
-    default CreateShipmentCommand toCreateShipmentCommand(
-            String ownerId, CreateShipmentRequest request, List<QuoteShippingCommand.Parcel> parcels) {
-        return new CreateShipmentCommand(
-                request.orderId(), null, ownerId, request.userId(), request.address(), parcels,
+        return new CreateShipmentFromItemsCommand(
+                request.orderId(), ownerId, request.userId(), request.address(), items,
                 request.codAmount(), request.shippingFee(), request.currency());
     }
 

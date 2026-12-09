@@ -54,7 +54,9 @@ The following extensions exist in UCP specifications but are not advertised by A
 - **Cart:** Full CRUD lifecycle, strict IDOR ownership checks, repricing via catalog/pricing ports, minor-unit conversions, offline schema validation.
 - **Checkout:** Ephemeral session coordination (`UcpCheckoutSession`), incomplete session reuse, delegation to `OrderPlacementPort.placeHeadless(...)` for inventory reservation and payment processing.
 - **Catalog:** Filtered pagination, minor-unit price range queries, batch SKU lookup, variant availability mapping.
-- **Identity Linking:** External `platformId` + `platformSubject` composite key binding with active/revoked lifecycle.
+- **Authentication:** Buyer JWT, agent API key (`AgentCredentialPort` → `agent_identities`, hashed key/status/expiry) and provisioned platform keys. Agent keys act as their owner; platform keys must resolve a subject through a durable identity link (`X-UCP-Subject`) or remain an isolated platform guest.
+- **Authorization:** Capability-scoped enforcement (`UcpScopePolicy`) with `403 insufficient_scope`; legacy permission names are accepted and `scope:basic` expands to read-only access.
+- **Identity Linking:** External `platformId` + `platformSubject` composite key binding with active/revoked lifecycle, resolved to the owning customer on cart/checkout/order calls.
 - **Order & Webhooks:** Canonical order snapshot lookup and durable webhook delivery for order lifecycle events (`OrderPlaced`, `OrderShipped`, etc.) with SSRF protection and exponential retry.
 - **Observability:** OpenAPI documentation group `"UCP"`, Micrometer metrics (`ucp.requests.total`, `ucp.requests.duration`, `ucp.webhooks.total`).
 

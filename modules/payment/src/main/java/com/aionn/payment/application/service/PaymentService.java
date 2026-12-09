@@ -284,7 +284,8 @@ public class PaymentService {
         PaymentProviderClient client = providerRouter.route(payment.getGateway());
         PaymentProviderClient.Refund providerRefund = client.refund(new PaymentProviderClient.RefundRequest(
                 payment.getPaymentId(), payment.getTransactionNo(), command.amount(), command.currency(),
-                command.reason(), command.idempotencyKey()));
+                command.reason(), command.idempotencyKey(),
+                payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt()));
         if (!providerRefund.accepted()) {
             inTransaction(() -> {
                 refundOperationPersistencePort.save(preparation.operation().failed(
@@ -319,6 +320,45 @@ public class PaymentService {
         return inTransaction(() -> paymentPersistencePort.findByOrderId(orderId));
     }
 
+    /**
+     * Paginated admin search. Filters are normalised to non-null values so the
+     * PostgreSQL driver never has to infer the type of a null string parameter.
+     */
+    public AdminPaymentPage listAdmin(String status, String gateway, String search,
+            Instant from, Instant to, int page, int size) {
+        String statusFilter = status == null ? "" : status.trim().toUpperCase();
+        String gatewayFilter = gateway == null ? "" : gateway.trim();
+        String searchFilter = search == null ? "" : search.trim();
+        Instant start = from != null ? from : Instant.EPOCH;
+        Instant end = to != null ? to : clock.instant().plusSeconds(86_400);
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        List<Payment> content = paymentPersistencePort.searchAdmin(
+                statusFilter, gatewayFilter, searchFilter, start, end, safePage, safeSize);
+        long total = paymentPersistencePort.countAdmin(
+                statusFilter, gatewayFilter, searchFilter, start, end);
+        return new AdminPaymentPage(content, safePage, safeSize, total);
+    }
+
+    public record AdminPaymentPage(List<Payment> content, int page, int size, long totalElements) {
+    }
+
+    public boolean isRefundEligible(Payment payment) {
+        if (payment == null || payment.getStatus() != PaymentStatus.PAID) {
+            return false;
+        }
+        BigDecimal remaining = payment.getAmount().amount()
+                .subtract(payment.getRefundedAmount().amount());
+        if (remaining.signum() <= 0) {
+            return false;
+        }
+        boolean cancelled = orderQueryPort.findOrderSummary(payment.getOrderId())
+                .map(order -> "CANCELLED".equalsIgnoreCase(order.status())
+                        || "REJECTED".equalsIgnoreCase(order.status()))
+                .orElse(false);
+        return cancelled || orderQueryPort.hasApprovedReturnForOrder(payment.getOrderId());
+    }
+
     private RefundPreparation prepareRefund(RefundPaymentCommand command, Money refund) {
         if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()
                 || command.idempotencyKey().length() > 100) {
@@ -334,12 +374,22 @@ public class PaymentService {
                 return new RefundPreparation(payment, existing, payment);
             }
             if (existing.status() == RefundOperation.Status.FAILED) {
-                throw new PaymentException(PaymentErrorCode.REFUND_FAILED, existing.failureReason());
+                // Compensation retries reuse the same idempotency key. A previous
+                // gateway failure must not permanently block the retry.
+                RefundOperation retry = new RefundOperation(
+                        existing.idempotencyKey(), existing.paymentId(), existing.amount(),
+                        existing.currency(), existing.reason(), RefundOperation.Status.PENDING,
+                        null, null, existing.createdAt(), clock.instant());
+                return new RefundPreparation(
+                        payment, refundOperationPersistencePort.save(retry), null);
             }
             return new RefundPreparation(payment, existing, null);
         }
         if (payment.getStatus() != PaymentStatus.PAID) {
             throw new PaymentException(PaymentErrorCode.PAYMENT_NOT_PAID);
+        }
+        if (command.adminInitiated() && !isRefundEligible(payment)) {
+            throw new PaymentException(PaymentErrorCode.PAYMENT_REFUND_NOT_ALLOWED);
         }
         if (!payment.getAmount().currency().equalsIgnoreCase(refund.currency())) {
             throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT,
@@ -360,11 +410,14 @@ public class PaymentService {
     }
 
     private void ensureSameRefund(RefundOperation existing, RefundPaymentCommand command) {
-        boolean same = existing.paymentId().equals(command.paymentId())
+        boolean sameOperation = existing.paymentId().equals(command.paymentId())
                 && existing.amount().compareTo(command.amount()) == 0
-                && existing.currency().equalsIgnoreCase(command.currency())
-                && existing.reason().equals(command.reason());
-        if (!same) {
+                && existing.currency().equalsIgnoreCase(command.currency());
+        // A failed attempt may be retried with an updated reason; the idempotency
+        // key identifies the refund operation, not the wording of its reason.
+        boolean sameReason = existing.status() == RefundOperation.Status.FAILED
+                || existing.reason().equals(command.reason());
+        if (!sameOperation || !sameReason) {
             throw new PaymentException(PaymentErrorCode.REFUND_IDEMPOTENCY_CONFLICT);
         }
     }

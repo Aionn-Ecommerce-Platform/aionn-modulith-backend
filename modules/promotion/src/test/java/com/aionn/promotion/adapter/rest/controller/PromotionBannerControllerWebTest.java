@@ -74,7 +74,7 @@ class PromotionBannerControllerWebTest {
 
     private static PromotionBannerResult sample(String id) {
         return new PromotionBannerResult(id, "Title " + id, "https://cdn/" + id + ".png",
-                "aionn/promotion/banners/" + id, "https://shop/" + id, 1);
+                "aionn/promotion/banners/" + id, "https://shop/" + id, true, 1);
     }
 
     @Test

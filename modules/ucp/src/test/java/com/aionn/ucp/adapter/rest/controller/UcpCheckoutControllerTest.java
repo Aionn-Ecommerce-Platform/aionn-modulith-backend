@@ -9,7 +9,9 @@ import com.aionn.ucp.adapter.rest.dto.checkout.request.UcpCheckoutRequest;
 import com.aionn.ucp.adapter.rest.dto.checkout.response.UcpCheckoutResponse;
 import com.aionn.ucp.adapter.rest.dto.checkout.response.UcpLinkResponse;
 import com.aionn.ucp.adapter.rest.dto.checkout.response.UcpOrderConfirmationResponse;
+import com.aionn.ucp.adapter.rest.support.UcpCallerResolver;
 import com.aionn.ucp.application.checkout.UcpCheckoutApplicationService;
+import com.aionn.ucp.application.port.out.UcpIdentityLinkPort;
 import com.aionn.ucp.domain.exception.UcpProtocolException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.Clock;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -37,12 +40,16 @@ class UcpCheckoutControllerTest {
         @Mock
         private UcpCheckoutApplicationService checkoutService;
 
+        @Mock
+        private UcpIdentityLinkPort identityLinkPort;
+
         private MockMvc mockMvc;
 
         @BeforeEach
         void setUp() {
                 mockMvc = MockMvcBuilders
-                                .standaloneSetup(new UcpCheckoutController(checkoutService))
+                                .standaloneSetup(new UcpCheckoutController(checkoutService,
+                                                new UcpCallerResolver(identityLinkPort, Clock.systemUTC())))
                                 .setControllerAdvice(new UcpControllerAdvice())
                                 .build();
         }

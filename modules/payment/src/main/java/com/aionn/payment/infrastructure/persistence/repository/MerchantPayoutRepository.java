@@ -25,6 +25,40 @@ public interface MerchantPayoutRepository extends JpaRepository<MerchantPayoutEn
 
     List<MerchantPayoutEntity> findByStatusOrderByRequestedAtAsc(String status, Pageable pageable);
 
+    long countByStatus(String status);
+
+    @Query("""
+            SELECT p FROM MerchantPayoutEntity p
+            WHERE (:status = '' OR p.status = :status)
+              AND (:search = ''
+                OR LOWER(p.payoutId) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.merchantId) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.bankName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.bankAccountNo) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.bankAccountName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.externalRef) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.note) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.failureReason) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY p.requestedAt DESC
+            """)
+    List<MerchantPayoutEntity> search(@Param("status") String status,
+            @Param("search") String search, Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(p) FROM MerchantPayoutEntity p
+            WHERE (:status = '' OR p.status = :status)
+              AND (:search = ''
+                OR LOWER(p.payoutId) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.merchantId) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.bankName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.bankAccountNo) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.bankAccountName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.externalRef) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.note) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(p.failureReason) LIKE LOWER(CONCAT('%', :search, '%')))
+            """)
+    long countSearch(@Param("status") String status, @Param("search") String search);
+
     Optional<MerchantPayoutEntity> findFirstByMerchantIdAndStatusOrderByCompletedAtDesc(
             String merchantId, String status);
 

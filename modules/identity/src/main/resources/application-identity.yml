@@ -53,13 +53,15 @@ identity:
     backup-code-count: ${IDENTITY_MFA_BACKUP_CODE_COUNT:8}
     backup-code-length: ${IDENTITY_MFA_BACKUP_CODE_LENGTH:8}
   kyc:
-    provider: ${IDENTITY_KYC_PROVIDER:local}
-    sumsub:
-      base-url: ${IDENTITY_KYC_SUMSUB_BASE_URL:https://api.sumsub.com}
-      app-token: ${IDENTITY_KYC_SUMSUB_APP_TOKEN:}
-      secret-key: ${IDENTITY_KYC_SUMSUB_SECRET_KEY:}
-      webhook-secret: ${IDENTITY_KYC_SUMSUB_WEBHOOK_SECRET:}
-      level-name: ${IDENTITY_KYC_SUMSUB_LEVEL_NAME:basic-kyc-level}
+    provider: ${IDENTITY_KYC_PROVIDER:shufti}
+    shufti:
+      base-url: ${IDENTITY_KYC_SHUFTI_BASE_URL:https://api.shuftipro.com}
+      client-id: ${IDENTITY_KYC_SHUFTI_CLIENT_ID:}
+      secret-key: ${IDENTITY_KYC_SHUFTI_SECRET_KEY:}
+      callback-url: ${IDENTITY_KYC_SHUFTI_CALLBACK_URL:http://localhost:8080/api/v1/kyc/webhooks/shufti}
+      redirect-url: ${IDENTITY_KYC_SHUFTI_REDIRECT_URL:}
+      sandbox: ${IDENTITY_KYC_SHUFTI_SANDBOX:true}
+      ttl-minutes: ${IDENTITY_KYC_SHUFTI_TTL_MINUTES:60}
   media:
     provider: ${IDENTITY_MEDIA_PROVIDER:cloudinary}
     cloudinary:

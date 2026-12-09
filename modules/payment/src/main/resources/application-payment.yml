@@ -15,8 +15,6 @@ payment:
     zone: ${PAYMENT_ANALYTICS_ZONE:UTC}
     default-range-days: ${PAYMENT_ANALYTICS_DEFAULT_RANGE_DAYS:30}
     max-range-days: ${PAYMENT_ANALYTICS_MAX_RANGE_DAYS:366}
-  settlement:
-    default-commission-rate: ${PAYMENT_SETTLEMENT_DEFAULT_COMMISSION_RATE:0.0500}
   provider:
     stripe:
       enabled: ${STRIPE_ENABLED:true}

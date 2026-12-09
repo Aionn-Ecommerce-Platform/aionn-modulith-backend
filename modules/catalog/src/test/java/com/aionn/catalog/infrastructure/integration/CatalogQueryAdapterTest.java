@@ -43,7 +43,7 @@ class CatalogQueryAdapterTest {
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", BigDecimal.valueOf(0.05), FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", FIXED);
         merchant.activate(ADMIN_ID, "test", FIXED);
         org.mockito.Mockito.lenient().when(merchantPersistencePort.findById(MERCHANT_ID))
                 .thenReturn(Optional.of(merchant));

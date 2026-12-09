@@ -3,7 +3,6 @@ package com.aionn.identity.adapter.rest.controller;
 import com.aionn.identity.adapter.rest.dto.media.response.UploadSignatureResponse;
 import com.aionn.identity.adapter.rest.mapper.media.MediaDtoMapper;
 import com.aionn.identity.application.port.in.media.GenerateAvatarUploadSignatureInputPort;
-import com.aionn.identity.application.port.in.media.GenerateKycDocumentUploadSignatureInputPort;
 import com.aionn.identity.application.port.in.media.GenerateReturnEvidenceUploadSignatureInputPort;
 import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.*;
 public class MediaController {
 
     private final GenerateAvatarUploadSignatureInputPort generateAvatarUploadSignatureInputPort;
-    private final GenerateKycDocumentUploadSignatureInputPort generateKycDocumentUploadSignatureInputPort;
     private final GenerateReturnEvidenceUploadSignatureInputPort generateReturnEvidenceUploadSignatureInputPort;
     private final MediaDtoMapper mediaDtoMapper;
 
@@ -33,15 +31,6 @@ public class MediaController {
         var result = generateAvatarUploadSignatureInputPort.execute(authentication.getName());
         var response = mediaDtoMapper.toUploadSignatureResponse(result);
         return ResponseEntity.ok(ApiResponse.success(response, "Avatar upload signature generated"));
-    }
-
-    @PostMapping("/kyc")
-    @Operation(summary = "Generate KYC document upload signature", description = "Generate signed upload parameters for KYC document upload")
-    public ResponseEntity<ApiResponse<UploadSignatureResponse>> generateKycDocumentSignature(
-            Authentication authentication) {
-        var result = generateKycDocumentUploadSignatureInputPort.execute(authentication.getName());
-        var response = mediaDtoMapper.toUploadSignatureResponse(result);
-        return ResponseEntity.ok(ApiResponse.success(response, "KYC document upload signature generated"));
     }
 
     @PostMapping("/return-evidence")

@@ -4,12 +4,11 @@ import java.util.List;
 
 import com.aionn.payment.application.port.out.MerchantBalancePersistencePort;
 import com.aionn.payment.application.port.out.SettlementLedgerPersistencePort;
-import com.aionn.payment.application.policy.PaymentSettlementPolicy;
 import com.aionn.payment.domain.model.MerchantBalance;
 import com.aionn.payment.domain.model.SettlementLedgerEntry;
 import com.aionn.payment.domain.model.SettlementLedgerEntry.SettlementKind;
 import com.aionn.sharedkernel.domain.vo.Money;
-import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.PlatformCommissionQueryPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.sharedkernel.util.Sha256Hasher;
 import lombok.RequiredArgsConstructor;
@@ -31,8 +30,7 @@ public class SettlementService {
     private final MerchantBalancePersistencePort balanceRepo;
     private final SettlementLedgerPersistencePort ledgerRepo;
     private final OrderQueryPort orderQueryPort;
-    private final MerchantQueryPort merchantQueryPort;
-    private final PaymentSettlementPolicy settlementPolicy;
+    private final PlatformCommissionQueryPort platformCommissionQueryPort;
     private final Clock clock;
 
     public void onOrderApproved(String orderId, String paymentId) {
@@ -43,8 +41,7 @@ public class SettlementService {
             log.warn("Settlement: order {} not found, skipping SALE entry", orderId);
             return;
         }
-        BigDecimal rate = merchantQueryPort.findCommissionRate(order.merchantId())
-                .orElseGet(settlementPolicy::defaultCommissionRate);
+        BigDecimal rate = platformCommissionQueryPort.getPlatformCommissionRate();
         BigDecimal commission = currencyAmount(order.totalAmount().multiply(rate), order.currency());
         BigDecimal net = currencyAmount(order.totalAmount().subtract(commission), order.currency());
 

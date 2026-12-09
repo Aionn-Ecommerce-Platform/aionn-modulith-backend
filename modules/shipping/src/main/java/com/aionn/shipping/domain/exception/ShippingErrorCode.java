@@ -13,9 +13,6 @@ public enum ShippingErrorCode {
     SHIPMENT_FORBIDDEN("SHP_005", "Shipment is not owned by the caller"),
     SHIPMENT_CARRIER_REJECTED("SHP_006", "Carrier rejected the shipment request"),
 
-    RATE_NOT_FOUND("SHP_101", "Shipping rate not found for the given zone"),
-    RATE_DUPLICATE("SHP_102", "Shipping rate already configured for that zone"),
-
     INVALID_ARGUMENT("SHP_900", "Invalid argument");
 
     private final String code;

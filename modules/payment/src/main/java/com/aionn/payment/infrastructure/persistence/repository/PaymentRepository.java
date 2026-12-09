@@ -3,6 +3,8 @@ package com.aionn.payment.infrastructure.persistence.repository;
 import java.math.BigDecimal;
 
 import com.aionn.payment.infrastructure.persistence.entity.PaymentEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +24,40 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, String> 
     Optional<PaymentEntity> findByIdempotencyKey(String idempotencyKey);
 
     List<PaymentEntity> findByOrderId(String orderId);
+
+    @Query("""
+            SELECT p FROM PaymentEntity p
+             WHERE (:status = '' OR p.status = :status)
+               AND (:gateway = '' OR p.gateway = :gateway)
+               AND (:search = '' OR LOWER(p.paymentId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(p.orderId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(p.userId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(COALESCE(p.transactionNo, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+               AND p.createdAt >= :from AND p.createdAt < :to
+             ORDER BY p.createdAt DESC
+            """)
+    Page<PaymentEntity> searchAdmin(@Param("status") String status,
+            @Param("gateway") String gateway,
+            @Param("search") String search,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(p) FROM PaymentEntity p
+             WHERE (:status = '' OR p.status = :status)
+               AND (:gateway = '' OR p.gateway = :gateway)
+               AND (:search = '' OR LOWER(p.paymentId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(p.orderId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(p.userId) LIKE LOWER(CONCAT('%', :search, '%'))
+                    OR LOWER(COALESCE(p.transactionNo, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+               AND p.createdAt >= :from AND p.createdAt < :to
+            """)
+    long countAdmin(@Param("status") String status,
+            @Param("gateway") String gateway,
+            @Param("search") String search,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
     @Query("SELECT COALESCE(SUM(p.refundedAmount), 0) AS refundAmount, "
             + "SUM(CASE WHEN p.refundedAmount > 0 THEN 1 ELSE 0 END) AS refundCount, "

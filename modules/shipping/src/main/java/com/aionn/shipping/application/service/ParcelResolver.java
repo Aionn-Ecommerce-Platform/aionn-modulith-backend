@@ -1,6 +1,7 @@
 package com.aionn.shipping.application.service;
 
 import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
+import com.aionn.shipping.application.dto.shipment.command.ShipmentItem;
 import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.contracts.port.catalog.CatalogQueryPort;
@@ -18,8 +19,8 @@ public class ParcelResolver {
 
     private final CatalogQueryPort catalogQueryPort;
 
-    public List<QuoteShippingCommand.Parcel> resolveParcels(List<Item> items) {
-        List<String> skuIds = items.stream().map(Item::skuId).toList();
+    public List<QuoteShippingCommand.Parcel> resolveParcels(List<ShipmentItem> items) {
+        List<String> skuIds = items.stream().map(ShipmentItem::skuId).toList();
         CatalogQueryPort.LookupResult lookup = catalogQueryPort.lookupByProductOrSkuIds(skuIds);
         Map<String, CatalogQueryPort.VariantView> variantBySku = new HashMap<>();
         for (CatalogQueryPort.ProductView p : lookup.products()) {
@@ -28,7 +29,7 @@ public class ParcelResolver {
             }
         }
         List<QuoteShippingCommand.Parcel> parcels = new ArrayList<>(items.size());
-        for (Item item : items) {
+        for (ShipmentItem item : items) {
             CatalogQueryPort.VariantView variant = variantBySku.get(item.skuId());
             CatalogQueryPort.ParcelView parcel = variant == null ? null : variant.parcel();
             if (parcel == null || !parcel.hasWeight()) {
@@ -41,8 +42,5 @@ public class ParcelResolver {
                     item.qty()));
         }
         return parcels;
-    }
-
-    public record Item(String skuId, int qty) {
     }
 }

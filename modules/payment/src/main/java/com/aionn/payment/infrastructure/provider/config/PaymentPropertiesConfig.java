@@ -4,7 +4,6 @@ import com.aionn.payment.infrastructure.config.properties.PaymentAnalyticsProper
 import com.aionn.payment.infrastructure.config.properties.PaymentDefaultsProperties;
 import com.aionn.payment.infrastructure.config.properties.PaymentInvoiceProperties;
 import com.aionn.payment.infrastructure.config.properties.PaymentAutoPayoutProperties;
-import com.aionn.payment.infrastructure.config.properties.PaymentSettlementProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,7 +15,6 @@ import org.springframework.context.annotation.Configuration;
         PaymentAutoPayoutProperties.class,
         PaymentInvoiceProperties.class,
         PaymentAnalyticsProperties.class,
-        PaymentSettlementProperties.class,
         PaymentDefaultsProperties.class
 })
 public class PaymentPropertiesConfig {

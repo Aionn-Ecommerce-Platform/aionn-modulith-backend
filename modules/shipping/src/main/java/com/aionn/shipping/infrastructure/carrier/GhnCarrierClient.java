@@ -103,8 +103,8 @@ public class GhnCarrierClient implements CarrierClient {
     public Registration register(String shipmentId, String orderId, ShipmentAddress origin,
             ShipmentAddress address, ShipmentDimensions dimensions, BigDecimal codAmount,
             BigDecimal shippingFee, String currency) {
-        GhnAddressResolver.ResolvedGhn ghn = addressResolver.resolve(address);
-        GhnAddressResolver.ResolvedGhn originGhn = origin == null ? null : addressResolver.resolve(origin);
+        GhnAddressResolver.ResolvedGhnNew toNew = addressResolver.resolveNew(address);
+        GhnAddressResolver.ResolvedGhnNew originNew = origin == null ? null : addressResolver.resolveNew(origin);
 
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("name", "Order " + orderId);
@@ -116,20 +116,33 @@ public class GhnCarrierClient implements CarrierClient {
         body.put("note", "Shipment " + shipmentId);
         body.put("required_note", properties.requiredNote());
         body.put("client_order_code", shipmentId);
-        if (originGhn != null) {
-            body.put("from_name", origin.fullName());
-            body.put("from_phone", origin.phone());
-            body.put("from_address", origin.addressLine());
-            body.put("from_ward_name", originGhn.wardName());
-            body.put("from_district_name", originGhn.districtName());
-            body.put("from_province_name", originGhn.provinceName());
-            body.put("is_new_from_address", false);
+        String fromName = origin != null ? origin.fullName() : properties.fromName();
+        String fromPhone = origin != null ? origin.phone() : properties.fromPhone();
+        String fromAddress = origin != null ? origin.addressLine() : properties.fromAddress();
+        String fromWardName = originNew != null ? originNew.wardName() : properties.fromWardName();
+        String fromProvinceName = originNew != null ? originNew.provinceName() : properties.fromProvinceName();
+        if (fromAddress != null && !fromAddress.isBlank()) {
+            body.put("from_name", fromName);
+            body.put("from_phone", fromPhone);
+            body.put("from_address", fromAddress);
+            body.put("from_ward_name", fromWardName);
+            body.put("from_province_name", fromProvinceName);
+            body.put("is_new_from_address", true);
+            // Send an explicit return block so GHN does not fall back to the
+            // shop's default warehouse, which API-created shops may not have.
+            body.put("return_name", fromName);
+            body.put("return_phone", fromPhone);
+            body.put("return_address", fromAddress);
+            body.put("return_ward_name", fromWardName);
+            body.put("return_province_name", fromProvinceName);
+            body.put("is_new_return_address", true);
         }
         body.put("to_name", address.fullName());
         body.put("to_phone", address.phone());
         body.put("to_address", address.addressLine());
-        body.put(FIELD_TO_WARD_CODE, ghn.wardCode());
-        body.put(FIELD_TO_DISTRICT_ID, ghn.districtId());
+        body.put("to_ward_name", toNew.wardName());
+        body.put("to_province_name", toNew.provinceName());
+        body.put("is_new_to_address", true);
         body.put("cod_amount", toGhnCodAmount(codAmount, currency));
         putDimensions(body, dimensions);
         applyService(body);
@@ -151,8 +164,8 @@ public class GhnCarrierClient implements CarrierClient {
     public Registration registerReturn(String pickupId, String returnId,
             ShipmentAddress customerAddress, ShipmentAddress warehouseAddress,
             ShipmentDimensions dimensions, String currency) {
-        GhnAddressResolver.ResolvedGhn from = addressResolver.resolve(customerAddress);
-        GhnAddressResolver.ResolvedGhn to = addressResolver.resolve(warehouseAddress);
+        GhnAddressResolver.ResolvedGhnNew from = addressResolver.resolveNew(customerAddress);
+        GhnAddressResolver.ResolvedGhnNew to = addressResolver.resolveNew(warehouseAddress);
 
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("name", "Return " + returnId);
@@ -169,25 +182,22 @@ public class GhnCarrierClient implements CarrierClient {
         body.put("from_phone", customerAddress.phone());
         body.put("from_address", customerAddress.addressLine());
         body.put("from_ward_name", from.wardName());
-        body.put("from_district_name", from.districtName());
         body.put("from_province_name", from.provinceName());
-        body.put("is_new_from_address", false);
+        body.put("is_new_from_address", true);
 
         body.put("to_name", warehouseAddress.fullName());
         body.put("to_phone", warehouseAddress.phone());
         body.put("to_address", warehouseAddress.addressLine());
         body.put("to_ward_name", to.wardName());
-        body.put("to_district_name", to.districtName());
         body.put("to_province_name", to.provinceName());
-        body.put("is_new_to_address", false);
+        body.put("is_new_to_address", true);
 
         body.put("return_name", warehouseAddress.fullName());
         body.put("return_phone", warehouseAddress.phone());
         body.put("return_address", warehouseAddress.addressLine());
         body.put("return_ward_name", to.wardName());
-        body.put("return_district_name", to.districtName());
         body.put("return_province_name", to.provinceName());
-        body.put("is_new_return_address", false);
+        body.put("is_new_return_address", true);
 
         body.put("cod_amount", 0);
         putDimensions(body, dimensions);

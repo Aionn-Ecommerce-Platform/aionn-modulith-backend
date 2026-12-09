@@ -5,9 +5,15 @@ import com.aionn.chat.application.port.out.PresenceTracker;
 import com.aionn.chat.application.port.out.observability.ChatMetricsPort;
 import com.aionn.chat.domain.event.ChatEvents;
 import com.aionn.chat.domain.model.Conversation;
+import com.aionn.chat.domain.valueobject.Participant;
+import com.aionn.chat.domain.valueobject.ParticipantRole;
+import com.aionn.contracts.event.chat.MessageSentIntegrationEvent;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.identity.UserProfileLookupPort;
+import com.aionn.contracts.port.identity.UserProfileLookupPort.UserProfile;
 import com.aionn.contracts.publisher.IntegrationEventPublisher;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -20,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -36,6 +43,7 @@ class MessageSentListenerTest {
         IntegrationEventPublisher publisher = mock(IntegrationEventPublisher.class);
         ChatMetricsPort metrics = mock(ChatMetricsPort.class);
         MerchantQueryPort merchantQueryPort = mock(MerchantQueryPort.class);
+        UserProfileLookupPort userProfileLookupPort = mock(UserProfileLookupPort.class);
         Conversation conversation = mock(Conversation.class);
         when(conversations.findById("conversation")).thenReturn(Optional.of(conversation));
         when(conversation.getParticipants()).thenReturn(List.of());
@@ -47,8 +55,8 @@ class MessageSentListenerTest {
         }).when(publisher).publish(any());
 
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
-        MessageSentListener target = new MessageSentListener(conversations, presence, publisher, merchantQueryPort, metrics,
-                Clock.fixed(now, ZoneOffset.UTC));
+        MessageSentListener target = new MessageSentListener(conversations, presence, publisher, merchantQueryPort,
+                userProfileLookupPort, metrics, Clock.fixed(now, ZoneOffset.UTC));
         ProxyFactory factory = new ProxyFactory(target);
         TransactionInterceptor interceptor = new TransactionInterceptor();
         interceptor.setTransactionManager(new TestTransactionManager());
@@ -61,6 +69,61 @@ class MessageSentListenerTest {
 
         verify(publisher).publish(any());
         verify(metrics).pushNotificationDispatched("queued");
+    }
+
+    @Test
+    void resolvesMissingParticipantNameFromUserProfile() {
+        ConversationPersistencePort conversations = mock(ConversationPersistencePort.class);
+        PresenceTracker presence = mock(PresenceTracker.class);
+        IntegrationEventPublisher publisher = mock(IntegrationEventPublisher.class);
+        ChatMetricsPort metrics = mock(ChatMetricsPort.class);
+        MerchantQueryPort merchantQueryPort = mock(MerchantQueryPort.class);
+        UserProfileLookupPort userProfileLookupPort = mock(UserProfileLookupPort.class);
+        Conversation conversation = mock(Conversation.class);
+        when(conversations.findById("conversation")).thenReturn(Optional.of(conversation));
+        when(conversation.getParticipants()).thenReturn(List.of());
+        when(presence.filterOnline(Set.of("recipient"))).thenReturn(Set.of());
+        when(userProfileLookupPort.findProfiles(Set.of("support-agent")))
+                .thenReturn(Map.of("support-agent",
+                        new UserProfile("support-agent", "cs_admin_01", "Lê Thu Hương", null)));
+
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        MessageSentListener listener = new MessageSentListener(conversations, presence, publisher, merchantQueryPort,
+                userProfileLookupPort, metrics, Clock.fixed(now, ZoneOffset.UTC));
+
+        listener.onMessageSent(new ChatEvents.MessageSent("conversation", "message", "support-agent",
+                ParticipantRole.SUPPORT, List.of("recipient"), null, null, now));
+
+        ArgumentCaptor<MessageSentIntegrationEvent> event = ArgumentCaptor.forClass(MessageSentIntegrationEvent.class);
+        verify(publisher).publish(event.capture());
+        assertThat(event.getValue().senderDisplayName()).isEqualTo("Lê Thu Hương");
+    }
+
+    @Test
+    void supportThreadUsesBrandedSupportName() {
+        ConversationPersistencePort conversations = mock(ConversationPersistencePort.class);
+        PresenceTracker presence = mock(PresenceTracker.class);
+        IntegrationEventPublisher publisher = mock(IntegrationEventPublisher.class);
+        ChatMetricsPort metrics = mock(ChatMetricsPort.class);
+        MerchantQueryPort merchantQueryPort = mock(MerchantQueryPort.class);
+        UserProfileLookupPort userProfileLookupPort = mock(UserProfileLookupPort.class);
+        Conversation conversation = mock(Conversation.class);
+        when(conversations.findById("conversation")).thenReturn(Optional.of(conversation));
+        when(conversation.getMerchantId()).thenReturn(Conversation.SUPPORT_PEER_ID);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        when(conversation.getParticipants()).thenReturn(List.of(
+                new Participant("support-agent", ParticipantRole.SUPPORT, "Lê Thu Hằng", null, now, null)));
+        when(presence.filterOnline(Set.of("recipient"))).thenReturn(Set.of());
+
+        MessageSentListener listener = new MessageSentListener(conversations, presence, publisher, merchantQueryPort,
+                userProfileLookupPort, metrics, Clock.fixed(now, ZoneOffset.UTC));
+
+        listener.onMessageSent(new ChatEvents.MessageSent("conversation", "message", "support-agent",
+                ParticipantRole.SUPPORT, List.of("recipient"), null, null, now));
+
+        ArgumentCaptor<MessageSentIntegrationEvent> event = ArgumentCaptor.forClass(MessageSentIntegrationEvent.class);
+        verify(publisher).publish(event.capture());
+        assertThat(event.getValue().senderDisplayName()).isEqualTo("Aionn Support");
     }
 
     private static class TestTransactionManager extends AbstractPlatformTransactionManager {

@@ -68,9 +68,11 @@ public class BrandController {
     @Operation(summary = "List brands", description = "Public paginated list of brands")
     public ResponseEntity<ApiResponse<List<BrandResponse>>> list(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String status) {
         PageResult<BrandResult> result = listBrandsInputPort.execute(
-                brandDtoMapper.toListQuery(page, size));
+                brandDtoMapper.toListQuery(page, size, search, status));
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 brandDtoMapper.toResponses(result.content()),
                 PageMetadata.of(result.page(), result.size(), result.totalElements()),

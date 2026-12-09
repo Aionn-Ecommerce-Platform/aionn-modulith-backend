@@ -32,6 +32,10 @@ public interface BrandDtoMapper {
         return new ListBrandsQuery(OffsetPagination.of(page, size));
     }
 
+    default ListBrandsQuery toListQuery(int page, int size, String search, String status) {
+        return new ListBrandsQuery(OffsetPagination.of(page, size), search, status);
+    }
+
     default GetBrandQuery toGetQuery(String brandId) {
         return new GetBrandQuery(brandId);
     }

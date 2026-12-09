@@ -110,4 +110,27 @@ class FeedbackTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(fb.getStatus()).isEqualTo(FeedbackStatus.CLOSED);
     }
+
+    @Test
+    void closedFeedbackCannotBeRepliedToWithoutStatusChange() {
+        Feedback fb = Feedback.createNew("fb-1", "u", FeedbackCategory.BUG,
+                "s", "c", null, null, null);
+        fb.changeStatus("admin-1", FeedbackStatus.CLOSED, Instant.now());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> fb.reply("admin-2", "late", null, Instant.now()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void statusCannotMoveBackwards() {
+        Feedback fb = Feedback.createNew("fb-1", "u", FeedbackCategory.BUG,
+                "s", "c", null, null, null);
+        fb.changeStatus("admin-1", FeedbackStatus.RESOLVED, Instant.now());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> fb.changeStatus("admin-2", FeedbackStatus.IN_REVIEW, Instant.now()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(fb.getStatus()).isEqualTo(FeedbackStatus.RESOLVED);
+    }
 }

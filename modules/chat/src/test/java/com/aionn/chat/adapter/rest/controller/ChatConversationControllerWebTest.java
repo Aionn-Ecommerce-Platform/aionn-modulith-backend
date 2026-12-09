@@ -189,7 +189,8 @@ class ChatConversationControllerWebTest {
 
         @Test
         void listMineUsesDefaults() throws Exception {
-                when(listMyConversationsQueryPort.execute("buyer-1", false, null, 50))
+                when(listMyConversationsQueryPort.execute("buyer-1", false, null, 50,
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL))
                                 .thenReturn(List.of(sample("conv-1", false, 2)));
 
                 mockMvc.perform(get("/api/v1/chat/conversations"))
@@ -197,19 +198,22 @@ class ChatConversationControllerWebTest {
                                 .andExpect(jsonPath("$.data[0].conversationId").value("conv-1"))
                                 .andExpect(jsonPath("$.data[0].unreadCount").value(2));
 
-                verify(listMyConversationsQueryPort).execute("buyer-1", false, null, 50);
+                verify(listMyConversationsQueryPort).execute("buyer-1", false, null, 50,
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL);
         }
 
         @Test
         void listMinePassesRawLimitToUseCase() throws Exception {
-                when(listMyConversationsQueryPort.execute("buyer-1", true, null, 9999)).thenReturn(List.of());
+                when(listMyConversationsQueryPort.execute("buyer-1", true, null, 9999,
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL)).thenReturn(List.of());
 
                 mockMvc.perform(get("/api/v1/chat/conversations")
                                 .param("includeArchived", "true")
                                 .param("limit", "9999"))
                                 .andExpect(status().isOk());
 
-                verify(listMyConversationsQueryPort).execute("buyer-1", true, null, 9999);
+                verify(listMyConversationsQueryPort).execute("buyer-1", true, null, 9999,
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL);
         }
 
         @Test
@@ -284,7 +288,9 @@ class ChatConversationControllerWebTest {
 
         @Test
         void unreadCountsReturnsMap() throws Exception {
-                when(getUnreadCountsQueryPort.execute("buyer-1")).thenReturn(Map.of("conv-1", 3L));
+                when(getUnreadCountsQueryPort.execute("buyer-1",
+                                com.aionn.chat.domain.valueobject.ConversationScope.ALL))
+                                .thenReturn(Map.of("conv-1", 3L));
 
                 mockMvc.perform(get("/api/v1/chat/conversations/unread-counts"))
                                 .andExpect(status().isOk())

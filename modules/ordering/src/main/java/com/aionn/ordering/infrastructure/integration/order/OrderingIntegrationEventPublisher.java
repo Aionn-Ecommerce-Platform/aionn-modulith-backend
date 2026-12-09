@@ -74,6 +74,7 @@ public class OrderingIntegrationEventPublisher implements OrderingIntegrationEve
             case USER_CANCELLED -> OrderCancelledIntegrationEvent.CancellationType.USER_CANCELLED;
             case AUTO_CANCELLED -> OrderCancelledIntegrationEvent.CancellationType.AUTO_CANCELLED;
             case MERCHANT_REJECTED -> OrderCancelledIntegrationEvent.CancellationType.MERCHANT_REJECTED;
+            case ADMIN_CANCELLED -> OrderCancelledIntegrationEvent.CancellationType.ADMIN_CANCELLED;
         };
     }
 }

@@ -40,6 +40,8 @@ public interface InventoryItemPersistencePort {
 
     WarehouseStats summarizeByWarehouse(String warehouseId);
 
+    WarehouseStats summarizeAll();
+
     record WarehouseStats(
             long totalSkus,
             long physicalQty,
@@ -50,6 +52,9 @@ public interface InventoryItemPersistencePort {
     }
 
     PageResult<InventoryItem> findAllLowStock(OffsetPagination pagination);
+
+    PageResult<InventoryItem> searchAll(String merchantId, String search, String stockStatus,
+            OffsetPagination pagination);
 
     record LowStockItem(
             String skuId,

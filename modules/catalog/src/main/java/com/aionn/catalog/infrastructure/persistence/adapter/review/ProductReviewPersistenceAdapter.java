@@ -1,6 +1,7 @@
 package com.aionn.catalog.infrastructure.persistence.adapter.review;
 
 import java.util.Locale;
+import java.time.Instant;
 
 import com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort;
 import com.aionn.catalog.domain.model.ProductReview;
@@ -29,6 +30,15 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
 
     private final ProductReviewRepository jpa;
     private final ReviewDomainMapper mapper;
+
+    private static final Instant MIN_DATE = Instant.EPOCH;
+    private static final Instant MAX_DATE = Instant.parse("9999-12-31T23:59:59Z");
+
+    private static String toSearchPattern(String search) {
+        return search == null || search.isBlank()
+                ? null
+                : "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+    }
 
     @Override
     public ProductReview save(ProductReview review) {
@@ -146,10 +156,13 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
 
     @Override
     public List<ProductReview> searchAdminReviews(String search, ReviewStatus status, Integer rating,
-            OffsetPagination pagination) {
+            java.time.Instant from, java.time.Instant to, OffsetPagination pagination) {
         return jpa.searchAdminReviews(
-                status == null ? null : status.name(), rating,
-                search != null && !search.isBlank(), search,
+                status == null ? null : status.name(),
+                rating == null ? 0 : rating,
+                from != null ? from : MIN_DATE,
+                to != null ? to : MAX_DATE,
+                toSearchPattern(search),
                 PageRequest.of(pagination.page(), pagination.size(),
                         Sort.by(Sort.Direction.DESC, TypedPropertyPath.path(ProductReviewEntity::getCreatedAt))
                                 .and(Sort.by(Sort.Direction.ASC,
@@ -160,10 +173,14 @@ public class ProductReviewPersistenceAdapter implements ProductReviewPersistence
     }
 
     @Override
-    public long countAdminReviews(String search, ReviewStatus status, Integer rating) {
+    public long countAdminReviews(String search, ReviewStatus status, Integer rating,
+            java.time.Instant from, java.time.Instant to) {
         return jpa.countAdminReviews(
-                status == null ? null : status.name(), rating,
-                search != null && !search.isBlank(), search);
+                status == null ? null : status.name(),
+                rating == null ? 0 : rating,
+                from != null ? from : MIN_DATE,
+                to != null ? to : MAX_DATE,
+                toSearchPattern(search));
     }
 
     @Override
