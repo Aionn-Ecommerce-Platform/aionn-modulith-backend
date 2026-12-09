@@ -30,10 +30,10 @@ public class ProductionProviderConfigurationValidator {
         requireRemoteProvider(errors, "identity.auth.social.google.provider", "remote",
                 "IDENTITY_AUTH_GOOGLE_CLIENT_ID", "identity.auth.social.google.client-id");
 
-        if (is("identity.kyc.provider", "sumsub")) {
-            require(errors, "IDENTITY_KYC_SUMSUB_APP_TOKEN", "identity.kyc.sumsub.app-token");
-            require(errors, "IDENTITY_KYC_SUMSUB_SECRET_KEY", "identity.kyc.sumsub.secret-key");
-            require(errors, "IDENTITY_KYC_SUMSUB_WEBHOOK_SECRET", "identity.kyc.sumsub.webhook-secret");
+        if (is("identity.kyc.provider", "shufti")) {
+            require(errors, "IDENTITY_KYC_SHUFTI_CLIENT_ID", "identity.kyc.shufti.client-id");
+            require(errors, "IDENTITY_KYC_SHUFTI_SECRET_KEY", "identity.kyc.shufti.secret-key");
+            require(errors, "IDENTITY_KYC_SHUFTI_CALLBACK_URL", "identity.kyc.shufti.callback-url");
         }
 
         if (enabled("payment.provider.stripe.enabled", true)) {
