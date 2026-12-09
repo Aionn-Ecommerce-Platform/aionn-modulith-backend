@@ -50457,7 +50457,6 @@ SET ai_description = p.name
 FROM products p
 WHERE pt.product_id = p.product_id AND pt.locale = 'en';
 
--- V900.2.1__catalog_bulk_demo.sql
 INSERT INTO merchants (merchant_id, owner_id, name, logo_url, description, status, commission_rate, stripe_account_id, stripe_charges_enabled, stripe_payouts_enabled, province_code, province_name, version, created_at, updated_at) VALUES
 ('01M9MC00000000000000000010', '01M9MO00000000000000000010', 'TechSphere', 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=200&q=80', 'Cửa hàng công nghệ và thiết bị điện tử.', 'ACTIVE', 0.0500, NULL, FALSE, FALSE, '01', 'Thành phố Hà Nội', 0, NOW(), NOW()),
 ('01M9MC00000000000000000011', '01M9MO00000000000000000011', 'PixelMart', 'https://images.unsplash.com/photo-1528698827591-e19ccd7bc23d?auto=format&fit=crop&w=200&q=80', 'Điện thoại, máy tính bảng và phụ kiện.', 'ACTIVE', 0.0500, NULL, FALSE, FALSE, '79', 'Thành phố Hồ Chí Minh', 0, NOW(), NOW()),
@@ -105760,8 +105759,6 @@ INSERT INTO merchant_followers (merchant_id, user_id, followed_at) VALUES
 ('01M9MC00000000000000000032', '01M9BU0000000000000000011d', NOW() - INTERVAL '9 days'),
 ('01M9MC00000000000000000032', '01M9BU0000000000000000012a', NOW() - INTERVAL '10 days');
 
-
-
 -- Normalize demo catalog ownership: each product belongs to a merchant and brand
 -- that match its category, with leaf-level refinement for health & beauty.
 -- 1) Reassign products to merchants whose business matches the product category root.
@@ -105994,7 +105991,6 @@ UPDATE product_variants v
    AND (abs(hashtext(p.product_id)::bigint) % 100) >= 35
    AND v.original_price IS DISTINCT FROM v.price;
 
--- V900.2.2__catalog_descriptions.sql
 -- Rich product descriptions for the demo catalog.
 
 UPDATE products AS p
@@ -465846,8 +465842,6 @@ LƯU Ý TRƯỚC KHI NHẬN HÀNG
 ) AS v(product_id, description)
 WHERE p.product_id = v.product_id;
 
-
-
 -- Rebuild descriptions and reviews from the normalized merchant, brand and category.
 -- 5) Rebuild every description from the resolved merchant, brand and category.
 WITH prod_root AS (
@@ -465965,7 +465959,6 @@ DELETE FROM product_translations
    'Alpha 5 Eco Foldable Phone'
  );
 
-
 -- Demo chronology: catalog master data must exist before historical orders/reviews.
 UPDATE merchants
 SET created_at = TIMESTAMPTZ '2025-02-01 00:00:00+00';
@@ -466008,7 +466001,6 @@ UPDATE product_translations
  WHERE description IS NULL
    AND ai_description IS NOT NULL;
 
--- Moved from app/V900.11.0__demo_admin_operations.sql
 INSERT INTO attribute_templates
     (template_id, category_id, attributes, created_at, updated_at, version)
 SELECT 'AT_' || c.category_id,
@@ -466031,7 +466023,6 @@ SELECT 'AT_' || c.category_id,
   FROM categories c
 ON CONFLICT (category_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH buyers AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -466055,7 +466046,6 @@ SELECT b.user_id,
   ) p
 ON CONFLICT (user_id, product_id) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH translations(name, en_name) AS (
     VALUES ('Điện tử', 'Electronics'),
            ('Máy tính xách tay', 'Laptops'),
@@ -466104,7 +466094,6 @@ SELECT c.category_id, 'en-US', COALESCE(t.en_name, c.name), NOW(), NOW()
   LEFT JOIN translations t ON t.name = c.name
 ON CONFLICT (category_id, locale) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 INSERT INTO brand_translations (brand_id, locale, name, description, created_at, updated_at)
 SELECT b.brand_id, 'en-US', b.name,
        COALESCE(b.description, 'Official ' || b.name || ' products on Aionn.'),
@@ -466125,13 +466114,11 @@ UPDATE product_translations
 ALTER TABLE product_translations DROP COLUMN IF EXISTS ai_description;
 ALTER TABLE products DROP COLUMN IF EXISTS ai_description;
 
--- V900.2.3__drop_merchant_commission_rate.sql
 -- Commission is now a single platform-wide setting in catalog_settings.
 -- Merchant rows no longer carry their own rate; settlements read the platform
 -- rate and the ledger keeps the commission charged for each order.
 ALTER TABLE merchants DROP COLUMN IF EXISTS commission_rate;
 
--- V2.4__grant_merchant_role_to_store_owners.sql
 -- Backfill the MERCHANT role for owners whose storefront was created before
 -- merchant registration granted the role automatically.
 
@@ -466146,7 +466133,6 @@ WHERE NOT EXISTS (
 )
 ON CONFLICT (user_id, role) DO NOTHING;
 
--- V2.6__attribute_template_bilingual_labels.sql
 -- Attribute templates now store a label map per key (vi/en) alongside the
 -- filterable flag. Older rows stored only a boolean per key, so upgrade them
 -- here and prefill labels for the well-known attribute keys.
@@ -466177,4 +466163,42 @@ WHERE EXISTS (
     SELECT 1
     FROM jsonb_each(attribute_templates.attributes) AS entry
     WHERE jsonb_typeof(entry.value) = 'boolean'
+);
+
+-- Demo merchants
+UPDATE merchants
+SET created_at = NOW() - ((ABS(hashtext(merchant_id)) % 360) * INTERVAL '1 day'),
+    updated_at = GREATEST(updated_at, NOW() - ((ABS(hashtext(merchant_id)) % 360) * INTERVAL '1 day'))
+WHERE merchant_id LIKE '01M74%';
+
+WITH numbered AS (
+    SELECT merchant_id,
+           row_number() OVER (ORDER BY merchant_id) AS rn
+      FROM merchants
+)
+UPDATE merchants m
+   SET contact_phone = COALESCE(NULLIF(m.contact_phone, ''),
+                                '+8490' || lpad((1000000 + n.rn)::text, 7, '0')),
+       pickup_address = COALESCE(NULLIF(m.pickup_address, ''),
+                                 'Số ' || (10 + n.rn % 200) || ' đường Nguyễn Văn Linh, '
+                                 || COALESCE(NULLIF(m.province_name, ''), 'Việt Nam')),
+       tax_code = CASE
+           WHEN m.business_type = 'INDIVIDUAL' THEN NULL
+           ELSE COALESCE(NULLIF(m.tax_code, ''), lpad((1000000000 + n.rn * 137)::text, 10, '0'))
+       END,
+       seller_terms_accepted_at = COALESCE(m.seller_terms_accepted_at, m.created_at)
+  FROM numbered n
+ WHERE m.merchant_id = n.merchant_id;
+
+-- Demo products awaiting review
+UPDATE products
+   SET status = 'PENDING_REVIEW',
+       updated_at = NOW()
+ WHERE product_id IN (
+       '01M9PR0000000000000000190f', '01M9PR000000000000000001da',
+       '01M9PR00000000000000000447', '01M9PR00000000000000000a03',
+       '01M9PR00000000000000001ec0', '01M9PR000000000000000018c7',
+       '01M9PR00000000000000002237', '01M74HBSENK56G8AQ3HNXSGHW5',
+       '01M9PR00000000000000000d79', '01M9PR0000000000000000198d',
+       '01M9PR00000000000000000fdc', '01M9PR000000000000000012de'
 );

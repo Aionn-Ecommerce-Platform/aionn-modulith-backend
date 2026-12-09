@@ -111,7 +111,7 @@ CREATE TABLE merchant_payouts (
     failure_reason    TEXT,
     version           BIGINT      NOT NULL DEFAULT 0,
     CONSTRAINT chk_payouts_amount_pos CHECK (amount > 0),
-    CONSTRAINT chk_payouts_status CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED'))
+    CONSTRAINT chk_payouts_status CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED','CANCELLED'))
 );
 CREATE INDEX idx_payouts_merchant_status ON merchant_payouts(merchant_id, status);
 CREATE INDEX idx_payouts_status_requested ON merchant_payouts(status, requested_at);
@@ -141,7 +141,6 @@ CREATE INDEX idx_settlement_ledger_merchant ON settlement_ledger(merchant_id, cr
 CREATE INDEX idx_settlement_ledger_order ON settlement_ledger(order_id);
 CREATE INDEX idx_settlement_ledger_payout ON settlement_ledger(payout_id);
 
--- V5.1__cod_reconciliation.sql
 CREATE TABLE cod_reconciliations (
     cod_id           VARCHAR(50) PRIMARY KEY,
     order_id         VARCHAR(50) NOT NULL UNIQUE,
@@ -164,10 +163,3 @@ CREATE TABLE cod_reconciliations (
 );
 CREATE INDEX idx_cod_reconciliations_status ON cod_reconciliations(status);
 CREATE INDEX idx_cod_reconciliations_merchant ON cod_reconciliations(merchant_id);
-
--- V5.2__merchant_payout_cancellation.sql
-ALTER TABLE merchant_payouts DROP CONSTRAINT chk_payouts_status;
-
-ALTER TABLE merchant_payouts
-    ADD CONSTRAINT chk_payouts_status
-        CHECK (status IN ('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED'));

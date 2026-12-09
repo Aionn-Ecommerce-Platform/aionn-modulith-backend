@@ -13,13 +13,16 @@ CREATE TABLE merchants (
     province_name VARCHAR(100),
     version     BIGINT      NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    business_type VARCHAR(20) NOT NULL DEFAULT 'INDIVIDUAL',
+    tax_code VARCHAR(50),
+    pickup_address TEXT,
+    contact_phone VARCHAR(30),
+    seller_terms_accepted_at TIMESTAMPTZ
 );
--- One merchant per owner (matches MerchantService.register precondition).
 CREATE UNIQUE INDEX uq_merchants_owner ON merchants(owner_id);
 CREATE INDEX idx_merchants_status ON merchants(status);
 CREATE INDEX idx_merchants_stripe_account ON merchants(stripe_account_id) WHERE stripe_account_id IS NOT NULL;
-COMMENT ON COLUMN merchants.commission_rate IS 'Platform commission rate as decimal (0.05 = 5%)';
 
 CREATE TABLE categories (
     category_id VARCHAR(50) PRIMARY KEY,
@@ -37,7 +40,6 @@ CREATE UNIQUE INDEX uq_categories_slug_active
     ON categories(slug)
     WHERE deleted_at IS NULL;
 CREATE INDEX idx_categories_parent ON categories(parent_id);
--- Case-insensitive uniqueness within a parent for non-deleted categories
 CREATE UNIQUE INDEX uq_categories_parent_name_active
     ON categories(parent_id, LOWER(name))
     WHERE deleted_at IS NULL;
@@ -52,7 +54,6 @@ CREATE TABLE brands (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
--- Case-insensitive uniqueness, soft-deleted brands keep their row.
 CREATE UNIQUE INDEX uq_brands_name_active
     ON brands(LOWER(name))
     WHERE status <> 'DELETED';
@@ -83,13 +84,15 @@ CREATE TABLE products (
     version        BIGINT      NOT NULL DEFAULT 0,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    description TEXT,
+    deleted_from_status VARCHAR(20),
+    deleted_at TIMESTAMPTZ,
     CONSTRAINT fk_products_merchant FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id),
     CONSTRAINT fk_products_brand    FOREIGN KEY (brand_id)    REFERENCES brands(brand_id)
 );
 CREATE INDEX idx_products_merchant ON products(merchant_id);
 CREATE INDEX idx_products_brand    ON products(brand_id);
 CREATE INDEX idx_products_status   ON products(status);
--- jsonb_path_ops: queries must use the @> containment form (not ?, ?? or ?|).
 CREATE INDEX idx_products_category_ids_gin ON products USING GIN (category_ids   jsonb_path_ops);
 CREATE INDEX idx_products_collections_gin  ON products USING GIN (collection_ids jsonb_path_ops);
 CREATE INDEX idx_products_tags_gin         ON products USING GIN (tags           jsonb_path_ops);
@@ -101,9 +104,6 @@ CREATE TABLE product_variants (
     price            NUMERIC(18,2),
     currency         VARCHAR(3),
     original_price   NUMERIC(18,2),
-    -- Parcel characteristics used for real carrier fee quotes. All four are
-    -- required before a product can be published (domain-level guard) so a
-    -- checkout never falls back to a guessed parcel.
     weight_gram      INTEGER,
     length_cm        NUMERIC(8,2),
     width_cm         NUMERIC(8,2),
@@ -117,8 +117,6 @@ CREATE TABLE product_variants (
 );
 CREATE INDEX idx_variants_product ON product_variants(product_id);
 
--- Internationalization tables for catalog (song ngữ)
-
 CREATE TABLE product_translations (
     product_id VARCHAR(50) NOT NULL,
     locale VARCHAR(20) NOT NULL,
@@ -126,6 +124,7 @@ CREATE TABLE product_translations (
     ai_description TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    description TEXT,
     PRIMARY KEY (product_id, locale),
     CONSTRAINT fk_product_translations_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
 );
@@ -171,10 +170,10 @@ CREATE TABLE product_reviews (
     reported_at              TIMESTAMPTZ,
     created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    sku_id VARCHAR(50),
     CONSTRAINT fk_reviews_product FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
     CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)
 );
-CREATE UNIQUE INDEX uq_reviews_user_product ON product_reviews(user_id, product_id);
 CREATE INDEX idx_reviews_product ON product_reviews(product_id, created_at DESC);
 CREATE INDEX idx_reviews_user ON product_reviews(user_id);
 CREATE INDEX idx_reviews_status ON product_reviews(status);
@@ -203,7 +202,6 @@ CREATE TABLE user_browsing_history (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-
 CREATE TABLE merchant_followers (
     merchant_id VARCHAR(50) NOT NULL,
     user_id     VARCHAR(50) NOT NULL,
@@ -215,7 +213,6 @@ CREATE TABLE merchant_followers (
 
 CREATE INDEX idx_merchant_followers_user ON merchant_followers(user_id);
 
-
 CREATE TABLE wishlist_items (
     user_id    VARCHAR(50) NOT NULL,
     product_id VARCHAR(50) NOT NULL,
@@ -226,7 +223,6 @@ CREATE TABLE wishlist_items (
 );
 
 CREATE INDEX idx_wishlist_user_added ON wishlist_items(user_id, added_at DESC);
-
 
 CREATE TABLE product_questions (
     question_id  VARCHAR(50) PRIMARY KEY,
@@ -245,7 +241,6 @@ CREATE TABLE product_questions (
 CREATE INDEX idx_product_questions_product ON product_questions(product_id, created_at DESC);
 CREATE INDEX idx_product_questions_user ON product_questions(user_id);
 
-
 CREATE TABLE stock_alerts (
     alert_id    VARCHAR(50) PRIMARY KEY,
     user_id     VARCHAR(50) NOT NULL,
@@ -259,7 +254,6 @@ CREATE TABLE stock_alerts (
 );
 
 CREATE INDEX idx_stock_alerts_pending_sku ON stock_alerts(sku_id) WHERE notified_at IS NULL;
-
 
 CREATE TABLE collections (
     collection_id VARCHAR(50) PRIMARY KEY,
@@ -275,16 +269,10 @@ CREATE TABLE collections (
 
 CREATE INDEX idx_collections_active_order ON collections(active, display_order);
 
-
 CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE INDEX idx_products_slug ON products(slug);
 
--- V2.1__add_item_level_reviews.sql
-ALTER TABLE product_reviews
-    ADD COLUMN sku_id VARCHAR(50);
-
-DROP INDEX IF EXISTS uq_reviews_user_product;
 
 CREATE UNIQUE INDEX uq_reviews_user_order_sku
     ON product_reviews (user_id, order_id, sku_id)
@@ -292,40 +280,3 @@ CREATE UNIQUE INDEX uq_reviews_user_order_sku
 
 CREATE INDEX idx_reviews_order_sku
     ON product_reviews (order_id, sku_id);
-
--- V2.2__add_product_description.sql
-ALTER TABLE products
-    ADD COLUMN IF NOT EXISTS description TEXT;
-
-ALTER TABLE product_translations
-    ADD COLUMN IF NOT EXISTS description TEXT;
-
--- Existing rows only had the shared ai_description field. Keep old products
--- readable on the storefront until merchants fill in the new description.
-UPDATE products
-   SET description = ai_description
- WHERE description IS NULL
-   AND ai_description IS NOT NULL;
-
-UPDATE product_translations
-   SET description = ai_description
- WHERE description IS NULL
-   AND ai_description IS NOT NULL;
-
--- V2.3__product_soft_delete.sql
-ALTER TABLE products
-    ADD COLUMN IF NOT EXISTS deleted_from_status VARCHAR(20);
-
-ALTER TABLE products
-    ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
-
--- V2.5__merchant_onboarding_fields.sql
--- Seller onboarding now collects business identity and pickup information in
--- addition to the shop name.
-
-ALTER TABLE merchants
-    ADD COLUMN business_type VARCHAR(20) NOT NULL DEFAULT 'INDIVIDUAL',
-    ADD COLUMN tax_code VARCHAR(50),
-    ADD COLUMN pickup_address TEXT,
-    ADD COLUMN contact_phone VARCHAR(30),
-    ADD COLUMN seller_terms_accepted_at TIMESTAMPTZ;

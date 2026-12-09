@@ -99,7 +99,6 @@ INSERT INTO chat_merchant_auto_replies (
 ('01M74HBREYHVRKRQRRFATMWBRG', TRUE, 'Xin chào! Shop 01M74HBREYHVRKRQRRFATMWBRG có thể hỗ trợ gì cho bạn?', 'Shop hiện ngoài giờ làm việc và sẽ phản hồi sớm.', '00:00:00', '23:59:59', '["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"]'::jsonb, 'Asia/Ho_Chi_Minh', 0, NOW(), NOW()),
 ('01M74HBREZ61R0J1RKC89RKK9Z', TRUE, 'Cảm ơn bạn đã liên hệ shop 01M74HBREZ61R0J1RKC89RKK9Z.', 'Tin nhắn đã được ghi nhận. Shop sẽ phản hồi vào ngày mai.', '08:30', '17:30', '["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY"]'::jsonb, 'Asia/Ho_Chi_Minh', 0, NOW(), NOW());
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 INSERT INTO chat_user_blocks
     (block_id, blocker_id, blocked_id, reason, is_active, version, created_at, updated_at)
 SELECT 'BLK_DEMO_' || lpad(v.rn::text, 5, '0'),
@@ -121,7 +120,6 @@ SELECT 'BLK_DEMO_' || lpad(v.rn::text, 5, '0'),
   JOIN users blocked ON blocked.email = v.blocked_email
 ON CONFLICT (block_id) DO NOTHING;
 
--- V900.9.5__backfill_chat_notification_conversation.sql
 -- Chat notifications created before flash-sale-era demo seeds have no dedupe
 -- key, so the API cannot expose the conversation they belong to and the inbox
 -- "Go to conversation" action falls back to the generic chat landing page.
@@ -142,7 +140,6 @@ UPDATE notifications n
         OR n.subject = 'Tin nhắn mới từ ' || m.name
    );
 
--- V900.10.1__fix_auto_reply_greeting_shop_name.sql
 -- Demo auto-reply greetings were seeded with the merchant id instead of the
 -- store name. Replace the id with the real store name for every row that
 -- still contains it so merchants do not see a technical identifier in the
@@ -154,7 +151,6 @@ FROM merchants m
 WHERE m.merchant_id = ar.merchant_id
   AND ar.greeting LIKE '%' || ar.merchant_id || '%';
 
--- V900.10.2__backfill_support_participant_names.sql
 -- Support agents joined conversations through the admin console before the join
 -- request carried their display name, leaving those participants anonymous.
 -- Backfill the name from the identity user so chat UI and notifications show a

@@ -33,7 +33,8 @@ CREATE TABLE notifications (
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     sent_at              TIMESTAMPTZ,
     read_at              TIMESTAMPTZ,
-    deleted_at           TIMESTAMPTZ
+    deleted_at           TIMESTAMPTZ,
+    dedupe_key VARCHAR(120)
 );
 CREATE INDEX idx_notifications_user_status         ON notifications(user_id, status);
 CREATE INDEX idx_notifications_user_channel_status ON notifications(user_id, channel, status);
@@ -77,22 +78,6 @@ CREATE TABLE notification_subscriptions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE notification_configurations (
-    provider_id           VARCHAR(50) PRIMARY KEY,
-    channel               VARCHAR(20) NOT NULL,
-    provider_type         VARCHAR(50) NOT NULL,
-    config                JSONB NOT NULL DEFAULT '{}'::jsonb,
-    is_active             BOOLEAN NOT NULL DEFAULT TRUE,
-    rate_limit_per_minute INT NOT NULL DEFAULT 60,
-    configured_by         VARCHAR(50),
-    version               BIGINT      NOT NULL DEFAULT 0,
-    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX idx_provider_channel_active ON notification_configurations(channel, is_active);
-
--- Default identity-driven templates (vi-VN). Event-type strings match
--- IdentityNotificationAdapter and IdentityEventListener.
 INSERT INTO notification_templates (template_id, event_type, channel, category, locale, subject, content, placeholders, version, is_active)
 VALUES
 ('idn_pwd_reset_em_vi',
@@ -155,8 +140,6 @@ VALUES
  'Aionn: ma OTP dang ky cua ban la {{otpCode}}. Hieu luc 5 phut. Khong chia se voi ai.',
  '["otpCode"]'::jsonb, 1, TRUE);
 
--- Chat -> notification fan-out templates. Triggered by
--- MessageSentIntegrationEvent for offline recipients only.
 INSERT INTO notification_templates (template_id, event_type, channel, category, locale, subject, content, placeholders, version, is_active)
 VALUES
 ('chat_msg_in_app_vi',
@@ -176,8 +159,6 @@ VALUES
  '{{senderName}}',
  '{{messagePreview}}',
  '["senderName","messagePreview","conversationId"]'::jsonb, 1, TRUE);
-
--- English counterparts for the built-in templates.
 
 INSERT INTO notification_templates (template_id, event_type, channel, category, locale, subject, content, placeholders, version, is_active)
 VALUES
@@ -375,19 +356,6 @@ INSERT INTO notification_templates (
  '["orderId","shipmentId","reason"]'::jsonb, 1, TRUE)
 ON CONFLICT (event_type, channel, locale) DO NOTHING;
 
--- V9.1__notification_dedupe_key.sql
--- Chat notifications are accumulated per conversation instead of creating a new
--- row for every message. dedupe_key carries "chat:<conversationId>" for in-app
--- chat notifications; other notification types leave it NULL.
-ALTER TABLE notifications
-    ADD COLUMN IF NOT EXISTS dedupe_key VARCHAR(120);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_dedupe
     ON notifications(user_id, dedupe_key, channel, status);
-
--- V900.16.0__drop_notification_configurations.sql
--- Provider credentials and sender selection live in application-notification.yml.
--- The DB-backed provider screen has been removed.
--- Version stays above the demo seeds (900.9.2 inserts provider rows) so a fresh
--- dev database can apply the demo data before this cleanup runs.
-DROP TABLE IF EXISTS notification_configurations;

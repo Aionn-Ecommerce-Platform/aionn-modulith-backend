@@ -702,7 +702,6 @@ UPDATE vouchers
        updated_at = NOW()
  WHERE voucher_code IN ('FREESHIP', 'FREESHIP50');
 
--- V900.8.1__promotion_bulk_demo.sql
 -- Bulk demo promotion data: flash sale registrations and user vouchers.
 
 INSERT INTO flash_sale_registrations (registration_id, campaign_id, merchant_id, product_id, sku_id, sale_price, currency, sale_stock, sold_count, status, reject_reason, submitted_at, decided_at, decided_by, updated_at, version) VALUES
@@ -1623,7 +1622,6 @@ UPDATE flash_sale_registrations r
  WHERE p.product_id = r.product_id
    AND r.merchant_id <> p.merchant_id;
 
--- V900.8.2__promotion_flash_sale_calendar.sql
 -- Flash-sale calendar for the storefront.
 --
 -- Generates three continuous eight-hour windows per day (00-08, 08-16,
@@ -1817,7 +1815,6 @@ SELECT 'FSR_' || a.campaign_id || '_' || lpad(a.pick::text, 3, '0'),
   FROM assignments a
  WHERE a.pick <= 23;
 
--- V900.8.3__promotion_voucher_min_orders.sql
 -- Give every collectible voucher a realistic minimum spend.
 --
 -- Shop vouchers get a minimum derived from their discount value.
@@ -1877,7 +1874,6 @@ SET created_at = TIMESTAMPTZ '2025-02-01 00:00:00+00';
 UPDATE vouchers
 SET created_at = TIMESTAMPTZ '2025-03-01 00:00:00+00';
 
--- Moved from app/V900.11.0__demo_admin_operations.sql
 WITH upcoming AS (
     SELECT campaign_id
       FROM promotion_campaigns
@@ -1931,7 +1927,6 @@ SELECT 'FSR_PENDING_' || lpad(c.rn::text, 4, '0'),
   FROM candidates c
 ON CONFLICT DO NOTHING;
 
--- Moved from app/V900.11.0__demo_admin_operations.sql
 WITH merchants_ranked AS (
     SELECT merchant_id,
            ROW_NUMBER() OVER (ORDER BY name, merchant_id) AS rn
@@ -1974,7 +1969,6 @@ SELECT t.prefix || '-' || lpad(m.rn::text, 3, '0'),
   CROSS JOIN templates t
 ON CONFLICT (voucher_code) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH picked_orders AS (
     SELECT order_id,
            ROW_NUMBER() OVER (ORDER BY order_id) AS rn
@@ -2002,7 +1996,6 @@ SELECT o.order_id,
   JOIN picked_regs r ON r.rn = o.rn
 ON CONFLICT (order_id, registration_id) DO NOTHING;
 
--- V900.8.4__fix_platform_voucher_campaigns.sql
 -- Platform demo vouchers were attached to a flash-sale slot that ended hours
 -- after the demo seed ran, while the vouchers themselves stay valid for weeks
 -- or months. Campaign status also gates voucher use, so those vouchers failed

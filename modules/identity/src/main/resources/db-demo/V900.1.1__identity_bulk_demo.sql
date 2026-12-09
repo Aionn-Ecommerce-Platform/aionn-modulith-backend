@@ -2185,8 +2185,6 @@ INSERT INTO user_addresses (address_id, user_id, contact_name, phone, province_c
 ('01M9AD00000000000000000342', '01M9MO00000000000000000031', 'Đặng Thị Dũng', '+8490200049', '68', 'Tỉnh Lâm Đồng', '672', 'Thành phố Đà Lạt', '24775', 'Phường 1', '7 Trần Quốc Toản', '7 Trần Quốc Toản, Phường 1, Thành phố Đà Lạt, Tỉnh Lâm Đồng', 'HOME', TRUE, NOW(), NOW()),
 ('01M9AD00000000000000000343', '01M9MO00000000000000000032', 'Bùi Minh Tùng', '+8490200050', '01', 'Thành phố Hà Nội', '002', 'Quận Hoàn Kiếm', '00076', 'Phường Hàng Bông', '12 Hàng Bông', '12 Hàng Bông, Phường Hàng Bông, Quận Hoàn Kiếm, Thành phố Hà Nội', 'HOME', TRUE, NOW(), NOW());
 
-
-
 -- Demo chronology: users and their addresses must exist before historical orders.
 UPDATE users
 SET created_at = TIMESTAMPTZ '2025-01-01 00:00:00+00'
@@ -2198,7 +2196,6 @@ WHERE user_id IN (
   SELECT user_id FROM users WHERE email LIKE '%@example.test'
 );
 
--- Moved from app/V900.11.0__demo_admin_operations.sql
 WITH buyers AS (
     SELECT u.user_id, u.email,
            ROW_NUMBER() OVER (ORDER BY u.user_id) AS rn
@@ -2246,7 +2243,6 @@ SELECT 'FB_DEMO_' || lpad(b.rn::text, 5, '0'),
  WHERE b.rn <= 20
 ON CONFLICT (feedback_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH picked_users AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS user_rank
@@ -2289,7 +2285,6 @@ SELECT '01M9AUD' || lpad(ROW_NUMBER() OVER (ORDER BY u.user_rank, s.slot)::text,
   CROSS JOIN slots s
 ON CONFLICT (audit_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 INSERT INTO data_export_requests
     (export_request_id, user_id, status, requested_at, file_url, completed_at)
 SELECT '01M9EXP' || lpad('1', 19, '0'),
@@ -2302,7 +2297,6 @@ SELECT '01M9EXP' || lpad('1', 19, '0'),
  WHERE u.email = 'buyer_001@example.test'
 ON CONFLICT (export_request_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 INSERT INTO account_deletion_requests
     (deletion_request_id, user_id, status, requested_at,
      scheduled_deletion_at, canceled_at, completed_at)
@@ -2317,7 +2311,6 @@ SELECT '01M9DEL' || lpad('1', 19, '0'),
  WHERE u.email = 'buyer_002@example.test'
 ON CONFLICT (deletion_request_id) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH consent_types(consent_type, marketing) AS (
     VALUES ('TERMS_OF_SERVICE', false),
            ('PRIVACY_POLICY', false),
@@ -2340,7 +2333,6 @@ SELECT '01M9CON' || lpad(ROW_NUMBER() OVER (ORDER BY u.user_id, c.consent_type):
         WHERE existing.user_id = u.user_id
           AND existing.consent_type = c.consent_type);
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH buyers AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -2362,7 +2354,6 @@ SELECT '01M9AGT' || lpad(b.rn::text, 19, '0'),
   FROM buyers b
 ON CONFLICT (agent_id) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH picked AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -2383,7 +2374,6 @@ SELECT '01M9BC' || lpad(ROW_NUMBER() OVER (ORDER BY p.rn, c.code_no)::text, 19, 
   CROSS JOIN codes c
 ON CONFLICT (backup_code_id) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH buyers AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -2401,3 +2391,132 @@ SELECT '01M9SOC' || lpad(b.rn::text, 19, '0'),
        NOW() - make_interval(days => (b.rn * 4)::int)
   FROM buyers b
 ON CONFLICT (social_account_id) DO NOTHING;
+
+-- Demo merchant KYC profiles
+CREATE TEMP TABLE demo_kyc_seed AS
+WITH owners AS (
+    SELECT u.user_id,
+           ROW_NUMBER() OVER (ORDER BY u.username) AS rn
+      FROM users u
+     WHERE u.username ~ '^merchant_[0-9]+$'
+)
+SELECT '01M9KYC' || lpad(o.rn::text, 19, '0') AS kyc_id,
+       o.user_id,
+       o.rn,
+       CASE
+           WHEN o.rn <= 4 THEN 'SUBMITTED'
+           WHEN o.rn <= 7 THEN 'IN_REVIEW'
+           WHEN o.rn <= 10 THEN 'APPROVED'
+           ELSE 'REJECTED'
+       END AS status,
+       CASE WHEN o.rn % 3 = 0 THEN 'PASSPORT' ELSE 'CCCD' END AS doc_type
+  FROM owners o
+ WHERE o.rn <= 12;
+
+INSERT INTO kyc_profiles
+    (kyc_id, user_id, doc_type, blob_url, status, reviewer_id, review_note,
+     decision_admin_id, reject_reason, submitted_at, approved_at,
+     created_at, provider, version)
+SELECT s.kyc_id,
+       s.user_id,
+       s.doc_type,
+       '/images/logo.png',
+       s.status,
+       CASE WHEN s.status <> 'SUBMITTED'
+             THEN (SELECT user_id FROM user_roles WHERE role = 'CS_ADMIN' ORDER BY user_id LIMIT 1) END,
+       CASE WHEN s.status = 'APPROVED' THEN 'Giấy tờ hợp lệ, đã đối chiếu thông tin.' END,
+       CASE WHEN s.status IN ('APPROVED', 'REJECTED')
+             THEN (SELECT user_id FROM user_roles WHERE role = 'CS_ADMIN' ORDER BY user_id LIMIT 1) END,
+       CASE WHEN s.status = 'REJECTED' THEN 'Ảnh giấy tờ bị mờ, không đọc được số định danh.' END,
+       NOW() - make_interval(days => s.rn::int),
+       CASE WHEN s.status = 'APPROVED' THEN NOW() - make_interval(days => (s.rn - 1)::int) END,
+       NOW() - make_interval(days => (s.rn + 2)::int),
+       NULL,
+       0
+  FROM demo_kyc_seed s
+ON CONFLICT (kyc_id) DO NOTHING;
+
+INSERT INTO kyc_documents
+    (document_id, kyc_id, document_type, url, public_id, status, uploaded_at)
+SELECT '01M9KYCDOC' || lpad(ROW_NUMBER() OVER (ORDER BY s.kyc_id, d.doc_type)::text, 16, '0'),
+       s.kyc_id,
+       d.doc_type,
+       '/images/logo.png',
+       NULL,
+       CASE WHEN s.status = 'APPROVED' THEN 'ACCEPTED'
+            WHEN s.status = 'REJECTED' THEN 'REJECTED'
+            ELSE 'UPLOADED' END,
+       NOW() - make_interval(days => s.rn::int)
+  FROM demo_kyc_seed s
+  CROSS JOIN (VALUES ('ID_FRONT'), ('ID_BACK'), ('SELFIE')) AS d(doc_type)
+ON CONFLICT (document_id) DO NOTHING;
+
+DROP TABLE demo_kyc_seed;
+
+-- Remaining merchants
+CREATE TEMP TABLE demo_kyc_extra AS
+WITH owners AS (
+    SELECT u.user_id,
+           ROW_NUMBER() OVER (ORDER BY u.username) AS rn
+      FROM users u
+     WHERE u.username ~ '^merchant_[0-9]+$'
+       AND NOT EXISTS (
+           SELECT 1 FROM kyc_profiles k WHERE k.user_id = u.user_id)
+)
+SELECT '01M9KYC' || lpad((100 + o.rn)::text, 19, '0') AS kyc_id,
+       o.user_id,
+       o.rn,
+       CASE (o.rn % 4)
+           WHEN 0 THEN 'APPROVED'
+           WHEN 1 THEN 'SUBMITTED'
+           WHEN 2 THEN 'IN_REVIEW'
+           ELSE 'REJECTED'
+       END AS status,
+       CASE WHEN o.rn % 3 = 0 THEN 'PASSPORT' ELSE 'CCCD' END AS doc_type
+  FROM owners o;
+
+INSERT INTO kyc_profiles
+    (kyc_id, user_id, doc_type, blob_url, status, reviewer_id, review_note,
+     decision_admin_id, reject_reason, submitted_at, approved_at, created_at,
+     provider, version)
+SELECT s.kyc_id,
+       s.user_id,
+       s.doc_type,
+       '/images/logo.png',
+       s.status,
+       CASE WHEN s.status <> 'SUBMITTED'
+            THEN (SELECT user_id FROM user_roles WHERE role = 'CS_ADMIN' ORDER BY user_id LIMIT 1) END,
+       CASE WHEN s.status = 'APPROVED' THEN 'Giấy tờ hợp lệ, đã đối chiếu thông tin.' END,
+       CASE WHEN s.status IN ('APPROVED', 'REJECTED')
+            THEN (SELECT user_id FROM user_roles WHERE role = 'CS_ADMIN' ORDER BY user_id LIMIT 1) END,
+       CASE WHEN s.status = 'REJECTED' THEN 'Ảnh giấy tờ bị mờ, không đọc được số định danh.' END,
+       NOW() - make_interval(days => (s.rn + 5)::int),
+       CASE WHEN s.status = 'APPROVED' THEN NOW() - make_interval(days => s.rn::int) END,
+       NOW() - make_interval(days => (s.rn + 7)::int),
+       NULL,
+       0
+  FROM demo_kyc_extra s
+ON CONFLICT (kyc_id) DO NOTHING;
+
+INSERT INTO kyc_documents
+    (document_id, kyc_id, document_type, url, public_id, status, uploaded_at)
+SELECT '01M9KYCDOC' || lpad((1000 + (s.rn - 1) * 3 + d.idx)::text, 16, '0'),
+       s.kyc_id,
+       d.doc_type,
+       '/images/logo.png',
+       NULL,
+       CASE WHEN s.status = 'APPROVED' THEN 'ACCEPTED'
+            WHEN s.status = 'REJECTED' THEN 'REJECTED'
+            ELSE 'UPLOADED' END,
+       NOW() - make_interval(days => s.rn::int)
+  FROM demo_kyc_extra s
+  CROSS JOIN (VALUES (1, 'ID_FRONT'), (2, 'ID_BACK'), (3, 'SELFIE')) AS d(idx, doc_type)
+ON CONFLICT (document_id) DO NOTHING;
+
+DROP TABLE demo_kyc_extra;
+
+-- Spread demo signup dates
+UPDATE users
+SET created_at = NOW() - ((ABS(hashtext(user_id)) % 360) * INTERVAL '1 day'),
+    updated_at = GREATEST(updated_at, NOW() - ((ABS(hashtext(user_id)) % 360) * INTERVAL '1 day'))
+WHERE email LIKE '%@example.test';

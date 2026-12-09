@@ -1514,7 +1514,6 @@ INSERT INTO inventory_items (sku_id, warehouse_id, physical_qty, available_qty, 
 ('01M74HBTXRKTMD3M4BAWMF959Q', '01M74HC0VRZY4TA3MW10RAPVJ4', 634, 634, 23, FALSE, 0, NOW(), NOW()),
 ('01M74HBTXS85E0AE29AZPMQY9P', '01M74HC0VSJNAEX3K97DTA1YQQ', 271, 271, 25, FALSE, 0, NOW(), NOW());
 
--- V900.3.1__inventory_bulk_demo.sql
 -- Bulk demo inventory data: warehouses and stock items.
 
 INSERT INTO warehouses (warehouse_id, merchant_id, address, priority_level, status, version, created_at, updated_at) VALUES
@@ -24144,8 +24143,6 @@ INSERT INTO inventory_items (sku_id, warehouse_id, physical_qty, available_qty, 
 ('01M9SK00000000000000006976', '01M9WH00000000000000000031', 145, 144, 5, FALSE, 0, NOW(), NOW()),
 ('01M9SK00000000000000006977', '01M9WH00000000000000000031', 146, 136, 5, FALSE, 0, NOW(), NOW());
 
-
-
 -- Demo chronology: warehouses and stock must exist before historical orders.
 UPDATE warehouses
 SET created_at = TIMESTAMPTZ '2025-03-01 00:00:00+00';
@@ -24153,7 +24150,6 @@ SET created_at = TIMESTAMPTZ '2025-03-01 00:00:00+00';
 UPDATE inventory_items
 SET created_at = TIMESTAMPTZ '2025-03-15 00:00:00+00';
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH buyers AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -24181,7 +24177,6 @@ SELECT 'SA_DEMO_' || lpad(ROW_NUMBER() OVER (ORDER BY b.rn, v.sku_id)::text, 5, 
   ) v
 ON CONFLICT (user_id, sku_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH picked AS (
     SELECT sku_id, warehouse_id,
            ROW_NUMBER() OVER (ORDER BY md5(sku_id || warehouse_id)) AS rn
@@ -24214,7 +24209,6 @@ SELECT 'ADJ_DEMO_' || lpad(p.rn::text, 5, '0'),
   FROM picked p
 ON CONFLICT (adj_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH picked AS (
     SELECT merchant_id,
            ROW_NUMBER() OVER (ORDER BY merchant_id) AS rn
@@ -24244,7 +24238,6 @@ SELECT m.new_id,
   JOIN mapping m ON m.rn = p.rn
 ON CONFLICT (warehouse_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH picked AS (
     SELECT m.merchant_id,
            m.rn,
@@ -24297,3 +24290,35 @@ SELECT 'TRF_DEMO_' || lpad(((p.rn - 1) * 3 + s.slot + 1)::text, 5, '0'),
        SELECT 1 FROM inventory_items ii
         WHERE ii.warehouse_id = p.from_wh AND ii.available_qty > 0)
 ON CONFLICT (transfer_id) DO NOTHING;
+
+-- Move stock rows to the owning merchant warehouse
+WITH mapping AS (
+    SELECT i.sku_id,
+           i.warehouse_id AS old_warehouse_id,
+           target.warehouse_id AS new_warehouse_id
+    FROM inventory_items i
+    JOIN product_variants pv ON pv.sku_id = i.sku_id
+    JOIN products p ON p.product_id = pv.product_id
+    JOIN warehouses current_w ON current_w.warehouse_id = i.warehouse_id
+    JOIN LATERAL (
+        SELECT w.warehouse_id
+        FROM warehouses w
+        WHERE w.merchant_id = p.merchant_id
+          AND w.status = 'ACTIVE'
+        ORDER BY w.priority_level DESC, w.warehouse_id
+        LIMIT 1
+    ) target ON TRUE
+    WHERE current_w.merchant_id IS DISTINCT FROM p.merchant_id
+      AND NOT EXISTS (
+          SELECT 1
+          FROM inventory_items existing
+          WHERE existing.sku_id = i.sku_id
+            AND existing.warehouse_id = target.warehouse_id
+      )
+)
+UPDATE inventory_items i
+SET warehouse_id = mapping.new_warehouse_id,
+    updated_at = NOW()
+FROM mapping
+WHERE i.sku_id = mapping.sku_id
+  AND i.warehouse_id = mapping.old_warehouse_id;

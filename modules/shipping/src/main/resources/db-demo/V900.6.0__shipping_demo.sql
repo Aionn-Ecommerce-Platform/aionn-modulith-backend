@@ -24586,7 +24586,6 @@ INSERT INTO shipments (
 ('01M74HFQT1B3RVA3DVT41QDK0A', '01M74HBWP8ZM4ETM8Z5ZBFC3HV', '01M74HBRF7ZEBJ9H42NXPDZMRN', '01KV05RTDE1WS0EK0VE0ER2SE7', '01M74HFQT2HGBBC1TSRR027SV0', '01M74HFQT38W2KGQSWK7TECVTE', 350, 'Customer buyer_040', '+8490100040', '12 Hàng Bông', 'VN-HN-HK-HB', 'VN-HN-HK', '01', 'VN', 30000.00, 'VND', 'Thành phố Hà Nội', 'DELIVERED', 0, NOW() - INTERVAL '86 days', NOW() - INTERVAL '84 days', NOW() - INTERVAL '84 days'),
 ('01M74HFQT4SC6NJYR2NPQ57QVT', '01M74HBZVW915BWF6S44SB32T3', '01M74HBRF7ZEBJ9H42NXPDZMRN', '01KV05RTFPWNS3N0WXRWQSFQ4T', '01M74HFQT5VD0WMR6M0AN14XVP', '01M74HFQT68SC6KJM1DCPDXAM6', 350, 'Customer merchant_011', '+8490200011', '67 Đại lộ Bình Dương', 'VN-BD-TDM-PM', 'VN-BD-TDM', '74', 'VN', 30000.00, 'VND', 'Tỉnh Bình Dương', 'DELIVERED', 0, NOW() - INTERVAL '56 days', NOW() - INTERVAL '55 days', NOW() - INTERVAL '55 days');
 
--- V900.6.1__shipping_bulk_demo.sql
 -- Bulk demo shipping data: shipments for the generated orders.
 
 INSERT INTO shipments (shipment_id, order_id, merchant_id, user_id, tracking_code, carrier_order_id, weight_gram, length_cm, width_cm, height_cm, to_full_name, to_phone, to_address_line, to_ward_code, to_district_id, to_province_code, to_country_code, cod_amount, shipping_fee, currency, current_location, shipper_name, shipper_phone, attempt_count, expected_delivery_date, status, version, created_at, updated_at, picked_at, delivered_at, cancelled_at) VALUES
@@ -64749,7 +64748,6 @@ INSERT INTO shipments (shipment_id, order_id, merchant_id, user_id, tracking_cod
 ('01M9SH00000000000000009c3f', '01M9OR00000000000000009c3f', '01M9MC00000000000000000027', '01M9BU000000000000000001ee', 'BULKTRK000000000000039999', 'BULKCAR000000000000039999', 1000, 30.00, 25.00, 3.00, 'Dương Thị My', '+8490100494', '67 Nguyễn Văn Cừ', '31147', '916', '92', 'VN', 0, 30000.00, 'VND', 'Thành phố Cần Thơ', 'Nguyễn Văn Giao', '+8490800001', 1, NOW() - INTERVAL '39 days' - INTERVAL '15 hours' + INTERVAL '5 days', 'DELIVERED', 0, NOW() - INTERVAL '39 days' - INTERVAL '15 hours', NOW() - INTERVAL '39 days' - INTERVAL '15 hours', NOW() - INTERVAL '39 days' - INTERVAL '15 hours' + INTERVAL '1 day', NOW() - INTERVAL '39 days' - INTERVAL '15 hours' + INTERVAL '3 days', NULL),
 ('01M9SH00000000000000009c40', '01M9OR00000000000000009c40', '01M9MC00000000000000000030', '01M9BU00000000000000000065', 'BULKTRK000000000000040000', 'BULKCAR000000000000040000', 1650, 30.00, 25.00, 3.00, 'Đỗ Ngọc Mai', '+8490100101', '45 Lê Lợi', '26743', '760', '79', 'VN', 0, 30000.00, 'VND', 'Thành phố Hồ Chí Minh', 'Nguyễn Văn Giao', '+8490800001', 0, NOW() - INTERVAL '40 days' - INTERVAL '16 hours' + INTERVAL '5 days', 'CANCELLED', 0, NOW() - INTERVAL '40 days' - INTERVAL '16 hours', NOW() - INTERVAL '40 days' - INTERVAL '16 hours', NULL, NULL, NOW() - INTERVAL '40 days' - INTERVAL '16 hours' + INTERVAL '1 day');
 
--- V900.6.2__shipment_tracking_timestamps_backfill.sql
 UPDATE shipments
 SET registered_at = created_at + INTERVAL '10 minutes'
 WHERE tracking_code IS NOT NULL
@@ -64770,7 +64768,6 @@ SET out_for_delivery_at = created_at + INTERVAL '20 hours'
 WHERE status IN ('OUT_FOR_DELIVERY', 'DELIVERED')
   AND out_for_delivery_at IS NULL;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 INSERT INTO processed_carrier_webhooks (event_id, processed_at)
 SELECT 'CARRIER_WEBHOOK_DEMO_' || lpad(gs::text, 5, '0'),
        NOW() - make_interval(hours => (gs * 2)::int)

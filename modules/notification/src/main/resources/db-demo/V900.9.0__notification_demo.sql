@@ -731,7 +731,6 @@ INSERT INTO notifications (
 ('01M74HC1G08G90N08TFV63E9JJ', '01KV05RTG4G7SZR4FF5M83ENDF', NULL, 'IN_APP', 'PROMOTION', 'LOW', 'Ưu đãi mùa hè lên đến 500K', 'Mã SUMMER50 áp dụng cho toàn bộ ngành hàng Điện tử & Thời trang đã sẵn sàng trong ví của bạn.', '01M74HC0WJJ18697Q14HJMVT5A', 'SENT', 0, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour', NULL),
 ('01M74HC1G1NW895A6P40QAPAXC', '01KV05RTG4G7SZR4FF5M83ENDF', NULL, 'IN_APP', 'SECURITY', 'CRITICAL', 'Bảo mật tài khoản: Đăng nhập mới', 'Tài khoản của bạn vừa được đăng nhập thành công từ thiết bị Chrome trên Windows. Nếu không phải bạn, vui lòng đổi mật khẩu ngay.', NULL, 'READ', 0, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '3 hours');
 
--- V900.9.1__notification_bulk_demo.sql
 -- Bulk demo notification data: subscriptions and order notifications.
 
 INSERT INTO notification_subscriptions (user_id, settings, version, created_at, updated_at) VALUES
@@ -30789,7 +30788,6 @@ INSERT INTO notifications (noti_id, user_id, template_id, channel, category, pri
 ('01M9NO0000000000000000733b', '01M9BU00000000000000000065', NULL, 'IN_APP', 'TRANSACTION', 'HIGH', 'Đơn hàng 01M9OR00000000000000002710 đã được xác nhận', 'Đơn hàng 01M9OR00000000000000002710 gồm Điện thoại 6 Plus Advanced và 1 sản phẩm khác đã được xác nhận thanh toán thành công. Tổng thanh toán: 8.212.000 đ.', NULL, 'SENT', 0, NOW() - INTERVAL '100 days' - INTERVAL '16 hours' + INTERVAL '1 hour', NOW() - INTERVAL '100 days' - INTERVAL '16 hours' + INTERVAL '1 hour', NOW() - INTERVAL '100 days' - INTERVAL '16 hours' + INTERVAL '1 hour', NULL),
 ('01M9NO0000000000000000733c', '01M9BU00000000000000000065', NULL, 'IN_APP', 'SHIPPING', 'HIGH', 'Đơn hàng 01M9OR00000000000000002710 đang được giao', 'Đơn hàng 01M9OR00000000000000002710 gồm Điện thoại 6 Plus Advanced và 1 sản phẩm khác đã được giao cho đơn vị vận chuyển.', NULL, 'SENT', 0, NOW() - INTERVAL '100 days' - INTERVAL '16 hours' + INTERVAL '2 days', NOW() - INTERVAL '100 days' - INTERVAL '16 hours' + INTERVAL '2 days', NOW() - INTERVAL '100 days' - INTERVAL '16 hours' + INTERVAL '2 days', NULL);
 
--- V900.9.2__demo_notification_events.sql
 INSERT INTO notification_templates
     (template_id, event_type, channel, category, locale, subject, content,
      placeholders, version, is_active, created_at, updated_at)
@@ -31162,15 +31160,11 @@ SELECT 'NOTI_SHIPRET_' || lpad(ROW_NUMBER() OVER (ORDER BY s.shipment_id)::text,
   FROM (SELECT shipment_id, order_id, user_id FROM shipments WHERE status = 'CANCELLED' ORDER BY shipment_id LIMIT 5) s
 ON CONFLICT (noti_id) DO NOTHING;
 
-
-
-
 -- Demo chronology: keep generated notification timestamps in the past.
 UPDATE notifications
 SET created_at = now(), updated_at = now()
 WHERE created_at > now();
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH picked AS (
     SELECT noti_id,
            ROW_NUMBER() OVER (ORDER BY noti_id) AS rn
@@ -31204,7 +31198,6 @@ SELECT a.noti_id || ':IN_APP:' || a.attempt_number,
   FROM attempts a
 ON CONFLICT (notification_id, attempt_number) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH buyers AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -31226,7 +31219,6 @@ SELECT 'DT_DEMO_' || lpad(b.rn::text, 5, '0'),
   FROM buyers b
 ON CONFLICT (token_id) DO NOTHING;
 
--- V900.9.3__dedupe_legacy_chat_notifications.sql
 -- Legacy chat notifications were created once per message before the
 -- conversation-level dedupe key existed. Keep the newest notification per
 -- (recipient, subject) and hide the older duplicates from the inbox.
@@ -31249,7 +31241,6 @@ UPDATE notifications n
  WHERE n.noti_id = ranked.noti_id
    AND ranked.rn > 1;
 
--- V900.9.4__repair_chat_notification_subject_sender_names.sql
 -- Chat notifications created before sender names were resolved could keep the
 -- raw sender user id as the subject, e.g. "<ULID> vừa gửi tin nhắn". Replace it
 -- with the identity display name (or username) for the demo data.
@@ -31260,3 +31251,30 @@ UPDATE notifications n
   FROM users u
  WHERE n.category = 'CHAT'
    AND n.subject = u.user_id || ' vừa gửi tin nhắn';
+
+-- Drop buyer-side notifications from staff accounts
+DELETE FROM notification_delivery_attempts a
+USING notifications n
+WHERE a.notification_id = n.noti_id
+  AND n.category IN ('ORDER', 'TRANSACTION', 'SHIPPING', 'PROMOTION', 'CHAT')
+  AND EXISTS (
+      SELECT 1 FROM user_roles r
+      WHERE r.user_id = n.user_id
+        AND r.role IN ('CS_ADMIN', 'SYSTEM_ADMIN')
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM user_roles b
+      WHERE b.user_id = n.user_id AND b.role = 'BUYER'
+  );
+
+DELETE FROM notifications n
+WHERE n.category IN ('ORDER', 'TRANSACTION', 'SHIPPING', 'PROMOTION', 'CHAT')
+  AND EXISTS (
+      SELECT 1 FROM user_roles r
+      WHERE r.user_id = n.user_id
+        AND r.role IN ('CS_ADMIN', 'SYSTEM_ADMIN')
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM user_roles b
+      WHERE b.user_id = n.user_id AND b.role = 'BUYER'
+  );
