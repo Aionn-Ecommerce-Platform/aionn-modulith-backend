@@ -5,18 +5,22 @@ import com.aionn.catalog.adapter.rest.mapper.attribute.AttributeDtoMapper;
 import org.mapstruct.factory.Mappers;
 
 import com.aionn.catalog.adapter.rest.dto.attribute.request.ConfigureFilterableRequest;
+import com.aionn.catalog.adapter.rest.dto.attribute.request.AddAttributeKeysRequest;
 import com.aionn.catalog.adapter.rest.dto.attribute.request.CreateAttributeTemplateRequest;
 import com.aionn.catalog.adapter.rest.exception.CatalogExceptionHandler;
 import com.aionn.catalog.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.catalog.adapter.rest.support.TestAuth;
 import com.aionn.catalog.application.dto.attribute.command.ConfigureFilterableCommand;
+import com.aionn.catalog.application.dto.attribute.command.AddAttributeKeysCommand;
 import com.aionn.catalog.application.dto.attribute.command.CreateAttributeTemplateCommand;
 import com.aionn.catalog.application.dto.attribute.query.GetAttributeTemplateByCategoryQuery;
 import com.aionn.catalog.application.dto.attribute.query.GetAttributeTemplateQuery;
 import com.aionn.catalog.application.dto.attribute.result.AttributeTemplateResult;
 import com.aionn.catalog.application.port.in.attribute.ConfigureFilterableInputPort;
+import com.aionn.catalog.application.port.in.attribute.AddAttributeKeysInputPort;
 import com.aionn.catalog.application.port.in.attribute.CreateAttributeTemplateInputPort;
 import com.aionn.catalog.application.port.in.attribute.GetAttributeTemplateByCategoryInputPort;
+import com.aionn.catalog.application.port.in.attribute.UpdateAttributeTranslationsInputPort;
 import com.aionn.catalog.application.port.in.attribute.GetAttributeTemplateInputPort;
 import com.aionn.catalog.domain.exception.CatalogErrorCode;
 import com.aionn.catalog.domain.exception.CatalogException;
@@ -55,11 +59,15 @@ class AttributeTemplateControllerWebTest {
     @Mock
     private CreateAttributeTemplateInputPort createAttributeTemplateInputPort;
     @Mock
+    private AddAttributeKeysInputPort addAttributeKeysInputPort;
+    @Mock
     private ConfigureFilterableInputPort configureFilterableInputPort;
     @Mock
     private GetAttributeTemplateInputPort getAttributeTemplateInputPort;
     @Mock
     private GetAttributeTemplateByCategoryInputPort getAttributeTemplateByCategoryInputPort;
+    @Mock
+    private UpdateAttributeTranslationsInputPort updateAttributeTranslationsInputPort;
 
     private MockMvc mockMvc;
     private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -68,10 +76,12 @@ class AttributeTemplateControllerWebTest {
     void setUp() {
         AttributeTemplateController controller = new AttributeTemplateController(
                 createAttributeTemplateInputPort,
+                addAttributeKeysInputPort,
                 configureFilterableInputPort,
                 getAttributeTemplateInputPort,
                 Mappers.getMapper(AttributeDtoMapper.class),
-                getAttributeTemplateByCategoryInputPort);
+                getAttributeTemplateByCategoryInputPort,
+                updateAttributeTranslationsInputPort);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new CatalogExceptionHandler())
                 .addInterceptors(new MockSecurityInterceptor())
@@ -103,8 +113,23 @@ class AttributeTemplateControllerWebTest {
     }
 
     @Test
-    void configureFilterableReturnsOk() throws Exception {
-        when(configureFilterableInputPort.execute(any(ConfigureFilterableCommand.class)))
+    void addAttributesReturnsUpdatedTemplate() throws Exception {
+        when(addAttributeKeysInputPort.execute(any(AddAttributeKeysCommand.class)))
+                .thenReturn(sample());
+
+        mockMvc.perform(post("/api/v1/catalog/attribute-templates/" + TEMPLATE_ID + "/attributes")
+                .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        new AddAttributeKeysRequest(List.of("material")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.templateId").value(TEMPLATE_ID));
+
+        verify(addAttributeKeysInputPort).execute(any(AddAttributeKeysCommand.class));
+    }
+
+    @Test
+    void configureFilterableReturnsOk() throws Exception {        when(configureFilterableInputPort.execute(any(ConfigureFilterableCommand.class)))
                 .thenReturn(sample());
 
         mockMvc.perform(put("/api/v1/catalog/attribute-templates/" + TEMPLATE_ID + "/filterable")

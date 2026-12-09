@@ -83,6 +83,31 @@ class AttributeTemplateTest {
     }
 
     @Test
+    void addAttributesAppendsKeysAndEmitsEvent() {
+        AttributeTemplate template = AttributeTemplate.create(
+                TEMPLATE_ID, CATEGORY_ID, List.of("color"), FIXED);
+        template.pullEvents();
+
+        template.addAttributes(List.of("  material  ", "size"), FIXED);
+
+        assertThat(template.snapshot()).containsKeys("color", "material", "size");
+        assertThat(template.snapshot().get("material").filterable()).isTrue();
+        var added = (AttributeTemplateEvents.AttributesAdded) template.pullEvents().get(0).payload();
+        assertThat(added.attributes()).containsExactly("material", "size");
+    }
+
+    @Test
+    void addAttributesRejectsDuplicateKey() {
+        AttributeTemplate template = AttributeTemplate.create(
+                TEMPLATE_ID, CATEGORY_ID, List.of("color"), FIXED);
+
+        assertThatThrownBy(() -> template.addAttributes(List.of("color"), FIXED))
+                .isInstanceOf(CatalogException.class)
+                .extracting("errorCode")
+                .isEqualTo(CatalogErrorCode.INVALID_ARGUMENT.getCode());
+    }
+
+    @Test
     void configureFilterableUpdatesAttributeFlagAndEmitsEvent() {
         AttributeTemplate template = AttributeTemplate.create(
                 TEMPLATE_ID, CATEGORY_ID, List.of("color"), FIXED);
