@@ -2,6 +2,7 @@ package com.aionn.chat.application.usecase.conversation;
 
 import com.aionn.chat.application.port.in.conversation.GetUnreadCountsQueryPort;
 import com.aionn.chat.application.service.ConversationService;
+import com.aionn.chat.domain.valueobject.ConversationScope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,7 +15,7 @@ public class GetUnreadCountsUseCase implements GetUnreadCountsQueryPort {
     private final ConversationService conversationService;
 
     @Override
-    public Map<String, Long> execute(String userId) {
-        return conversationService.getUnreadCounts(userId);
+    public Map<String, Long> execute(String userId, ConversationScope scope) {
+        return conversationService.getUnreadCounts(userId, scope);
     }
 }

@@ -17,6 +17,7 @@ import com.aionn.chat.application.port.in.conversation.StartSupportConversationI
 import com.aionn.chat.application.port.in.conversation.UnarchiveConversationInputPort;
 import com.aionn.chat.application.dto.common.PageResult;
 import com.aionn.chat.application.dto.conversation.result.ConversationResult;
+import com.aionn.chat.domain.valueobject.ConversationScope;
 import com.aionn.platform.web.response.ApiResponse;
 import com.aionn.platform.web.response.PageMetadata;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
@@ -81,18 +82,21 @@ public class ChatConversationController {
                         @CurrentUserId String userId,
                         @RequestParam(defaultValue = "false") boolean includeArchived,
                         @RequestParam(required = false) String search,
-                        @RequestParam(defaultValue = "50") int limit) {
+                        @RequestParam(defaultValue = "50") int limit,
+                        @RequestParam(defaultValue = "ALL") ConversationScope scope) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 dtoMapper.toResponses(listMyConversationsQueryPort.execute(
-                                                userId, includeArchived, search, limit)),
+                                                userId, includeArchived, search, limit, scope)),
                                 "Conversations fetched"));
         }
 
         @GetMapping("/unread-counts")
         @PreAuthorize("isAuthenticated()")
-        public ResponseEntity<ApiResponse<Map<String, Long>>> getUnreadCounts(@CurrentUserId String userId) {
+        public ResponseEntity<ApiResponse<Map<String, Long>>> getUnreadCounts(
+                        @CurrentUserId String userId,
+                        @RequestParam(defaultValue = "ALL") ConversationScope scope) {
                 return ResponseEntity.ok(ApiResponse.success(
-                                getUnreadCountsQueryPort.execute(userId), "Unread counts fetched"));
+                                getUnreadCountsQueryPort.execute(userId, scope), "Unread counts fetched"));
         }
 
         @GetMapping("/admin")
