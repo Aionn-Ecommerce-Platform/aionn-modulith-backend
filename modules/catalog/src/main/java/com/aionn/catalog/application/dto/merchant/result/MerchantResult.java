@@ -1,6 +1,5 @@
 package com.aionn.catalog.application.dto.merchant.result;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 
 public record MerchantResult(
@@ -11,8 +10,12 @@ public record MerchantResult(
         String description,
         String provinceCode,
         String provinceName,
+        String businessType,
+        String taxCode,
+        String pickupAddress,
+        String contactPhone,
+        Instant sellerTermsAcceptedAt,
         String status,
-        BigDecimal commissionRate,
         Instant createdAt,
         Instant updatedAt) {
 }

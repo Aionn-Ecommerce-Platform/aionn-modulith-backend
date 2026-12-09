@@ -4,6 +4,8 @@ import com.aionn.catalog.adapter.rest.dto.merchant.request.AdminReasonRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.RegisterMerchantRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateCommissionRateRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateMerchantProfileRequest;
+import com.aionn.catalog.adapter.rest.dto.merchant.response.CommissionRateResponse;
+import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantAnalyticsResponse;
 import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantResponse;
 import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantStorefrontStatsResponse;
 import com.aionn.catalog.application.dto.merchant.command.ActivateMerchantCommand;
@@ -11,8 +13,8 @@ import com.aionn.catalog.application.dto.merchant.command.CloseMerchantCommand;
 import com.aionn.catalog.application.dto.merchant.command.RegisterMerchantCommand;
 import com.aionn.catalog.application.dto.merchant.command.SuspendMerchantCommand;
 import com.aionn.catalog.application.dto.merchant.command.UpdateGlobalCommissionRateCommand;
-import com.aionn.catalog.application.dto.merchant.command.UpdateMerchantCommissionRateCommand;
 import com.aionn.catalog.application.dto.merchant.command.UpdateMerchantProfileCommand;
+import com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult;
 import com.aionn.catalog.application.dto.merchant.result.MerchantResult;
 import com.aionn.catalog.application.dto.merchant.query.GetMerchantByOwnerQuery;
 import com.aionn.catalog.application.dto.merchant.query.GetMerchantQuery;
@@ -35,14 +37,23 @@ public interface MerchantDtoMapper {
 
     ActivateMerchantCommand toActivateMerchantCommand(String merchantId, String adminId, AdminReasonRequest request);
 
+    @Mapping(target = "adminOverride", constant = "false")
     CloseMerchantCommand toCloseMerchantCommand(String merchantId, String ownerId, AdminReasonRequest request);
 
-    @Mapping(target = "defaultCommissionRate", source = "request.commissionRate")
+    @Mapping(target = "ownerId", source = "adminId")
+    @Mapping(target = "adminOverride", constant = "true")
+    CloseMerchantCommand toAdminCloseMerchantCommand(String merchantId, String adminId, AdminReasonRequest request);
+
+    @Mapping(target = "platformCommissionRate", source = "request.commissionRate")
     UpdateGlobalCommissionRateCommand toUpdateGlobalCommissionRateCommand(UpdateCommissionRateRequest request);
 
-    UpdateMerchantCommissionRateCommand toUpdateMerchantCommissionRateCommand(String merchantId, UpdateCommissionRateRequest request);
-
     MerchantResponse toResponse(MerchantResult result);
+
+    MerchantAnalyticsResponse toAnalyticsResponse(MerchantAnalyticsResult result);
+
+    default CommissionRateResponse toCommissionRateResponse(java.math.BigDecimal commissionRate) {
+        return new CommissionRateResponse(commissionRate);
+    }
 
     MerchantStorefrontStatsResponse toResponse(MerchantStorefrontStatsResult result);
 

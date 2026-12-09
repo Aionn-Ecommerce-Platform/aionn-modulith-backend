@@ -5,6 +5,7 @@ import com.aionn.catalog.adapter.rest.dto.merchant.request.RegisterMerchantReque
 import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateMerchantProfileRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantAnalyticsResponse;
 import com.aionn.catalog.adapter.rest.dto.merchant.response.MerchantResponse;
+import com.aionn.catalog.adapter.rest.dto.merchant.response.CommissionRateResponse;
 import com.aionn.catalog.adapter.rest.support.session.CurrentAdminId;
 import com.aionn.catalog.adapter.rest.support.session.CurrentOwnerId;
 import com.aionn.catalog.application.dto.merchant.result.MerchantResult;
@@ -13,6 +14,7 @@ import com.aionn.catalog.application.port.in.merchant.CloseMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantByOwnerInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantAnalyticsInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantInputPort;
+import com.aionn.catalog.application.port.in.merchant.GetPlatformCommissionRateInputPort;
 import com.aionn.catalog.application.port.in.merchant.ListMerchantsInputPort;
 import com.aionn.catalog.application.port.in.merchant.RegisterMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.SuspendMerchantInputPort;
@@ -34,7 +36,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.aionn.catalog.adapter.rest.mapper.merchant.MerchantDtoMapper;
 import com.aionn.catalog.application.port.in.merchant.UpdateGlobalCommissionRateInputPort;
-import com.aionn.catalog.application.port.in.merchant.UpdateMerchantCommissionRateInputPort;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateCommissionRateRequest;
 import com.aionn.catalog.application.dto.common.PageResult;
 import com.aionn.platform.web.response.PageMetadata;
@@ -59,8 +60,8 @@ public class MerchantController {
         private final ListMerchantsInputPort listMerchantsInputPort;
         private final GetMerchantAnalyticsInputPort getMerchantAnalyticsInputPort;
         private final MerchantDtoMapper merchantDtoMapper;
+        private final GetPlatformCommissionRateInputPort getPlatformCommissionRateInputPort;
         private final UpdateGlobalCommissionRateInputPort updateGlobalCommissionRateInputPort;
-        private final UpdateMerchantCommissionRateInputPort updateMerchantCommissionRateInputPort;
         private final Clock clock;
 
         @PostMapping
@@ -122,6 +123,19 @@ public class MerchantController {
                 return ResponseEntity.ok(ApiResponse.success(merchantDtoMapper.toResponse(result), "Merchant closed"));
         }
 
+        @PostMapping("/{merchantId}/admin-close")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "Close merchant as admin",
+                        description = "Permanently close a storefront after open orders are settled, with an audit reason")
+        public ResponseEntity<ApiResponse<MerchantResponse>> adminClose(
+                        @CurrentAdminId String adminId,
+                        @PathVariable String merchantId,
+                        @Valid @RequestBody AdminReasonRequest request) {
+                MerchantResult result = closeMerchantInputPort.execute(
+                                merchantDtoMapper.toAdminCloseMerchantCommand(merchantId, adminId, request));
+                return ResponseEntity.ok(ApiResponse.success(merchantDtoMapper.toResponse(result), "Merchant closed"));
+        }
+
         @GetMapping("/me")
         @PreAuthorize("isAuthenticated()")
         @Operation(summary = "Get my merchant", description = "Resolve the merchant storefront owned by the authenticated user")
@@ -145,13 +159,9 @@ public class MerchantController {
                         end = swap;
                 }
                 var result = getMerchantAnalyticsInputPort.execute(start, end);
-                var response = new MerchantAnalyticsResponse(
-                                result.total(), result.active(), result.suspended(), result.closed(),
-                                result.signupTrend().stream()
-                                                .map(point -> new MerchantAnalyticsResponse.SignupPoint(
-                                                                point.date(), point.count()))
-                                                .toList());
-                return ResponseEntity.ok(ApiResponse.success(response, "Merchant analytics fetched"));
+                return ResponseEntity.ok(ApiResponse.success(
+                                merchantDtoMapper.toAnalyticsResponse(result),
+                                "Merchant analytics fetched"));
         }
 
         @GetMapping("/{merchantId}")
@@ -176,23 +186,22 @@ public class MerchantController {
                                 "Merchants listed"));
         }
 
+        @GetMapping("/settings/commission-rate")
+        @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
+        @Operation(summary = "Get platform commission rate")
+        public ResponseEntity<ApiResponse<CommissionRateResponse>> getPlatformCommissionRate() {
+                return ResponseEntity.ok(ApiResponse.success(
+                                merchantDtoMapper.toCommissionRateResponse(
+                                                getPlatformCommissionRateInputPort.execute()),
+                                "Platform commission rate fetched"));
+        }
+
         @PutMapping("/settings/commission-rate")
         @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
         @Operation(summary = "Update global default commission rate")
         public ResponseEntity<ApiResponse<Void>> updateGlobalCommissionRate(
                         @Valid @RequestBody UpdateCommissionRateRequest request) {
                 updateGlobalCommissionRateInputPort.execute(merchantDtoMapper.toUpdateGlobalCommissionRateCommand(request));
-                return ResponseEntity.ok(ApiResponse.success("Global default commission rate updated"));
-        }
-
-        @PutMapping("/{merchantId}/commission-rate")
-        @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
-        @Operation(summary = "Update merchant commission rate")
-        public ResponseEntity<ApiResponse<MerchantResponse>> updateMerchantCommissionRate(
-                        @PathVariable String merchantId,
-                        @Valid @RequestBody UpdateCommissionRateRequest request) {
-                MerchantResult result = updateMerchantCommissionRateInputPort.execute(
-                                merchantDtoMapper.toUpdateMerchantCommissionRateCommand(merchantId, request));
-                return ResponseEntity.ok(ApiResponse.success(merchantDtoMapper.toResponse(result), "Merchant commission rate updated"));
+                return ResponseEntity.ok(ApiResponse.success("Platform commission rate updated"));
         }
 }

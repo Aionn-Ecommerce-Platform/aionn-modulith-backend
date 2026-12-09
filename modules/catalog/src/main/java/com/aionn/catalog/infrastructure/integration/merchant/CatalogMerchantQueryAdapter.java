@@ -1,7 +1,5 @@
 package com.aionn.catalog.infrastructure.integration.merchant;
 
-import java.math.BigDecimal;
-
 import com.aionn.catalog.application.port.out.merchant.MerchantPersistencePort;
 import com.aionn.catalog.domain.exception.CatalogErrorCode;
 import com.aionn.catalog.domain.exception.CatalogException;
@@ -38,15 +36,6 @@ public class CatalogMerchantQueryAdapter implements MerchantQueryPort, MerchantC
             return Optional.empty();
         }
         return merchantPersistencePort.findById(merchantId).map(Merchant::getOwnerId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<BigDecimal> findCommissionRate(String merchantId) {
-        if (merchantId == null || merchantId.isBlank()) {
-            return Optional.empty();
-        }
-        return merchantPersistencePort.findById(merchantId).map(Merchant::getCommissionRate);
     }
 
     @Override

@@ -19,6 +19,9 @@ public interface MerchantRepository extends JpaRepository<MerchantEntity, String
 
   long countByStatus(String status);
 
+  @Query("SELECT m.merchantId FROM MerchantEntity m WHERE LOWER(m.name) LIKE :pattern")
+  List<String> findIdsByName(@Param("pattern") String pattern, Pageable pageable);
+
   @Query(value = """
       SELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(*) AS count
         FROM merchants

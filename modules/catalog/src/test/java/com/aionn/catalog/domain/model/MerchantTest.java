@@ -5,7 +5,6 @@ import com.aionn.catalog.domain.exception.CatalogException;
 import com.aionn.catalog.domain.valueobject.MerchantStatus;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,22 +14,20 @@ class MerchantTest {
 
     private static final String MERCHANT_ID = "01HZMER0000000000000000001";
     private static final String OWNER_ID = "01HZOWN0000000000000000001";
-    private static final BigDecimal DEFAULT_RATE = new BigDecimal("0.0500");
 
     @Test
     void registerInitializesAsPendingWithDefaultCommission() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme Store", DEFAULT_RATE, FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme Store", FIXED);
 
         assertThat(merchant.getMerchantId()).isEqualTo(MERCHANT_ID);
         assertThat(merchant.getOwnerId()).isEqualTo(OWNER_ID);
         assertThat(merchant.getStatus()).isEqualTo(MerchantStatus.PENDING);
-        assertThat(merchant.getCommissionRate()).isEqualByComparingTo("0.0500");
         assertThat(merchant.pullEvents()).hasSize(1);
     }
 
     @Test
     void updateProfilePromotesPendingToActive() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", DEFAULT_RATE, FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", FIXED);
         merchant.pullEvents();
 
         merchant.updateProfile("Acme Pro", "logo.png", "desc", "01", "Ha Noi", FIXED);
@@ -44,7 +41,7 @@ class MerchantTest {
 
     @Test
     void updateProfileRejectsBlankName() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", DEFAULT_RATE, FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", FIXED);
 
         assertThatThrownBy(() -> merchant.updateProfile(" ", null, null, null, null, FIXED))
                 .isInstanceOf(CatalogException.class)
@@ -53,18 +50,8 @@ class MerchantTest {
     }
 
     @Test
-    void updateCommissionRateRejectsValuesOutsideRange() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", DEFAULT_RATE, FIXED);
-
-        assertThatThrownBy(() -> merchant.updateCommissionRate(new BigDecimal("1.5"), FIXED))
-                .isInstanceOf(CatalogException.class);
-        assertThatThrownBy(() -> merchant.updateCommissionRate(new BigDecimal("-0.1"), FIXED))
-                .isInstanceOf(CatalogException.class);
-    }
-
-    @Test
     void suspendTransitionsActiveMerchantToSuspended() {
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", DEFAULT_RATE, FIXED);
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", FIXED);
         merchant.updateProfile("Acme Pro", null, null, null, null, FIXED);
         merchant.pullEvents();
 
