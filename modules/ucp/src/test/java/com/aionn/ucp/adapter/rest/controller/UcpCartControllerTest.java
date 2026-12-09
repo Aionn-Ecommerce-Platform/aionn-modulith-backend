@@ -7,9 +7,17 @@ import com.aionn.ucp.adapter.rest.dto.cart.response.UcpItemResponse;
 import com.aionn.ucp.adapter.rest.dto.cart.response.UcpLineItemResponse;
 import com.aionn.ucp.adapter.rest.dto.cart.UcpResponseMetadata;
 import com.aionn.ucp.adapter.rest.dto.cart.response.UcpTotalResponse;
+import com.aionn.ucp.adapter.rest.dto.identity.UcpIdentityModels.UcpIdentityLinkResponse;
+import com.aionn.ucp.adapter.rest.support.UcpCallerResolver;
 import com.aionn.ucp.application.cart.UcpCartApplicationService;
+import com.aionn.ucp.application.port.out.UcpIdentityLinkPort;
 import com.aionn.ucp.domain.exception.UcpProtocolException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,17 +42,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class UcpCartControllerTest {
 
+  private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+
   @Mock
   private UcpCartApplicationService cartService;
+
+  @Mock
+  private UcpIdentityLinkPort identityLinkPort;
 
   private MockMvc mockMvc;
 
   @BeforeEach
   void setUp() {
     mockMvc = MockMvcBuilders
-        .standaloneSetup(new UcpCartController(cartService))
+        .standaloneSetup(new UcpCartController(cartService, new UcpCallerResolver(identityLinkPort, CLOCK)))
         .setControllerAdvice(new UcpControllerAdvice())
         .build();
+  }
+
+  private static UcpIdentityLinkResponse activeLink(String customerId) {
+    return new UcpIdentityLinkResponse("idlink_1", "plat_a", "subject-1", customerId,
+        "ACTIVE", List.of(), Instant.parse("2025-12-01T00:00:00Z"), null, Map.of());
   }
 
   private UcpCartResponse sampleResponse(String cartId) {
@@ -152,5 +170,52 @@ class UcpCartControllerTest {
         .andExpect(status().isOk());
 
     verify(cartService).getCart("cart_123", "ucp:platform:plat_a");
+  }
+
+  @Test
+  void platformCredentialWithLinkedSubjectActsForLinkedCustomer() throws Exception {
+    when(identityLinkPort.findByPlatformAndSubject("plat_a", "subject-1"))
+        .thenReturn(Optional.of(activeLink("buyer-9")));
+    when(cartService.getCart("cart_123", "buyer-9")).thenReturn(sampleResponse("cart_123"));
+
+    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+        "ucp:platform:plat_a", null, List.of(new SimpleGrantedAuthority("ROLE_UCP_PLATFORM")));
+
+    mockMvc.perform(get("/ucp/v1/carts/cart_123")
+        .principal(auth)
+        .header("X-UCP-Subject", "subject-1"))
+        .andExpect(status().isOk());
+
+    verify(cartService).getCart("cart_123", "buyer-9");
+  }
+
+  @Test
+  void platformCredentialWithUnknownSubjectIsRejected() throws Exception {
+    when(identityLinkPort.findByPlatformAndSubject("plat_a", "unknown"))
+        .thenReturn(Optional.empty());
+
+    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+        "ucp:platform:plat_a", null, List.of(new SimpleGrantedAuthority("ROLE_UCP_PLATFORM")));
+
+    mockMvc.perform(get("/ucp/v1/carts/cart_123")
+        .principal(auth)
+        .header("X-UCP-Subject", "unknown"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.messages[0].code").value("identity_link_required"));
+  }
+
+  @Test
+  void buyerPrincipalIgnoresSubjectHeader() throws Exception {
+    when(cartService.getCart("cart_123", "buyer-1")).thenReturn(sampleResponse("cart_123"));
+
+    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+        "buyer-1", null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+
+    mockMvc.perform(get("/ucp/v1/carts/cart_123")
+        .principal(auth)
+        .header("X-UCP-Subject", "someone-else"))
+        .andExpect(status().isOk());
+
+    verify(cartService).getCart("cart_123", "buyer-1");
   }
 }
