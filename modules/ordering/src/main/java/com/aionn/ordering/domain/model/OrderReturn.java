@@ -107,6 +107,16 @@ public class OrderReturn extends AggregateRoot {
         return r;
     }
 
+    /**
+     * Stores the refund implied by the selected return items while the request is still
+     * pending, so merchants and admins can see the expected amount before approving.
+     */
+    public void attachExpectedRefund(Money expectedRefund) {
+        if (status == ReturnStatus.REQUESTED && refundAmount == null && expectedRefund != null) {
+            this.refundAmount = expectedRefund;
+        }
+    }
+
     public List<String> evidenceUrls() {
         if (evidenceUrl == null || evidenceUrl.isBlank()) {
             return List.of();

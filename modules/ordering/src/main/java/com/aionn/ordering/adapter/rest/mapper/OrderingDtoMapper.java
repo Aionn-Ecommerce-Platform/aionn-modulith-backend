@@ -83,6 +83,14 @@ public interface OrderingDtoMapper {
 
     ConfirmShippedCommand toConfirmShippedCommand(String orderId, ConfirmShippedRequest request);
 
+    AdminCancelOrderCommand toAdminCancelOrderCommand(String orderId, String adminId, CancelOrderRequest request);
+
+    ConfirmShippedCommand toAdminConfirmShippedCommand(String orderId, String adminId,
+            ConfirmShippedRequest request);
+
+    ConfirmDeliveredCommand toAdminConfirmDeliveredCommand(String orderId, String adminId,
+            AdminOrderOverrideRequest request);
+
     default ConfirmDeliveredCommand toConfirmDeliveredCommand(String orderId) {
         return new ConfirmDeliveredCommand(orderId);
     }

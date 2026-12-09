@@ -216,16 +216,20 @@ public class OrderPersistenceAdapter implements OrderPersistencePort {
     @Override
     public List<Order> searchAdminOrders(
             List<String> statuses,
+            String merchantId,
             String search,
             int page,
             int limit) {
-        String normalizedSearch = search == null || search.isBlank() ? null : search.trim().toLowerCase();
+        String normalizedSearch = normalizeAdminSearch(search);
         boolean hasSearch = normalizedSearch != null;
         String pattern = hasSearch ? "%" + normalizedSearch + "%" : "";
         boolean hasStatuses = statuses != null && !statuses.isEmpty();
+        boolean hasMerchant = merchantId != null && !merchantId.isBlank();
         return jpa.searchAdminOrders(
                         hasStatuses,
                         hasStatuses ? statuses : List.of("__NONE__"),
+                        hasMerchant,
+                        hasMerchant ? merchantId.trim() : "__NONE__",
                         hasSearch,
                         pattern,
                         PageRequest.of(Math.max(0, page), Math.max(1, limit)))
@@ -237,16 +241,37 @@ public class OrderPersistenceAdapter implements OrderPersistencePort {
     @Override
     public long countSearchAdminOrders(
             List<String> statuses,
+            String merchantId,
             String search) {
-        String normalizedSearch = search == null || search.isBlank() ? null : search.trim().toLowerCase();
+        String normalizedSearch = normalizeAdminSearch(search);
         boolean hasSearch = normalizedSearch != null;
         String pattern = hasSearch ? "%" + normalizedSearch + "%" : "";
         boolean hasStatuses = statuses != null && !statuses.isEmpty();
+        boolean hasMerchant = merchantId != null && !merchantId.isBlank();
         return jpa.countSearchAdminOrders(
                 hasStatuses,
                 hasStatuses ? statuses : List.of("__NONE__"),
+                hasMerchant,
+                hasMerchant ? merchantId.trim() : "__NONE__",
                 hasSearch,
                 pattern);
+    }
+
+    private static String normalizeAdminSearch(String search) {
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        String trimmed = search.trim();
+        if (trimmed.matches("^\\+?[0-9][0-9\\s.-]*$")) {
+            String digits = trimmed.replaceAll("\\D", "");
+            if (digits.startsWith("84") && digits.length() > 9) {
+                digits = digits.substring(2);
+            } else if (digits.startsWith("0") && digits.length() > 9) {
+                digits = digits.substring(1);
+            }
+            return digits.toLowerCase();
+        }
+        return trimmed.toLowerCase();
     }
 
     @Override

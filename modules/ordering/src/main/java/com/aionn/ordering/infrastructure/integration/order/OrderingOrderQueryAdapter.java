@@ -7,11 +7,14 @@ import com.aionn.ordering.domain.valueobject.OrderStatus;
 import com.aionn.ordering.infrastructure.persistence.entity.OrderEntity;
 import com.aionn.ordering.infrastructure.persistence.entity.OrderItemEntity;
 import com.aionn.ordering.infrastructure.persistence.repository.OrderRepository;
+import com.aionn.ordering.infrastructure.persistence.repository.OrderReturnRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
@@ -31,6 +34,7 @@ public class OrderingOrderQueryAdapter implements OrderQueryPort {
             .toList();
 
     private final OrderRepository orderJpaRepository;
+    private final OrderReturnRepository orderReturnJpaRepository;
     private final ShipmentItemQueryPort shipmentItemQueryPort;
     private final OrderReturnItemPersistencePort orderReturnItemPersistencePort;
 
@@ -59,6 +63,16 @@ public class OrderingOrderQueryAdapter implements OrderQueryPort {
             return false;
         }
         return orderJpaRepository.countByItemSkuIdsAndStatusNotIn(skuIds, TERMINAL_STATUSES) > 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasApprovedReturnForOrder(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            return false;
+        }
+        return orderReturnJpaRepository.existsByOrderIdAndStatusIn(
+                orderId, List.of("APPROVED", "ITEM_RECEIVED"));
     }
 
     @Override
@@ -188,5 +202,51 @@ public class OrderingOrderQueryAdapter implements OrderQueryPort {
                                 .map(item -> item.getId().getSkuId())
                                 .distinct()
                                 .toList()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserOrderExport> findOrdersForUser(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return List.of();
+        }
+        return orderJpaRepository.findByUserIdOrderByCreatedAtDesc(userId, Pageable.unpaged())
+                .stream()
+                .map(OrderingOrderQueryAdapter::toUserOrderExport)
+                .toList();
+    }
+
+    private static UserOrderExport toUserOrderExport(OrderEntity order) {
+        List<UserOrderExportLine> lines = order.getItems().stream()
+                .map(item -> new UserOrderExportLine(
+                        item.getId().getSkuId(),
+                        item.getProductName(),
+                        item.getVariantLabel(),
+                        item.getQty(),
+                        item.getUnitPrice(),
+                        item.getUnitPrice() == null
+                                ? null
+                                : item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQty()))))
+                .toList();
+        BigDecimal subtotal = lines.stream()
+                .map(UserOrderExportLine::lineTotal)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new UserOrderExport(
+                order.getOrderId(),
+                order.getOrderSn(),
+                order.getMerchantId(),
+                order.getStatus(),
+                order.getCurrency(),
+                subtotal,
+                order.getShippingFee(),
+                order.getTotalAmount(),
+                order.getAddressFullName(),
+                order.getAddressPhone(),
+                order.getAddressLine(),
+                order.getCreatedAt(),
+                order.getCompletedAt(),
+                order.getCancelledAt(),
+                lines);
     }
 }

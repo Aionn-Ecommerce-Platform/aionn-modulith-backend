@@ -12,6 +12,7 @@ import com.aionn.ordering.application.port.in.returns.AdminGetReturnInputPort;
 import com.aionn.ordering.application.port.in.returns.AdminListReturnsInputPort;
 import com.aionn.ordering.application.port.in.returns.AdminRejectReturnInputPort;
 import com.aionn.ordering.application.port.in.returns.AdminReturnAnalyticsInputPort;
+import com.aionn.ordering.application.port.in.returns.AdminRetryRefundInputPort;
 import com.aionn.ordering.domain.valueobject.ReturnStatus;
 import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,6 +46,7 @@ public class AdminOrderReturnController {
         private final AdminApproveReturnInputPort adminApproveReturnInputPort;
         private final AdminRejectReturnInputPort adminRejectReturnInputPort;
         private final AdminConfirmItemReceivedInputPort adminConfirmItemReceivedInputPort;
+        private final AdminRetryRefundInputPort adminRetryRefundInputPort;
         private final OrderingDtoMapper dtoMapper;
 
         @GetMapping
@@ -95,6 +97,15 @@ public class AdminOrderReturnController {
                 OrderReturnResponse response = dtoMapper.toResponse(
                                 adminRejectReturnInputPort.execute(returnId, request.reason()));
                 return ResponseEntity.ok(ApiResponse.success(response, "Return rejected by admin"));
+        }
+
+        @PostMapping("/{returnId}/retry-refund")
+        @Operation(summary = "Retry a failed return refund (admin)")
+        public ResponseEntity<ApiResponse<OrderReturnResponse>> retryRefund(
+                        @PathVariable String returnId) {
+                OrderReturnResponse response = dtoMapper.toResponse(
+                                adminRetryRefundInputPort.execute(returnId));
+                return ResponseEntity.ok(ApiResponse.success(response, "Return refund retried"));
         }
 
         @PostMapping("/{returnId}/item-received")

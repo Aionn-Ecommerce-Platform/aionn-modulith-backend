@@ -52,6 +52,8 @@ import java.util.Objects;
 @Transactional
 public class OrderReturnService {
 
+    private static final String RETURN_REFUND_REASON = "return refund";
+
     private final OrderPersistencePort orderPersistencePort;
     private final OrderReturnPersistencePort orderReturnPersistencePort;
     private final OrderReturnItemPersistencePort orderReturnItemPersistencePort;
@@ -102,15 +104,19 @@ public class OrderReturnService {
                 order.getUserId(), order.getMerchantId(), reasonType, command.reason(),
                 command.evidenceUrl(), now);
         OrderReturn saved = orderReturnPersistencePort.save(r);
-        saveSelectedItems(saved.getReturnId(), order, command.items());
-        eventPublisher.publish(r.pullEvents());
+        java.math.BigDecimal selectedTotal = saveSelectedItems(saved.getReturnId(), order, command.items());
+        if (selectedTotal.signum() > 0) {
+            saved.attachExpectedRefund(Money.of(selectedTotal, order.getTotalAmount().currency()));
+            saved = orderReturnPersistencePort.save(saved);
+        }
+        eventPublisher.publish(saved.pullEvents());
         return saved;
     }
 
-    private void saveSelectedItems(String returnId, Order order,
+    private java.math.BigDecimal saveSelectedItems(String returnId, Order order,
             java.util.List<RequestReturnCommand.Item> requested) {
         if (requested == null || requested.isEmpty()) {
-            return;
+            return java.math.BigDecimal.ZERO;
         }
         java.util.Map<String, OrderItem> orderItems = order.items().stream()
                 .collect(java.util.stream.Collectors.toMap(OrderItem::skuId, item -> item));
@@ -143,6 +149,10 @@ public class OrderReturnService {
                     unit.multiply(java.math.BigDecimal.valueOf(line.qty()))));
         }
         orderReturnItemPersistencePort.saveAll(returnId, items);
+        return items.stream()
+                .map(OrderReturnItemPersistencePort.Item::refundAmount)
+                .filter(java.util.Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -171,7 +181,7 @@ public class OrderReturnService {
             eventPublisher.publish(r.pullEvents());
             return persisted;
         });
-        return attemptRefund(saved.getReturnId(), "return approved");
+        return attemptRefund(saved.getReturnId(), RETURN_REFUND_REASON, false);
     }
 
     public OrderReturn reject(RejectReturnCommand command) {
@@ -348,7 +358,7 @@ public class OrderReturnService {
             String currency, String returnWarehouseId) {
         OrderReturn saved = transactionTemplate.execute(
                 status -> approveReturn(returnId, refundAmount, currency, returnWarehouseId));
-        return attemptRefund(saved.getReturnId(), "return approved (admin)");
+        return attemptRefund(saved.getReturnId(), RETURN_REFUND_REASON, false);
     }
 
     private OrderReturn approveReturn(String returnId, BigDecimal refundAmount,
@@ -426,13 +436,18 @@ public class OrderReturnService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderReturn retryRefund(String returnId) {
-        return attemptRefund(returnId, "return refund retry");
+        return attemptRefund(returnId, RETURN_REFUND_REASON, false);
     }
 
-    private OrderReturn attemptRefund(String returnId, String reason) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public OrderReturn adminRetryRefund(String returnId) {
+        return attemptRefund(returnId, RETURN_REFUND_REASON, true);
+    }
+
+    private OrderReturn attemptRefund(String returnId, String reason, boolean ignoreMaxAttempts) {
         OrderReturn r = transactionTemplate.execute(status -> orderReturnPersistencePort.findById(returnId)
                 .orElseThrow(() -> new OrderingException(OrderingErrorCode.RETURN_NOT_FOUND)));
-        if (!r.refundCanBeAttempted(clock.instant(), refundRetryPolicy.maxAttempts())) {
+        if (!ignoreMaxAttempts && !r.refundCanBeAttempted(clock.instant(), refundRetryPolicy.maxAttempts())) {
             return r;
         }
         if (r.getRefundAmount() == null) {

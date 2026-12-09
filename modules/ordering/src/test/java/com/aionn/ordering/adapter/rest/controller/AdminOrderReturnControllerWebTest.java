@@ -52,6 +52,8 @@ class AdminOrderReturnControllerWebTest {
         private AdminConfirmItemReceivedInputPort adminConfirmItemReceivedInputPort;
         @Mock
         private OrderingDtoMapper dtoMapper;
+        @Mock
+        private com.aionn.ordering.application.port.in.returns.AdminRetryRefundInputPort adminRetryRefundInputPort;
 
         private MockMvc mockMvc;
 
@@ -61,6 +63,7 @@ class AdminOrderReturnControllerWebTest {
                                 adminListReturnsInputPort, adminGetReturnInputPort, adminReturnAnalyticsInputPort,
                                 adminApproveReturnInputPort, adminRejectReturnInputPort,
                                 adminConfirmItemReceivedInputPort,
+                                adminRetryRefundInputPort,
                                 dtoMapper);
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new OrderingExceptionHandler(), new GlobalExceptionHandler())

@@ -66,12 +66,14 @@ public interface OrderPersistencePort {
 
     List<Order> searchAdminOrders(
             List<String> statuses,
+            String merchantId,
             String search,
             int page,
             int limit);
 
     long countSearchAdminOrders(
             List<String> statuses,
+            String merchantId,
             String search);
 
     List<OrderStatusCount> countByMerchantGroupByStatus(String merchantId);

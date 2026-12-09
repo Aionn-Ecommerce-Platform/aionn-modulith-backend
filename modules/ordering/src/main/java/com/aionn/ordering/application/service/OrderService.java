@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.stream.Collectors;
 
 import com.aionn.ordering.application.dto.order.command.CancelOrderCommand;
+import com.aionn.ordering.application.dto.order.command.AdminCancelOrderCommand;
 import com.aionn.ordering.application.dto.order.command.ChangeShippingInfoCommand;
 import com.aionn.ordering.application.dto.order.command.ChangeShippingAddressCommand;
 import com.aionn.ordering.application.dto.order.command.ConfirmDeliveredCommand;
@@ -1100,6 +1101,32 @@ public class OrderService {
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Order adminCancel(AdminCancelOrderCommand command) {
+        if (shippingGateway.hasPickedUpShipment(command.orderId())) {
+            throw new OrderingException(OrderingErrorCode.ORDER_ALREADY_PICKED_UP);
+        }
+        Order saved = transactionTemplate.execute(status -> {
+            Order order = orderPersistencePort.findByIdForUpdate(command.orderId())
+                    .orElseThrow(() -> new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND));
+            if (order.getStatus().isPickedUpByCarrier()) {
+                throw new OrderingException(OrderingErrorCode.ORDER_ALREADY_PICKED_UP);
+            }
+            order.cancel("ADMIN_OVERRIDE", command.reason(), clock.instant());
+            Order persisted = orderPersistencePort.save(order);
+            eventPublisher.publish(order.pullEvents());
+            integrationEventPublisher.publishOrderCancelled(
+                    persisted.getOrderId(), "ADMIN_OVERRIDE", command.reason(),
+                    OrderingIntegrationEventPublisherPort.CancellationKind.ADMIN_CANCELLED);
+            log.info("Admin {} cancelled order {}: {}", command.adminId(),
+                    persisted.getOrderId(), command.reason());
+            return persisted;
+        });
+        releaseReservationsBestEffort(saved, "admin-cancelled");
+        refundIfPaid(saved, saved.getPaymentId(), null, null, "admin cancellation");
+        return saved;
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Order cancelOnPaymentFailure(String orderId, String errorCode, String reason) {
         List<Order> savedOrders = transactionTemplate.execute(status -> {
             Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
@@ -1385,6 +1412,10 @@ public class OrderService {
         });
         if (transition.shipped()) {
             commitReservationsBestEffort(transition.order());
+            if (command.adminId() != null) {
+                log.info("Admin {} marked order {} shipped (shipment {}): {}",
+                        command.adminId(), command.orderId(), command.shipmentId(), command.reason());
+            }
         }
         return transition.order();
     }
@@ -1481,6 +1512,10 @@ public class OrderService {
         Order saved = orderPersistencePort.save(order);
         eventPublisher.publish(order.pullEvents());
         integrationEventPublisher.publishOrderCompleted(saved.getOrderId());
+        if (command.adminId() != null) {
+            log.info("Admin {} completed order {}: {}",
+                    command.adminId(), saved.getOrderId(), command.reason());
+        }
         return saved;
     }
 
@@ -1569,11 +1604,12 @@ public class OrderService {
 
     /** Platform-wide search for the admin order board: every buyer and merchant, newest first. */
     @Transactional(readOnly = true)
-    public OrderPage searchAdminPage(String statusFilter, String search, int page, int limit) {
+    public OrderPage searchAdminPage(String statusFilter, String merchantId, String search,
+            int page, int limit) {
         List<String> statuses = parseStatusFilter(statusFilter);
         return new OrderPage(
-                orderPersistencePort.searchAdminOrders(statuses, search, page, limit),
-                orderPersistencePort.countSearchAdminOrders(statuses, search));
+                orderPersistencePort.searchAdminOrders(statuses, merchantId, search, page, limit),
+                orderPersistencePort.countSearchAdminOrders(statuses, merchantId, search));
     }
 
     @Transactional(readOnly = true)
