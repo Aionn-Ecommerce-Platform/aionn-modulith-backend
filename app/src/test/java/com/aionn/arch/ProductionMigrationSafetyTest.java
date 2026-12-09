@@ -32,7 +32,7 @@ class ProductionMigrationSafetyTest {
                     new ApprovedBackfill("vouchers",
                             stmt -> stmt.startsWith("insert into vouchers")
                                     && stmt.contains("latedelivery15k"))),
-            "modules/catalog/src/main/resources/db/V2.2__add_product_description.sql", List.of(
+            "modules/catalog/src/main/resources/db/V2.0__init_catalog_schema.sql", List.of(
                     new ApprovedBackfill("products",
                             stmt -> stmt.startsWith("update products set description = ai_description")),
                     new ApprovedBackfill("product_translations",

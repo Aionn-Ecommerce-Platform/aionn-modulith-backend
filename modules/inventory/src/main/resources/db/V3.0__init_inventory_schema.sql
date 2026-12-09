@@ -80,3 +80,11 @@ CREATE TABLE stock_adjustments (
 );
 CREATE INDEX idx_stock_adjustments_sku_warehouse ON stock_adjustments(sku_id, warehouse_id);
 CREATE INDEX idx_stock_adjustments_order         ON stock_adjustments(order_id);
+
+-- V3.1__warehouse_pickup_address.sql
+ALTER TABLE warehouses
+    ADD COLUMN pickup_name VARCHAR(255),
+    ADD COLUMN pickup_phone VARCHAR(32),
+    ADD COLUMN province_code VARCHAR(20),
+    ADD COLUMN district_code VARCHAR(20),
+    ADD COLUMN ward_code VARCHAR(20);

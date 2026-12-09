@@ -11232,3 +11232,267 @@ CREATE UNIQUE INDEX uq_users_active_phone
 CREATE UNIQUE INDEX uq_users_active_username_ci
     ON users (lower(username))
     WHERE deleted_at IS NULL AND username IS NOT NULL;
+
+-- V12.0__deactivate_duplicate_provinces.sql
+-- The identity schema seeds both the official 63 province codes (01..96) and
+-- five shorthand duplicates for the centrally-run cities (VN-HN, VN-SG, ...).
+-- Only the official rows are used by merchants and addresses, so deactivate the
+-- duplicates to keep the public geography list at the standard 63 units.
+UPDATE wards
+SET active = FALSE
+WHERE district_code IN (
+    SELECT code FROM districts
+    WHERE province_code IN ('VN-HN', 'VN-SG', 'VN-HP', 'VN-DN', 'VN-CT')
+);
+
+UPDATE districts
+SET active = FALSE
+WHERE province_code IN ('VN-HN', 'VN-SG', 'VN-HP', 'VN-DN', 'VN-CT');
+
+UPDATE provinces
+SET active = FALSE
+WHERE code IN ('VN-HN', 'VN-SG', 'VN-HP', 'VN-DN', 'VN-CT');
+
+-- V12.1__reactivate_shorthand_geography_hierarchy.sql
+-- Keep the shorthand province rows hidden from new address pickers, but leave the
+-- ward/district rows active so already-saved addresses that reference them remain
+-- editable (address updates resolve wards through an active-only lookup).
+UPDATE wards
+SET active = TRUE
+WHERE district_code IN (
+    SELECT code FROM districts
+    WHERE province_code IN ('VN-HN', 'VN-SG', 'VN-HP', 'VN-DN', 'VN-CT')
+);
+
+UPDATE districts
+SET active = TRUE
+WHERE province_code IN ('VN-HN', 'VN-SG', 'VN-HP', 'VN-DN', 'VN-CT');
+
+-- V12.2__fix_geography_names.sql
+-- Correct Vietnamese diacritics in the seeded geography rows.
+-- V1.0 stays immutable; this migration carries the data fix.
+
+UPDATE provinces SET name = 'Tỉnh Bà Rịa - Vũng Tàu' WHERE code = '77';
+UPDATE districts SET name = 'Huyện Hữu Lũng' WHERE code = '186';
+UPDATE districts SET name = 'Thị xã Chũ' WHERE code = '224';
+UPDATE districts SET name = 'Huyện Vũ Thư' WHERE code = '344';
+UPDATE districts SET name = 'Huyện Vũ Quang' WHERE code = '441';
+UPDATE districts SET name = 'Quận Ngũ Hành Sơn' WHERE code = '494';
+UPDATE districts SET name = 'Thành phố Vũng Tàu' WHERE code = '747';
+UPDATE districts SET name = 'Huyện Vũng Liêm' WHERE code = '859';
+UPDATE wards SET name = 'Xã Kim Lũ' WHERE code = '00439';
+UPDATE wards SET name = 'Xã Ngũ Hiệp' WHERE code = '00667';
+UPDATE wards SET name = 'Xã Dũng Tiến' WHERE code = '10249';
+UPDATE wards SET name = 'Xã Lũng Cú' WHERE code = '00715';
+UPDATE wards SET name = 'Xã Lũng Táo' WHERE code = '00724';
+UPDATE wards SET name = 'Xã Lũng Thầu' WHERE code = '00754';
+UPDATE wards SET name = 'Xã Lũng Phìn' WHERE code = '00763';
+UPDATE wards SET name = 'Xã Lũng Pù' WHERE code = '00802';
+UPDATE wards SET name = 'Xã Lũng Chinh' WHERE code = '00805';
+UPDATE wards SET name = 'Xã Phú Lũng' WHERE code = '00826';
+UPDATE wards SET name = 'Xã Lũng Hồ' WHERE code = '00865';
+UPDATE wards SET name = 'Xã Lũng Nặm' WHERE code = '01393';
+UPDATE wards SET name = 'Xã Ngũ Lão' WHERE code = '01672';
+UPDATE wards SET name = 'Xã Vũ Nông' WHERE code = '01744';
+UPDATE wards SET name = 'Xã Vũ Minh' WHERE code = '01762';
+UPDATE wards SET name = 'Xã Vũ Muộn' WHERE code = '01981';
+UPDATE wards SET name = 'Thị trấn Bằng Lũng' WHERE code = '02020';
+UPDATE wards SET name = 'Xã Văn Vũ' WHERE code = '02137';
+UPDATE wards SET name = 'Xã Ngũ Chỉ Sơn' WHERE code = '03004';
+UPDATE wards SET name = 'Xã Thu Lũm' WHERE code = '03436';
+UPDATE wards SET name = 'Xã Vũ Linh' WHERE code = '04765';
+UPDATE wards SET name = 'Xã Dũng Phong' WHERE code = '05116';
+UPDATE wards SET name = 'Xã Vũ Bình' WHERE code = '05335';
+UPDATE wards SET name = 'Xã Cổ Lũng' WHERE code = '05650';
+UPDATE wards SET name = 'Xã Vũ Chấn' WHERE code = '05728';
+UPDATE wards SET name = 'Xã Hưng Vũ' WHERE code = '06349';
+UPDATE wards SET name = 'Xã Vũ Sơn' WHERE code = '06355';
+UPDATE wards SET name = 'Xã Chiêu Vũ' WHERE code = '06358';
+UPDATE wards SET name = 'Xã Vũ Lăng' WHERE code = '06367';
+UPDATE wards SET name = 'Xã Vũ Lễ' WHERE code = '06373';
+UPDATE wards SET name = 'Thị trấn Hữu Lũng' WHERE code = '06385';
+UPDATE wards SET name = 'Xã Vũ Oai' WHERE code = '07048';
+UPDATE wards SET name = 'Xã Đông Ngũ' WHERE code = '06877';
+UPDATE wards SET name = 'Xã Tiến Dũng' WHERE code = '07729';
+UPDATE wards SET name = 'Xã Bắc Lũng' WHERE code = '07513';
+UPDATE wards SET name = 'Phường Chũ' WHERE code = '07525';
+UPDATE wards SET name = 'Xã Xuân Lũng' WHERE code = '08500';
+UPDATE wards SET name = 'Xã Tu Vũ' WHERE code = '08701';
+UPDATE wards SET name = 'Xã Lũng Hoà' WHERE code = '09106';
+UPDATE wards SET name = 'Xã Vũ Di' WHERE code = '09130';
+UPDATE wards SET name = 'Xã Ngũ Kiên' WHERE code = '09148';
+UPDATE wards SET name = 'Phường Vũ Ninh' WHERE code = '09163';
+UPDATE wards SET name = 'Xã Dũng Liệt' WHERE code = '09196';
+UPDATE wards SET name = 'Xã Ngũ Thái' WHERE code = '09439';
+UPDATE wards SET name = 'Xã Vũ Dũng' WHERE code = '10762';
+UPDATE wards SET name = 'Xã Ngũ Phúc' WHERE code = '10777';
+UPDATE wards SET name = 'Xã Cẩm Vũ' WHERE code = '10909';
+UPDATE wards SET name = 'Xã Ngũ Hùng' WHERE code = '11275';
+UPDATE wards SET name = 'Phường Anh Dũng' WHERE code = '11689';
+UPDATE wards SET name = 'Phường Phạm Ngũ Lão' WHERE code = '11539';
+UPDATE wards SET name = 'Xã Ngũ Phúc' WHERE code = '11710';
+UPDATE wards SET name = 'Xã Dũng Tiến' WHERE code = '11827';
+UPDATE wards SET name = 'Xã Phạm Ngũ Lão' WHERE code = '12292';
+UPDATE wards SET name = 'Xã Trung Dũng' WHERE code = '12361';
+UPDATE wards SET name = 'Xã Vũ Phúc' WHERE code = '12466';
+UPDATE wards SET name = 'Xã Vũ Chính' WHERE code = '12469';
+UPDATE wards SET name = 'Xã Vũ Đông' WHERE code = '13084';
+UPDATE wards SET name = 'Xã Vũ Lạc' WHERE code = '13108';
+UPDATE wards SET name = 'Xã An Vũ' WHERE code = '12547';
+UPDATE wards SET name = 'Xã Hồng Dũng' WHERE code = '12841';
+UPDATE wards SET name = 'Xã Vũ Lăng' WHERE code = '12985';
+UPDATE wards SET name = 'Xã Vũ Lễ' WHERE code = '13111';
+UPDATE wards SET name = 'Xã Vũ Ninh' WHERE code = '13126';
+UPDATE wards SET name = 'Xã Vũ An' WHERE code = '13129';
+UPDATE wards SET name = 'Xã Vũ Quí' WHERE code = '13141';
+UPDATE wards SET name = 'Xã Vũ Trung' WHERE code = '13150';
+UPDATE wards SET name = 'Xã Vũ Công' WHERE code = '13156';
+UPDATE wards SET name = 'Xã Hồng Vũ' WHERE code = '13159';
+UPDATE wards SET name = 'Thị trấn Vũ Thư' WHERE code = '13192';
+UPDATE wards SET name = 'Xã Dũng Nghĩa' WHERE code = '13231';
+UPDATE wards SET name = 'Xã Vũ Hội' WHERE code = '13255';
+UPDATE wards SET name = 'Xã Vũ Vinh' WHERE code = '13267';
+UPDATE wards SET name = 'Xã Vũ Đoài' WHERE code = '13270';
+UPDATE wards SET name = 'Xã Vũ Tiến' WHERE code = '13273';
+UPDATE wards SET name = 'Xã Vũ Vân' WHERE code = '13276';
+UPDATE wards SET name = 'Xã Ngọc Lũ' WHERE code = '13519';
+UPDATE wards SET name = 'Xã Vũ Bản' WHERE code = '13543';
+UPDATE wards SET name = 'Xã Trà Lũ' WHERE code = '14122';
+UPDATE wards SET name = 'Xã Lũng Niêm' WHERE code = '14956';
+UPDATE wards SET name = 'Xã Lũng Cao' WHERE code = '14959';
+UPDATE wards SET name = 'Xã Cổ Lũng' WHERE code = '14965';
+UPDATE wards SET name = 'Xã Thiệu Vũ' WHERE code = '15778';
+UPDATE wards SET name = 'Phường Hưng Dũng' WHERE code = '16675';
+UPDATE wards SET name = 'Xã Nghĩa Dũng' WHERE code = '17308';
+UPDATE wards SET name = 'Xã An Dũng' WHERE code = '18298';
+UPDATE wards SET name = 'Thị trấn Vũ Quang' WHERE code = '18313';
+UPDATE wards SET name = 'Xã Nghĩa Dũng' WHERE code = '21034';
+UPDATE wards SET name = 'Xã Hành Dũng' WHERE code = '21370';
+UPDATE wards SET name = 'Xã An Dũng' WHERE code = '21616';
+UPDATE wards SET name = 'Phường Mũi Né' WHERE code = '22915';
+UPDATE wards SET name = 'Xã Phan Dũng' WHERE code = '22975';
+UPDATE wards SET name = 'Xã Sông Lũy' WHERE code = '23023';
+UPDATE wards SET name = 'Xã Vũ Hoà' WHERE code = '23218';
+UPDATE wards SET name = 'Xã Ngũ Phụng' WHERE code = '23272';
+UPDATE wards SET name = 'Phường Trung Dũng' WHERE code = '26041';
+UPDATE wards SET name = 'Phường Phạm Ngũ Lão' WHERE code = '26749';
+UPDATE wards SET name = 'Xã Ngũ Hiệp' WHERE code = '28516';
+UPDATE wards SET name = 'Xã Ngũ Lạc' WHERE code = '29530';
+UPDATE wards SET name = 'Thị trấn Vũng Liêm' WHERE code = '29659';
+UPDATE wards SET name = 'Xã Đất Mũi' WHERE code = '32248';
+
+-- V12.3__normalize_consent_types.sql
+-- ConsentType now uses the API-facing names that the web client and demo seed
+-- already expect. Normalize any rows written by the previous short enum names.
+
+UPDATE user_consents
+SET consent_type = 'TERMS_OF_SERVICE'
+WHERE consent_type = 'TERMS';
+
+UPDATE user_consents
+SET consent_type = 'PRIVACY_POLICY'
+WHERE consent_type = 'PRIVACY';
+
+-- V12.4__create_legal_documents.sql
+-- Legal document content is editable by SYSTEM_ADMIN instead of being baked
+-- into the frontend bundle. One row per document type and locale.
+
+CREATE TABLE legal_documents (
+    document_id VARCHAR(26) PRIMARY KEY,
+    document_type VARCHAR(30) NOT NULL,
+    locale VARCHAR(5) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    intro TEXT NOT NULL,
+    sections JSONB NOT NULL,
+    version VARCHAR(20) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uk_legal_documents_type_locale UNIQUE (document_type, locale)
+);
+
+INSERT INTO legal_documents
+    (document_id, document_type, locale, title, intro, sections, version, created_at, updated_at)
+VALUES
+    ('01M9LEGAL0000000000000001', 'TERMS_OF_SERVICE', 'vi',
+     'Điều khoản sử dụng',
+     'Các điều khoản dưới đây quy định việc bạn sử dụng nền tảng Aionn với tư cách người mua, người bán hoặc đối tác tích hợp.',
+     $json$[
+       {"title":"Chấp nhận điều khoản","body":"Khi tạo tài khoản hoặc tiếp tục sử dụng Aionn, bạn xác nhận đã đọc, hiểu và đồng ý với Điều khoản sử dụng này cùng Chính sách bảo mật. Nếu không đồng ý, vui lòng không sử dụng nền tảng."},
+       {"title":"Tài khoản của bạn","body":"Bạn có trách nhiệm cung cấp thông tin chính xác, bảo mật thông tin đăng nhập và chịu trách nhiệm cho mọi hoạt động phát sinh dưới tài khoản của mình. Hãy thông báo ngay cho Aionn khi phát hiện truy cập trái phép."},
+       {"title":"Mua bán và thanh toán","body":"Aionn là nền tảng kết nối người mua và người bán. Người bán chịu trách nhiệm về thông tin sản phẩm, giá, tồn kho và việc thực hiện đơn hàng. Thanh toán được xử lý thông qua các đối tác thanh toán được chỉ định."},
+       {"title":"Vận chuyển, đổi trả và hoàn tiền","body":"Thời gian giao hàng, phí vận chuyển và điều kiện đổi trả được công bố trên trang chính sách tương ứng. Yêu cầu đổi trả chỉ được chấp nhận khi đáp ứng đủ điều kiện và trong thời hạn quy định."},
+       {"title":"Hành vi bị cấm","body":"Bạn không được gian lận, giả mạo thông tin, đăng tải nội dung vi phạm pháp luật, xâm phạm quyền của bên thứ ba hoặc gây ảnh hưởng đến hoạt động bình thường của nền tảng."},
+       {"title":"Thay đổi và chấm dứt","body":"Aionn có thể cập nhật điều khoản này theo từng thời điểm và sẽ thông báo khi có thay đổi quan trọng. Chúng tôi có quyền tạm khóa hoặc chấm dứt tài khoản vi phạm điều khoản hoặc quy định pháp luật."}
+     ]$json$::jsonb,
+     '1.0', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z'),
+    ('01M9LEGAL0000000000000002', 'PRIVACY_POLICY', 'vi',
+     'Chính sách bảo mật',
+     'Chính sách này giải thích cách Aionn thu thập, sử dụng, chia sẻ và bảo vệ dữ liệu cá nhân của bạn khi bạn sử dụng nền tảng.',
+     $json$[
+       {"title":"Dữ liệu chúng tôi thu thập","body":"Chúng tôi thu thập thông tin tài khoản, thông tin liên hệ, địa chỉ giao hàng, lịch sử đơn hàng, phương thức thanh toán, thông tin thiết bị và dữ liệu sử dụng cần thiết để vận hành dịch vụ."},
+       {"title":"Mục đích sử dụng","body":"Dữ liệu được dùng để xác thực tài khoản, xử lý đơn hàng và thanh toán, giao hàng, chăm sóc khách hàng, phòng chống gian lận, bảo mật và cải thiện trải nghiệm mua sắm."},
+       {"title":"Chia sẻ dữ liệu","body":"Chúng tôi có thể chia sẻ dữ liệu cần thiết với người bán, đơn vị vận chuyển, đối tác thanh toán và cơ quan có thẩm quyền khi pháp luật yêu cầu. Chúng tôi không bán dữ liệu cá nhân của bạn."},
+       {"title":"Lưu trữ và bảo mật","body":"Dữ liệu được lưu trong thời gian cần thiết cho mục đích thu thập hoặc theo yêu cầu pháp luật, và được bảo vệ bằng các biện pháp kỹ thuật và tổ chức phù hợp."},
+       {"title":"Quyền của bạn","body":"Bạn có quyền truy cập, chỉnh sửa, tải xuống hoặc yêu cầu xóa dữ liệu cá nhân. Bạn có thể bật hoặc tắt đồng ý tiếp thị bất cứ lúc nào trong phần Cài đặt tài khoản."},
+       {"title":"Liên hệ","body":"Nếu có câu hỏi hoặc yêu cầu liên quan đến dữ liệu cá nhân, vui lòng liên hệ bộ phận hỗ trợ của Aionn qua trang Liên hệ."}
+     ]$json$::jsonb,
+     '1.0', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z'),
+    ('01M9LEGAL0000000000000003', 'TERMS_OF_SERVICE', 'en',
+     'Terms of Service',
+     'These terms govern your use of the Aionn platform as a buyer, seller, or integration partner.',
+     $json$[
+       {"title":"Accepting the terms","body":"By creating an account or continuing to use Aionn, you confirm that you have read, understood, and agreed to these Terms of Service and our Privacy Policy. If you do not agree, please do not use the platform."},
+       {"title":"Your account","body":"You are responsible for providing accurate information, keeping your login credentials secure, and for all activity under your account. Please notify Aionn immediately if you detect unauthorized access."},
+       {"title":"Purchases and payments","body":"Aionn connects buyers and sellers. Sellers are responsible for product information, pricing, stock, and order fulfillment. Payments are processed through the designated payment partners."},
+       {"title":"Shipping, returns, and refunds","body":"Delivery times, shipping fees, and return conditions are published on the relevant policy page. Return requests are accepted only when the eligibility conditions and time limits are met."},
+       {"title":"Prohibited conduct","body":"You must not commit fraud, impersonate others, upload content that violates the law, infringe third-party rights, or interfere with the normal operation of the platform."},
+       {"title":"Changes and termination","body":"Aionn may update these terms from time to time and will notify you of material changes. We may suspend or terminate accounts that violate these terms or applicable law."}
+     ]$json$::jsonb,
+     '1.0', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z'),
+    ('01M9LEGAL0000000000000004', 'PRIVACY_POLICY', 'en',
+     'Privacy Policy',
+     'This policy explains how Aionn collects, uses, shares, and protects your personal data when you use the platform.',
+     $json$[
+       {"title":"Data we collect","body":"We collect account information, contact details, shipping addresses, order history, payment methods, device information, and usage data needed to operate the service."},
+       {"title":"How we use data","body":"Data is used to verify accounts, process orders and payments, deliver goods, provide customer support, prevent fraud, protect security, and improve the shopping experience."},
+       {"title":"Sharing data","body":"We may share necessary data with sellers, shipping providers, payment partners, and competent authorities where required by law. We do not sell your personal data."},
+       {"title":"Storage and security","body":"Data is retained for as long as needed for the purpose it was collected or as required by law, and is protected with appropriate technical and organizational measures."},
+       {"title":"Your rights","body":"You may access, correct, download, or request deletion of your personal data. You can enable or disable marketing consent at any time in your account settings."},
+       {"title":"Contact","body":"If you have questions or requests about your personal data, please contact Aionn support through the Contact page."}
+     ]$json$::jsonb,
+     '1.0', '2026-11-25T00:00:00Z', '2026-11-25T00:00:00Z')
+ON CONFLICT (document_type, locale) DO NOTHING;
+
+-- V13.0__add_kyc_provider_metadata.sql
+ALTER TABLE kyc_profiles
+    ADD COLUMN IF NOT EXISTS provider_document_number_last4 VARCHAR(4),
+    ADD COLUMN IF NOT EXISTS provider_document_country VARCHAR(3),
+    ADD COLUMN IF NOT EXISTS provider_face_match_score INTEGER,
+    ADD COLUMN IF NOT EXISTS provider_declined_codes TEXT;
+
+-- V13.1__add_kyc_verification_session.sql
+ALTER TABLE kyc_profiles
+    ADD COLUMN IF NOT EXISTS provider_verification_url TEXT,
+    ADD COLUMN IF NOT EXISTS provider_verification_expires_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS provider_verification_sandbox BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- V13.2__sync_legal_document_versions.sql
+-- Legal document versions are shared by all locales of the same document.
+-- Align existing rows to the highest version currently stored for their type.
+UPDATE legal_documents document
+SET version = (
+    SELECT candidate.version
+    FROM legal_documents candidate
+    WHERE candidate.document_type = document.document_type
+    ORDER BY string_to_array(candidate.version, '.')::int[] DESC
+    LIMIT 1
+);
+
+-- V13.3__sync_legal_document_updated_at.sql
+-- A shared document version also shares its revision timestamp across locales.
+UPDATE legal_documents document
+SET updated_at = (
+    SELECT MAX(candidate.updated_at)
+    FROM legal_documents candidate
+    WHERE candidate.document_type = document.document_type
+);

@@ -84,3 +84,59 @@ CREATE TABLE processed_carrier_webhooks (
     event_id     VARCHAR(150) PRIMARY KEY,
     processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- V6.1__add_shipment_tracking_and_events.sql
+ALTER TABLE shipments
+    ADD COLUMN registered_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN in_transit_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN out_for_delivery_at TIMESTAMP WITH TIME ZONE;
+
+CREATE TABLE shipment_events (
+    event_id VARCHAR(50) PRIMARY KEY,
+    shipment_id VARCHAR(50) NOT NULL REFERENCES shipments (shipment_id) ON DELETE CASCADE,
+    status VARCHAR(30) NOT NULL,
+    description TEXT,
+    location TEXT,
+    occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_shipment_events_shipment
+    ON shipment_events (shipment_id, occurred_at);
+
+-- V6.2__add_shipment_items.sql
+CREATE TABLE shipment_items (
+    shipment_id VARCHAR(50) NOT NULL REFERENCES shipments (shipment_id) ON DELETE CASCADE,
+    order_id VARCHAR(50) NOT NULL,
+    sku_id VARCHAR(50) NOT NULL,
+    qty INT NOT NULL CHECK (qty > 0),
+    PRIMARY KEY (shipment_id, sku_id)
+);
+
+CREATE INDEX idx_shipment_items_order_sku
+    ON shipment_items (order_id, sku_id);
+
+-- V6.3__shipment_warehouse.sql
+ALTER TABLE shipments ADD COLUMN warehouse_id VARCHAR(50);
+CREATE INDEX idx_shipments_warehouse ON shipments (warehouse_id);
+
+-- V6.4__return_pickup.sql
+ALTER TABLE shipments ADD COLUMN shipment_type VARCHAR(20) NOT NULL DEFAULT 'OUTBOUND';
+ALTER TABLE shipments ADD COLUMN return_id VARCHAR(50);
+ALTER TABLE shipments ADD COLUMN from_full_name VARCHAR(255);
+ALTER TABLE shipments ADD COLUMN from_phone VARCHAR(30);
+ALTER TABLE shipments ADD COLUMN from_address_line TEXT;
+ALTER TABLE shipments ADD COLUMN from_ward_code VARCHAR(30);
+ALTER TABLE shipments ADD COLUMN from_district_id VARCHAR(30);
+ALTER TABLE shipments ADD COLUMN from_province_code VARCHAR(30);
+
+ALTER TABLE shipments ADD CONSTRAINT chk_shipments_type CHECK (shipment_type IN ('OUTBOUND', 'RETURN'));
+CREATE INDEX idx_shipments_return ON shipments (return_id);
+
+-- V6.5__drop_shipping_rate_freeship_threshold.sql
+-- Free-shipping thresholds are no longer supported: shipping is always charged.
+ALTER TABLE shipping_rates DROP COLUMN IF EXISTS free_shipping_threshold;
+
+-- V6.6__drop_shipping_rates.sql
+-- Shipping fees are quoted live from the GHN carrier. The manual rate table is retired.
+DROP TABLE IF EXISTS shipping_rates;

@@ -374,3 +374,20 @@ INSERT INTO notification_templates (
  'Order {{orderId}} was returned: {{reason}}.',
  '["orderId","shipmentId","reason"]'::jsonb, 1, TRUE)
 ON CONFLICT (event_type, channel, locale) DO NOTHING;
+
+-- V9.1__notification_dedupe_key.sql
+-- Chat notifications are accumulated per conversation instead of creating a new
+-- row for every message. dedupe_key carries "chat:<conversationId>" for in-app
+-- chat notifications; other notification types leave it NULL.
+ALTER TABLE notifications
+    ADD COLUMN IF NOT EXISTS dedupe_key VARCHAR(120);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_dedupe
+    ON notifications(user_id, dedupe_key, channel, status);
+
+-- V900.16.0__drop_notification_configurations.sql
+-- Provider credentials and sender selection live in application-notification.yml.
+-- The DB-backed provider screen has been removed.
+-- Version stays above the demo seeds (900.9.2 inserts provider rows) so a fresh
+-- dev database can apply the demo data before this cleanup runs.
+DROP TABLE IF EXISTS notification_configurations;

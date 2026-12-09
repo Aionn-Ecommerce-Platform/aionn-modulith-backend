@@ -120,3 +120,62 @@ SELECT 'BLK_DEMO_' || lpad(v.rn::text, 5, '0'),
   JOIN users blocker ON blocker.email = v.blocker_email
   JOIN users blocked ON blocked.email = v.blocked_email
 ON CONFLICT (block_id) DO NOTHING;
+
+-- V900.9.5__backfill_chat_notification_conversation.sql
+-- Chat notifications created before flash-sale-era demo seeds have no dedupe
+-- key, so the API cannot expose the conversation they belong to and the inbox
+-- "Go to conversation" action falls back to the generic chat landing page.
+-- Recover the conversation from the buyer/merchant pair whenever the subject
+-- names the merchant ("<merchant> vừa gửi tin nhắn" or
+-- "Tin nhắn mới từ <merchant>").
+UPDATE notifications n
+   SET dedupe_key = 'chat:' || c.conversation_id,
+       updated_at = NOW()
+  FROM chat_conversations c
+  JOIN merchants m ON m.merchant_id = c.merchant_id
+ WHERE n.category = 'CHAT'
+   AND n.dedupe_key IS NULL
+   AND c.buyer_id = n.user_id
+   AND m.name IS NOT NULL
+   AND (
+        n.subject = m.name || ' vừa gửi tin nhắn'
+        OR n.subject = 'Tin nhắn mới từ ' || m.name
+   );
+
+-- V900.10.1__fix_auto_reply_greeting_shop_name.sql
+-- Demo auto-reply greetings were seeded with the merchant id instead of the
+-- store name. Replace the id with the real store name for every row that
+-- still contains it so merchants do not see a technical identifier in the
+-- message sent to customers.
+UPDATE chat_merchant_auto_replies ar
+SET greeting = replace(ar.greeting, ar.merchant_id, m.name),
+    updated_at = NOW()
+FROM merchants m
+WHERE m.merchant_id = ar.merchant_id
+  AND ar.greeting LIKE '%' || ar.merchant_id || '%';
+
+-- V900.10.2__backfill_support_participant_names.sql
+-- Support agents joined conversations through the admin console before the join
+-- request carried their display name, leaving those participants anonymous.
+-- Backfill the name from the identity user so chat UI and notifications show a
+-- person instead of a raw user id.
+UPDATE chat_conversations c
+   SET participants = (
+       SELECT jsonb_agg(
+                  CASE
+                      WHEN p.value->>'displayName' IS NULL
+                       AND u.user_id IS NOT NULL
+                      THEN jsonb_set(
+                              p.value,
+                              '{displayName}',
+                              to_jsonb(COALESCE(
+                                  NULLIF(u.display_name, ''),
+                                  NULLIF(u.username, ''),
+                                  'Người dùng')))
+                      ELSE p.value
+                  END
+                  ORDER BY p.ordinality)
+         FROM jsonb_array_elements(c.participants) WITH ORDINALITY AS p(value, ordinality)
+         LEFT JOIN users u ON u.user_id = p.value->>'userId'
+   )
+ WHERE c.participants @> '[{"role": "SUPPORT", "displayName": null}]'::jsonb;
