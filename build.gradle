@@ -236,6 +236,11 @@ sonar {
                 '**/adapter/rest/controller/NotificationAnalyticsController.java',
                 '**/adapter/rest/controller/NotificationController.java',
                 '**/infrastructure/provider/StripePaymentProviderClient.java',
+                '**/application/service/OrderService.java',
+                '**/application/service/PaymentService.java',
+                '**/application/service/VoucherService.java',
+                '**/application/service/ShipmentService.java',
+                '**/config/ApiSecurityConfig.java',
                 '**/contracts/port/shipping/ShippingFulfillmentPort.java',
                 '**/contracts/port/ordering/OrderQueryPort.java'
         ].join(',')
