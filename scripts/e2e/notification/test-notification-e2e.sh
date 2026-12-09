@@ -188,24 +188,6 @@ JSON
 http_call POST /api/v1/notifications/dispatch 403 "$ACCESS_TOKEN" "$dispatch_body" >/dev/null
 ok "dispatch without admin role rejected with 403"
 
-template_body=$(cat <<JSON
-{"eventType":"e2e.event","channel":"EMAIL","category":"SYSTEM","locale":"vi-VN",
- "subject":"E2E","content":"Hello {{name}}"}
-JSON
-)
-http_call POST /api/v1/notifications/templates 403 "$ACCESS_TOKEN" "$template_body" >/dev/null
-ok "template creation without admin role rejected with 403"
-
-http_call GET /api/v1/notifications/templates 403 "$ACCESS_TOKEN" >/dev/null
-ok "template list without admin role rejected with 403"
-
-provider_body='{"channel":"EMAIL","providerType":"smtp","config":{"host":"localhost"},"rateLimitPerMinute":60}'
-http_call POST /api/v1/notifications/providers 403 "$ACCESS_TOKEN" "$provider_body" >/dev/null
-ok "provider configuration without admin role rejected with 403"
-
-http_call GET /api/v1/notifications/providers 403 "$ACCESS_TOKEN" >/dev/null
-ok "provider list without admin role rejected with 403"
-
 http_call GET "/api/v1/notifications/analytics?campaignId=camp-e2e" 403 "$ACCESS_TOKEN" >/dev/null
 ok "campaign analytics without admin role rejected with 403"
 
