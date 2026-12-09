@@ -89,6 +89,7 @@ import com.aionn.catalog.application.port.in.product.GetProductsBySkuIdsInputPor
 import com.aionn.catalog.application.port.in.product.ListProductsByMerchantInputPort;
 import com.aionn.catalog.application.port.in.product.ListProductsByStatusInputPort;
 import com.aionn.catalog.application.port.in.product.PublishProductInputPort;
+import com.aionn.catalog.application.port.in.product.AdminPublishProductInputPort;
 import com.aionn.catalog.application.port.in.product.RejectProductInputPort;
 import com.aionn.catalog.application.port.in.product.RestoreProductInputPort;
 import com.aionn.catalog.application.port.in.product.SubmitForReviewInputPort;
@@ -150,6 +151,8 @@ class ProductControllerWebTest {
         @Mock
         private PublishProductInputPort publishProductInputPort;
         @Mock
+        private AdminPublishProductInputPort adminPublishProductInputPort;
+        @Mock
         private SubmitForReviewInputPort submitForReviewInputPort;
         @Mock
         private WithdrawReviewInputPort withdrawReviewInputPort;
@@ -196,7 +199,7 @@ class ProductControllerWebTest {
         @Mock
         private SearchProductCatalogInputPort searchProductCatalogInputPort;
         @Mock
-        private com.aionn.catalog.application.service.ProductService productService;
+        private com.aionn.catalog.application.port.in.product.GetMerchantProductStatsQueryPort getMerchantProductStatsQueryPort;
 
         private MockMvc mockMvc;
         private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -208,7 +211,8 @@ class ProductControllerWebTest {
                                 changeVariantPriceInputPort, changeVariantParcelInputPort, bulkPriceUpdateInputPort,
                                 assignBrandInputPort,
                                 assignCategoriesInputPort, defineAttributesInputPort, publishProductInputPort,
-                                submitForReviewInputPort, productService, withdrawReviewInputPort, rejectProductInputPort, deactivateProductInputPort,
+                                adminPublishProductInputPort,
+                                submitForReviewInputPort, getMerchantProductStatsQueryPort, withdrawReviewInputPort, rejectProductInputPort, deactivateProductInputPort,
                                 restoreProductInputPort, deleteProductInputPort, undeleteProductInputPort, getProductInputPort, getProductsBySkuIdsInputPort,
                                 listProductsByMerchantInputPort, listProductsByStatusInputPort,
                                 removeVariantInputPort, updateMediaInputPort, updateDescriptionInputPort,

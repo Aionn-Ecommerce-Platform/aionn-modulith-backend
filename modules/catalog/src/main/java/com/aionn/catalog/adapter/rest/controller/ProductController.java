@@ -23,7 +23,7 @@ import com.aionn.catalog.adapter.rest.dto.product.response.BulkPriceUpdateRespon
 import com.aionn.catalog.adapter.rest.dto.product.response.ProductAnalyticsResponse;
 import com.aionn.catalog.adapter.rest.dto.product.response.ProductResponse;
 import com.aionn.catalog.adapter.rest.dto.product.response.MerchantProductStatsResponse;
-import com.aionn.catalog.application.service.ProductService;
+import com.aionn.catalog.application.port.in.product.GetMerchantProductStatsQueryPort;
 import com.aionn.catalog.adapter.rest.dto.product.response.ProductSearchResponse;
 import com.aionn.catalog.adapter.rest.mapper.product.ProductDtoMapper;
 import com.aionn.catalog.adapter.rest.mapper.product.ProductSearchCriteriaAssembler;
@@ -58,6 +58,7 @@ import com.aionn.catalog.adapter.rest.support.session.OptionalOwnerId;
 import com.aionn.catalog.application.port.in.product.ListProductsByMerchantInputPort;
 import com.aionn.catalog.application.port.in.product.ListProductsByStatusInputPort;
 import com.aionn.catalog.application.port.in.product.PublishProductInputPort;
+import com.aionn.catalog.application.port.in.product.AdminPublishProductInputPort;
 import com.aionn.catalog.application.port.in.product.RejectProductInputPort;
 import com.aionn.catalog.application.port.in.product.RemoveVariantInputPort;
 import com.aionn.catalog.application.port.in.product.DeleteProductInputPort;
@@ -107,8 +108,9 @@ public class ProductController {
         private final AssignCategoriesInputPort assignCategoriesInputPort;
         private final DefineAttributesInputPort defineAttributesInputPort;
         private final PublishProductInputPort publishProductInputPort;
+        private final AdminPublishProductInputPort adminPublishProductInputPort;
         private final SubmitForReviewInputPort submitForReviewInputPort;
-        private final ProductService productService;
+        private final GetMerchantProductStatsQueryPort getMerchantProductStatsQueryPort;
         private final WithdrawReviewInputPort withdrawReviewInputPort;
         private final RejectProductInputPort rejectProductInputPort;
         private final DeactivateProductInputPort deactivateProductInputPort;
@@ -257,6 +259,17 @@ public class ProductController {
                 return ResponseEntity.ok(ApiResponse.success(productDtoMapper.toResponse(result), "Product published"));
         }
 
+        @PostMapping("/admin/{productId}/approve")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "Approve a product awaiting moderation")
+        public ResponseEntity<ApiResponse<ProductResponse>> adminApprove(
+                        @CurrentAdminId String adminId,
+                        @PathVariable String productId) {
+                ProductResult result = adminPublishProductInputPort.execute(productId, adminId);
+                return ResponseEntity.ok(ApiResponse.success(
+                                productDtoMapper.toResponse(result), "Product approved"));
+        }
+
         @PostMapping("/{productId}/submit-review")
         @PreAuthorize("isAuthenticated()")
         @Operation(summary = "Submit product for review")
@@ -381,23 +394,23 @@ public class ProductController {
         @Operation(summary = "Merchant product counters")
         public ResponseEntity<ApiResponse<MerchantProductStatsResponse>> merchantStats(
                         @CurrentMerchantId String merchantId) {
-                ProductService.MerchantProductStats stats = productService.merchantStats(merchantId);
-                return ResponseEntity.ok(ApiResponse.success(
-                                new MerchantProductStatsResponse(
-                                                stats.total(), stats.published(), stats.variants(), stats.sold()),
-                                "Product stats fetched"));
+                MerchantProductStatsResponse response = productDtoMapper.toMerchantProductStatsResponse(
+                                getMerchantProductStatsQueryPort.execute(merchantId));
+                return ResponseEntity.ok(ApiResponse.success(response, "Product stats fetched"));
         }
 
         @GetMapping("/admin/reviews")
         @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
-        @Operation(summary = "List products pending review")
+        @Operation(summary = "List products by moderation status")
         public ResponseEntity<ApiResponse<List<ProductResponse>>> listPendingReviews(
+                        @RequestParam(required = false) ProductStatus status,
                         @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+                ProductStatus targetStatus = status == null ? ProductStatus.PENDING_REVIEW : status;
                 PageResult<ProductResult> results = listProductsByStatusInputPort.execute(
                                 productDtoMapper.toListByStatusQuery(
-                                                ProductStatus.PENDING_REVIEW, search, page, size));
+                                                targetStatus, search, page, size));
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
                                 productDtoMapper.toResponses(results.content()),
                                 PageMetadata.of(results.page(), results.size(), results.totalElements()),

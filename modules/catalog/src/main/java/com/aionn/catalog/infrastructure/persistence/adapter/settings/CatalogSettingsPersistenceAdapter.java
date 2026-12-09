@@ -18,7 +18,7 @@ public class CatalogSettingsPersistenceAdapter implements CatalogSettingsPort {
     private static final String FALLBACK_RATE = "0.0500";
 
     @Override
-    public BigDecimal getDefaultCommissionRate() {
+    public BigDecimal getPlatformCommissionRate() {
         return repository.findById(DEFAULT_COMMISSION_RATE_KEY)
                 .map(CatalogSettingsJpaEntity::getValue)
                 .map(BigDecimal::new)
@@ -26,7 +26,7 @@ public class CatalogSettingsPersistenceAdapter implements CatalogSettingsPort {
     }
 
     @Override
-    public void updateDefaultCommissionRate(BigDecimal rate) {
+    public void updatePlatformCommissionRate(BigDecimal rate) {
         CatalogSettingsJpaEntity entity = repository.findById(DEFAULT_COMMISSION_RATE_KEY)
                 .orElseGet(() -> CatalogSettingsJpaEntity.builder().key(DEFAULT_COMMISSION_RATE_KEY).build());
         entity.setValue(rate.toString());

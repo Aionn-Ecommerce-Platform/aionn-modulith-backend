@@ -331,6 +331,16 @@ public class ProductService {
         return saved;
     }
 
+    /** Admin moderation approval: the product's merchant is not the authenticated actor. */
+    public Product adminPublish(String productId, String adminId) {
+        Product product = required(productId);
+        ensureInventoryInitialized(product);
+        product.publish(adminId, clock);
+        Product saved = productPersistencePort.save(product);
+        eventPublisher.publish(product.pullEvents());
+        return saved;
+    }
+
     public Product submitForReview(SubmitForReviewCommand command) {
         Product product = ownedBy(command.productId(), command.merchantId());
         ensureInventoryInitialized(product);

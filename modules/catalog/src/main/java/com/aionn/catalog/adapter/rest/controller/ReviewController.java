@@ -38,6 +38,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -49,6 +50,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 import java.util.List;
 
@@ -229,10 +232,19 @@ public class ReviewController {
                         @RequestParam(required = false) String search,
                         @RequestParam(required = false) ReviewStatus status,
                         @RequestParam(required = false) @Min(1) @Max(5) Integer rating,
+                        @RequestParam(required = false)
+                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                        @RequestParam(required = false)
+                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+                java.time.Instant fromInstant = from == null ? null
+                                : from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+                java.time.Instant toInstant = to == null ? null
+                                : to.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
                 PageResult<ReviewResult> result = getAdminReviewsInputPort.execute(
-                                reviewDtoMapper.toAdminReviewsQuery(search, status, rating, page, size));
+                                reviewDtoMapper.toAdminReviewsQuery(search, status, rating,
+                                                fromInstant, toInstant, page, size));
                 List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
                                 responses,

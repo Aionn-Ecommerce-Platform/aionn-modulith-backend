@@ -32,24 +32,24 @@ public interface ProductReviewRepository extends JpaRepository<ProductReviewEnti
             + "(SELECT p.productId FROM ProductEntity p WHERE p.merchantId = :merchantId) "
             + "AND (:replied IS NULL OR (:replied = true AND r.merchantReply IS NOT NULL) "
             + "OR (:replied = false AND r.merchantReply IS NULL)) "
-            + "AND (:search IS NULL OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "AND (:search IS NULL OR LOWER(r.content) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
             + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
-            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))))")
     Page<ProductReviewEntity> findByMerchantId(String merchantId, Boolean replied, String search, Pageable pageable);
 
     @Query("SELECT COUNT(r) FROM ProductReviewEntity r WHERE r.productId IN "
             + "(SELECT p.productId FROM ProductEntity p WHERE p.merchantId = :merchantId) "
             + "AND (:replied IS NULL OR (:replied = true AND r.merchantReply IS NOT NULL) "
             + "OR (:replied = false AND r.merchantReply IS NULL)) "
-            + "AND (:search IS NULL OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "AND (:search IS NULL OR LOWER(r.content) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
             + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
-            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))))")
     long countByMerchantId(String merchantId, Boolean replied, String search);
 
     Page<ProductReviewEntity> findByStatus(String status, Pageable pageable);
@@ -58,34 +58,40 @@ public interface ProductReviewRepository extends JpaRepository<ProductReviewEnti
 
     @Query("SELECT r FROM ProductReviewEntity r WHERE "
             + "(:status IS NULL OR r.status = :status) "
-            + "AND (:rating IS NULL OR r.rating = :rating) "
-            + "AND (:hasSearch = false OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.userId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "AND (:rating = 0 OR r.rating = :rating) "
+            + "AND r.createdAt >= :fromDate "
+            + "AND r.createdAt < :toDate "
+            + "AND (:searchPattern IS NULL OR LOWER(r.content) LIKE :searchPattern "
+            + "OR LOWER(r.title) LIKE :searchPattern "
+            + "OR LOWER(r.productId) LIKE :searchPattern "
+            + "OR LOWER(r.skuId) LIKE :searchPattern "
+            + "OR LOWER(r.userId) LIKE :searchPattern "
             + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
-            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+            + "AND LOWER(p.name) LIKE :searchPattern))")
     Page<ProductReviewEntity> searchAdminReviews(@Param("status") String status,
             @Param("rating") Integer rating,
-            @Param("hasSearch") boolean hasSearch,
-            @Param("search") String search,
+            @Param("fromDate") java.time.Instant fromDate,
+            @Param("toDate") java.time.Instant toDate,
+            @Param("searchPattern") String searchPattern,
             Pageable pageable);
 
     @Query("SELECT COUNT(r) FROM ProductReviewEntity r WHERE "
             + "(:status IS NULL OR r.status = :status) "
-            + "AND (:rating IS NULL OR r.rating = :rating) "
-            + "AND (:hasSearch = false OR LOWER(r.content) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.title) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.productId) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.skuId) LIKE LOWER(CONCAT('%', :search, '%')) "
-            + "OR LOWER(r.userId) LIKE LOWER(CONCAT('%', :search, '%')) "
+            + "AND (:rating = 0 OR r.rating = :rating) "
+            + "AND r.createdAt >= :fromDate "
+            + "AND r.createdAt < :toDate "
+            + "AND (:searchPattern IS NULL OR LOWER(r.content) LIKE :searchPattern "
+            + "OR LOWER(r.title) LIKE :searchPattern "
+            + "OR LOWER(r.productId) LIKE :searchPattern "
+            + "OR LOWER(r.skuId) LIKE :searchPattern "
+            + "OR LOWER(r.userId) LIKE :searchPattern "
             + "OR EXISTS (SELECT 1 FROM ProductEntity p WHERE p.productId = r.productId "
-            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%'))))")
+            + "AND LOWER(p.name) LIKE :searchPattern))")
     long countAdminReviews(@Param("status") String status,
             @Param("rating") Integer rating,
-            @Param("hasSearch") boolean hasSearch,
-            @Param("search") String search);
+            @Param("fromDate") java.time.Instant fromDate,
+            @Param("toDate") java.time.Instant toDate,
+            @Param("searchPattern") String searchPattern);
 
     @Query("SELECT COALESCE(AVG(r.rating), 0.0) FROM ProductReviewEntity r WHERE r.productId = :productId AND r.status = 'VISIBLE'")
     double getAverageRating(String productId);

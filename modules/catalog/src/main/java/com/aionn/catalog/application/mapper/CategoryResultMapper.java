@@ -40,6 +40,13 @@ public class CategoryResultMapper {
             name = trans.name();
         }
 
+        java.util.Map<String, String> translations = new java.util.LinkedHashMap<>();
+        for (Category.Translation translation : category.translations()) {
+            if (translation.locale() != null && translation.name() != null) {
+                translations.put(translation.locale(), translation.name());
+            }
+        }
+
         return new CategoryResult(
                 category.getCategoryId(),
                 category.getParentId(),
@@ -48,7 +55,8 @@ public class CategoryResultMapper {
                 category.getIconUrl(),
                 category.isActive(),
                 category.getCreatedAt(),
-                category.getUpdatedAt());
+                category.getUpdatedAt(),
+                translations);
     }
 
     public List<CategoryResult> toResults(List<Category> categories) {

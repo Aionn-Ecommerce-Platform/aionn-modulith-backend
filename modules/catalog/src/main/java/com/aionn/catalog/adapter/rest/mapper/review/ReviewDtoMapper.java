@@ -87,10 +87,10 @@ public interface ReviewDtoMapper {
     }
 
     default GetAdminReviewsQuery toAdminReviewsQuery(String search, ReviewStatus status, Integer rating,
-            int page, int size) {
+            java.time.Instant from, java.time.Instant to, int page, int size) {
         return new GetAdminReviewsQuery(
                 search == null || search.isBlank() ? null : search.trim(),
-                status, rating, OffsetPagination.of(page, size));
+                status, rating, from, to, OffsetPagination.of(page, size));
     }
 
     default GetAdminProductReviewsQuery toAdminProductReviewsQuery(String productId, int page, int size) {

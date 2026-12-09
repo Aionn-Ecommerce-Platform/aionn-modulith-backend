@@ -15,9 +15,11 @@ import com.aionn.catalog.adapter.rest.dto.product.request.UpdateDescriptionReque
 import com.aionn.catalog.adapter.rest.dto.product.request.UpdateMediaRequest;
 import com.aionn.catalog.adapter.rest.dto.product.request.UpdateProductContentRequest;
 import com.aionn.catalog.adapter.rest.dto.product.response.BulkPriceUpdateResponse;
+import com.aionn.catalog.adapter.rest.dto.product.response.MerchantProductStatsResponse;
 import com.aionn.catalog.adapter.rest.dto.product.response.ProductAnalyticsResponse;
 import com.aionn.catalog.adapter.rest.dto.product.response.ProductResponse;
 import com.aionn.catalog.adapter.rest.dto.product.response.ProductSearchResponse;
+import com.aionn.catalog.application.dto.product.result.MerchantProductStatsResult;
 import com.aionn.catalog.application.dto.analytics.result.ProductAnalyticsResult;
 import com.aionn.catalog.application.dto.common.PageResult;
 import com.aionn.catalog.application.dto.product.command.AssignBrandCommand;
@@ -133,6 +135,8 @@ public interface ProductDtoMapper {
         }
 
         ProductResponse toResponse(ProductResult result);
+
+    MerchantProductStatsResponse toMerchantProductStatsResponse(MerchantProductStatsResult result);
 
         List<ProductResponse> toResponses(List<ProductResult> results);
 

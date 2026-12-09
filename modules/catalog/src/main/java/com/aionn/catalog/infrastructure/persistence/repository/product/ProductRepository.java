@@ -15,6 +15,9 @@ import java.util.List;
 
 public interface ProductRepository extends JpaRepository<ProductEntity, String> {
 
+  @Query("SELECT p.productId FROM ProductEntity p WHERE p.deletedAt IS NULL AND LOWER(p.name) LIKE :pattern")
+  List<String> findIdsByName(@Param("pattern") String pattern, Pageable pageable);
+
   @EntityGraph(attributePaths = { "variants", "translations" })
   Page<ProductEntity> findByMerchantId(String merchantId, Pageable pageable);
 

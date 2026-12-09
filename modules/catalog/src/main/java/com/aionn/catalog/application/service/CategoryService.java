@@ -65,7 +65,8 @@ public class CategoryService {
                 && categoryPersistencePort.existsByParentAndName(category.getParentId(), normalizedName)) {
             throw new CatalogException(CatalogErrorCode.CATEGORY_NAME_CONFLICT);
         }
-        category.update(normalizedName, command.iconUrl(), command.active(), clock);
+        category.update(normalizedName, command.iconUrl(), command.active(),
+                command.translations(), clock);
         Category saved = categoryPersistencePort.save(category);
         eventPublisher.publish(category.pullEvents());
         return saved;

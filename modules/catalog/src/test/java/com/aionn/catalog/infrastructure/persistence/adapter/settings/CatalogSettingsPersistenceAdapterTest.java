@@ -27,32 +27,32 @@ class CatalogSettingsPersistenceAdapterTest {
     private CatalogSettingsPersistenceAdapter adapter;
 
     @Test
-    void getDefaultCommissionRateReturnsPersistedValue() {
+    void getPlatformCommissionRateReturnsPersistedValue() {
         CatalogSettingsJpaEntity entity = CatalogSettingsJpaEntity.builder()
                 .key("default_commission_rate")
                 .value("0.0750")
                 .build();
         when(repository.findById("default_commission_rate")).thenReturn(Optional.of(entity));
 
-        BigDecimal result = adapter.getDefaultCommissionRate();
+        BigDecimal result = adapter.getPlatformCommissionRate();
 
         assertThat(result).isEqualByComparingTo("0.0750");
     }
 
     @Test
-    void getDefaultCommissionRateReturnsFallbackWhenAbsent() {
+    void getPlatformCommissionRateReturnsFallbackWhenAbsent() {
         when(repository.findById("default_commission_rate")).thenReturn(Optional.empty());
 
-        BigDecimal result = adapter.getDefaultCommissionRate();
+        BigDecimal result = adapter.getPlatformCommissionRate();
 
         assertThat(result).isEqualByComparingTo("0.0500");
     }
 
     @Test
-    void updateDefaultCommissionRateCreatesEntityWhenAbsent() {
+    void updatePlatformCommissionRateCreatesEntityWhenAbsent() {
         when(repository.findById("default_commission_rate")).thenReturn(Optional.empty());
 
-        adapter.updateDefaultCommissionRate(new BigDecimal("0.0800"));
+        adapter.updatePlatformCommissionRate(new BigDecimal("0.0800"));
 
         ArgumentCaptor<CatalogSettingsJpaEntity> captor = ArgumentCaptor.forClass(CatalogSettingsJpaEntity.class);
         verify(repository).save(captor.capture());
@@ -61,14 +61,14 @@ class CatalogSettingsPersistenceAdapterTest {
     }
 
     @Test
-    void updateDefaultCommissionRateUpdatesExistingEntity() {
+    void updatePlatformCommissionRateUpdatesExistingEntity() {
         CatalogSettingsJpaEntity existing = CatalogSettingsJpaEntity.builder()
                 .key("default_commission_rate")
                 .value("0.0500")
                 .build();
         when(repository.findById("default_commission_rate")).thenReturn(Optional.of(existing));
 
-        adapter.updateDefaultCommissionRate(new BigDecimal("0.0600"));
+        adapter.updatePlatformCommissionRate(new BigDecimal("0.0600"));
 
         verify(repository).save(any(CatalogSettingsJpaEntity.class));
         assertThat(existing.getValue()).isEqualTo("0.0600");

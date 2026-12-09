@@ -21,7 +21,8 @@ public class GetAdminReviewsUseCase implements GetAdminReviewsInputPort {
     @Transactional(readOnly = true)
     public PageResult<ReviewResult> execute(GetAdminReviewsQuery query) {
         PageResult<ProductReview> page = reviewService.getAdminReviews(
-                query.search(), query.status(), query.rating(), query.pagination());
+                query.search(), query.status(), query.rating(), query.from(), query.to(),
+                query.pagination());
         return reviewResultMapper.toPageResult(page);
     }
 }

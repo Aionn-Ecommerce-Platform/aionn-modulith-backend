@@ -21,7 +21,8 @@ public class ListBrandsUseCase implements ListBrandsInputPort {
     @Override
     @Transactional(readOnly = true)
     public PageResult<BrandResult> execute(ListBrandsQuery query) {
-        PageResult<Brand> page = brandService.list(query.pagination());
+        PageResult<Brand> page = brandService.list(
+                query.pagination(), query.search(), query.status());
         return brandResultMapper.toPageResult(page);
     }
 }

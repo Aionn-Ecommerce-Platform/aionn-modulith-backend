@@ -186,10 +186,11 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getAdminReviews(
-            String search, ReviewStatus status, Integer rating, OffsetPagination pagination) {
+            String search, ReviewStatus status, Integer rating, java.time.Instant from,
+            java.time.Instant to, OffsetPagination pagination) {
         List<ProductReview> content = productReviewPersistencePort.searchAdminReviews(
-                search, status, rating, pagination);
-        long total = productReviewPersistencePort.countAdminReviews(search, status, rating);
+                search, status, rating, from, to, pagination);
+        long total = productReviewPersistencePort.countAdminReviews(search, status, rating, from, to);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 
