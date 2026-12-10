@@ -1,0 +1,59 @@
+groups:
+  - name: aionn-backend
+    rules:
+      - alert: BackendDown
+        expr: up{job="aionn-backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Aionn backend is down
+          description: Prometheus cannot scrape the backend for more than 2 minutes.
+
+      - alert: BackendHigh5xxRate
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="aionn-backend",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{job="aionn-backend"}[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Backend 5xx rate is above 5%
+          description: 5xx responses have exceeded 5% for 5 minutes.
+
+      - alert: BackendP95LatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_server_requests_seconds_bucket{job="aionn-backend"}[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Backend p95 latency is above 1s
+          description: p95 HTTP latency has been above one second for 10 minutes.
+
+      - alert: BackendJvmHeapHigh
+        expr: |
+          sum(jvm_memory_used_bytes{job="aionn-backend",area="heap"})
+          /
+          clamp_min(sum(jvm_memory_max_bytes{job="aionn-backend",area="heap"}), 1)
+          > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Backend JVM heap is above 90%
+          description: JVM heap usage has been above 90% for 10 minutes.
+
+      - alert: BackendReadinessDown
+        expr: up{job="aionn-backend"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Backend is not reachable by monitoring
+          description: Check readiness, database, Redis and recent application logs.

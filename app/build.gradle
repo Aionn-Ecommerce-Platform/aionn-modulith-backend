@@ -20,6 +20,7 @@ dependencies {
     implementation project(':modules:ucp-commerce-api')
 
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'org.springframework:spring-aop'
     implementation 'org.aspectj:aspectjweaver'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'

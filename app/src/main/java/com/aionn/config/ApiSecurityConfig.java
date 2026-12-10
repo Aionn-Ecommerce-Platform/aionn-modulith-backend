@@ -112,6 +112,11 @@ public class ApiSecurityConfig {
                                                                 "/actuator/health/**",
                                                                 "/actuator/info")
                                                 .permitAll()
+                                                .requestMatchers(
+                                                                "/actuator/prometheus",
+                                                                "/actuator/metrics",
+                                                                "/actuator/metrics/**")
+                                                .permitAll()
                                                 .requestMatchers("/internal/**").permitAll()
                                                 .requestMatchers("/actuator/**").denyAll()
                                                 .anyRequest().authenticated())

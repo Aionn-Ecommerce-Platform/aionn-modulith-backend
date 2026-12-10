@@ -10,6 +10,13 @@ internal:
     connect-timeout-ms: ${INTERNAL_UCP_CONNECT_TIMEOUT_MS:3000}
     read-timeout-ms: ${INTERNAL_UCP_READ_TIMEOUT_MS:5000}
 
+bootstrap:
+  admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    username: ${BOOTSTRAP_ADMIN_USERNAME:sys_admin}
+    display-name: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:System Administrator}
+
 spring:
   application:
     name: ${APP_NAME:aionn-modulith-backend}
