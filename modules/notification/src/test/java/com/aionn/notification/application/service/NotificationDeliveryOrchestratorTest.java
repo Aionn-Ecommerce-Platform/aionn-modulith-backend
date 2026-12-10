@@ -1,6 +1,9 @@
 package com.aionn.notification.application.service;
 
+import org.mockito.Mockito;
+
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationRateLimitPolicy;
 import com.aionn.notification.application.port.out.ChannelSender;
 import com.aionn.notification.application.port.out.DeliveryAttemptPort;
 import com.aionn.notification.application.port.out.RecipientResolver;
@@ -29,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +52,10 @@ class NotificationDeliveryOrchestratorTest {
     @Mock
     private DeliveryAttemptPort deliveryAttemptPort;
     @Mock
+    private NotificationRateLimitPolicy rateLimitPolicy;
+    @Mock
+    private com.aionn.sharedkernel.application.port.RateLimiterPort rateLimiter;
+    @Mock
     private ChannelSender emailSender;
 
     @BeforeEach
@@ -60,7 +68,7 @@ class NotificationDeliveryOrchestratorTest {
 
     private NotificationDeliveryOrchestrator orchestrator(ChannelSender... senders) {
         return new NotificationDeliveryOrchestrator(dispatchService, recipientResolver,
-                metrics, deliveryAttemptPort, List.of(senders));
+                metrics, deliveryAttemptPort, rateLimitPolicy, rateLimiter, List.of(senders));
     }
 
     private static Notification pending(String notiId, NotificationChannel channel) {
@@ -86,13 +94,53 @@ class NotificationDeliveryOrchestratorTest {
 
     @Test
     void constructorRejectsDuplicateChannelSenders() {
-        ChannelSender duplicate = org.mockito.Mockito.mock(ChannelSender.class);
+        ChannelSender duplicate = Mockito.mock(ChannelSender.class);
         when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
         when(duplicate.channel()).thenReturn(NotificationChannel.EMAIL);
 
         assertThatThrownBy(() -> orchestrator(emailSender, duplicate))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("EMAIL");
+    }
+
+    @Test
+    void enqueueByEventPersistsWithoutContactingTheProvider() {
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
+
+        List<Notification> queued = orchestrator(emailSender).enqueueByEvent(byEvent());
+
+        assertThat(queued).hasSize(1);
+        verify(emailSender, never()).send(any(ChannelSender.DeliveryRequest.class));
+        verify(dispatchService, never()).recordSent(any());
+    }
+
+    @Test
+    void deliverQueuedAsyncDeliversThePersistedRows() {
+        when(recipientResolver.resolve("user-1", NotificationChannel.EMAIL)).thenReturn("a@b.c");
+        emailSenderReturns(ChannelSender.DeliveryResult.ok("ext-1"));
+        when(dispatchService.recordSent(any())).thenReturn(sent("noti-1"));
+
+        orchestrator(emailSender).deliverQueuedAsync(
+                List.of(pending("noti-1", NotificationChannel.EMAIL)));
+
+        verify(emailSender).send(any(ChannelSender.DeliveryRequest.class));
+        verify(dispatchService).recordSent(any());
+    }
+
+    @Test
+    void deliverQueuedAsyncKeepsGoingAfterOneItemFails() {
+        when(recipientResolver.resolve("user-1", NotificationChannel.EMAIL)).thenReturn("a@b.c");
+        emailSenderReturns(ChannelSender.DeliveryResult.ok("ext-1"));
+        when(dispatchService.recordSent(any())).thenThrow(new IllegalStateException("database down"));
+
+        orchestrator(emailSender).deliverQueuedAsync(List.of(
+                pending("noti-1", NotificationChannel.EMAIL),
+                pending("noti-2", NotificationChannel.EMAIL)));
+
+        // The failure of the first item must not abort the batch.
+        verify(emailSender, times(2)).send(any(ChannelSender.DeliveryRequest.class));
     }
 
     @Test
@@ -155,19 +203,20 @@ class NotificationDeliveryOrchestratorTest {
     }
 
     @Test
-    void unresolvedPreviousAttemptIsNotSentAgain() {
+    void unresolvedPreviousAttemptIsNotSentAgainNorMarkedFailed() {
         when(dispatchService.prepareByEvent(any())).thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
         when(recipientResolver.resolve("user-1", NotificationChannel.EMAIL)).thenReturn("a@b.c");
         when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
         when(deliveryAttemptPort.begin("noti-1", NotificationChannel.EMAIL)).thenReturn(
                 new DeliveryAttemptPort.Attempt("attempt-1", DeliveryAttemptPort.Status.STARTED, false));
-        when(dispatchService.recordDeliveryUnknown(any(), any()))
-                .thenReturn(pending("noti-1", NotificationChannel.EMAIL));
 
-        orchestrator(emailSender).sendByEvent(byEvent());
+        var delivered = orchestrator(emailSender).sendByEvent(byEvent());
 
+        assertThat(delivered).hasSize(1);
+        assertThat(delivered.getFirst().getStatus()).isEqualTo(NotificationStatus.PENDING);
         verify(emailSender, never()).send(any());
-        verify(dispatchService).recordDeliveryUnknown(any(), any());
+        verify(dispatchService, never()).recordDeliveryUnknown(any(), any());
+        verify(dispatchService, never()).recordFailed(any());
     }
 
     @Test
@@ -264,5 +313,138 @@ class NotificationDeliveryOrchestratorTest {
         when(dispatchService.findRetryable(10)).thenReturn(List.of());
 
         assertThat(orchestrator().retryPending(10)).isZero();
+    }
+
+    @Test
+    void pushFanOutSendsToEveryActiveDeviceToken() {
+        ChannelSender pushSender = Mockito.mock(ChannelSender.class);
+        when(pushSender.channel()).thenReturn(NotificationChannel.PUSH);
+        when(pushSender.send(any())).thenReturn(ChannelSender.DeliveryResult.ok("push-1"));
+        when(dispatchService.prepareByEvent(any())).thenReturn(List.of(pending("noti-1", NotificationChannel.PUSH)));
+        when(recipientResolver.resolveAll("user-1", NotificationChannel.PUSH))
+                .thenReturn(List.of("token-a", "token-b"));
+        when(dispatchService.recordSent(any())).thenReturn(sent("noti-1"));
+
+        orchestrator(pushSender).sendByEvent(new NotificationCommands.SendByEvent(
+                "user-1", "chat.message-received", NotificationCategory.CHAT,
+                List.of(NotificationChannel.PUSH), null, null, Map.of()));
+
+        ArgumentCaptor<ChannelSender.DeliveryRequest> captor =
+                ArgumentCaptor.forClass(ChannelSender.DeliveryRequest.class);
+        verify(pushSender, Mockito.times(2)).send(captor.capture());
+        assertThat(captor.getAllValues()).extracting(ChannelSender.DeliveryRequest::to)
+                .containsExactly("token-a", "token-b");
+        verify(dispatchService).recordSent(any());
+    }
+
+    @Test
+    void rateLimitedNotificationStaysPendingWithoutCallingProvider() {
+        when(rateLimitPolicy.enabled()).thenReturn(true);
+        when(rateLimitPolicy.limitPerMinute(NotificationChannel.EMAIL)).thenReturn(10);
+        when(rateLimiter.allow("notification:rate-limit", "EMAIL", 10, 60)).thenReturn(false);
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
+        when(recipientResolver.resolveAll("user-1", NotificationChannel.EMAIL))
+                .thenReturn(List.of("a@b.c"));
+
+        Notification result = orchestrator(emailSender).sendByEvent(byEvent()).getFirst();
+
+        assertThat(result.getStatus()).isEqualTo(NotificationStatus.PENDING);
+        verify(emailSender, never()).send(any());
+        verify(dispatchService, never()).recordSent(any());
+        verify(dispatchService, never()).recordFailed(any());
+    }
+
+    @Test
+    void anEmptyRecipientListFallsBackToTheSingleRecipient() {
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
+        when(recipientResolver.resolveAll("user-1", NotificationChannel.EMAIL))
+                .thenReturn(List.of());
+        when(recipientResolver.resolve("user-1", NotificationChannel.EMAIL)).thenReturn("a@b.c");
+        emailSenderReturns(ChannelSender.DeliveryResult.ok("ext-1"));
+        when(dispatchService.recordSent(any())).thenReturn(sent("noti-1"));
+
+        orchestrator(emailSender).sendByEvent(byEvent());
+
+        verify(emailSender).send(any(ChannelSender.DeliveryRequest.class));
+    }
+
+    @Test
+    void aNullRecipientListFallsBackToTheSingleRecipient() {
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
+        when(recipientResolver.resolveAll("user-1", NotificationChannel.EMAIL))
+                .thenReturn(null);
+        when(recipientResolver.resolve("user-1", NotificationChannel.EMAIL)).thenReturn("a@b.c");
+        emailSenderReturns(ChannelSender.DeliveryResult.ok("ext-1"));
+        when(dispatchService.recordSent(any())).thenReturn(sent("noti-1"));
+
+        orchestrator(emailSender).sendByEvent(byEvent());
+
+        verify(emailSender).send(any(ChannelSender.DeliveryRequest.class));
+    }
+
+    @Test
+    void enqueueDirectByEventDelegatesToTheDispatcher() {
+        Notification prepared = pending("noti-1", NotificationChannel.EMAIL);
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareDirect(any())).thenReturn(prepared);
+
+        Notification result = orchestrator(emailSender).enqueueDirectByEvent(
+                new NotificationCommands.SendDirectByEvent("user-1", "identity.email-otp",
+                        NotificationCategory.SECURITY, NotificationChannel.EMAIL, "a@b.c", null, null,
+                        Map.of()));
+
+        assertThat(result).isSameAs(prepared);
+        verify(emailSender, never()).send(any(ChannelSender.DeliveryRequest.class));
+    }
+
+    @Test
+    void deliverQueuedAsyncIgnoresNullAndEmptyBatches() {
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+
+        orchestrator(emailSender).deliverQueuedAsync(null);
+        orchestrator(emailSender).deliverQueuedAsync(List.of());
+
+        verify(dispatchService, never()).recordSent(any());
+    }
+
+    @Test
+    void anAttemptThatAlreadySucceededRecordsSentWithoutCallingTheProvider() {
+        when(deliveryAttemptPort.begin(any(), any())).thenReturn(new DeliveryAttemptPort.Attempt(
+                "attempt-1", DeliveryAttemptPort.Status.SUCCEEDED, true));
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
+        when(recipientResolver.resolveAll("user-1", NotificationChannel.EMAIL))
+                .thenReturn(List.of("a@b.c"));
+        when(dispatchService.recordSent(any())).thenReturn(sent("noti-1"));
+
+        orchestrator(emailSender).sendByEvent(byEvent());
+
+        verify(emailSender, never()).send(any(ChannelSender.DeliveryRequest.class));
+        verify(dispatchService).recordSent(any());
+    }
+
+    @Test
+    void providersWithoutARateLimitNeverLimitDelivery() {
+        when(rateLimitPolicy.enabled()).thenReturn(true);
+        when(rateLimitPolicy.limitPerMinute(NotificationChannel.EMAIL)).thenReturn(0);
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-1", NotificationChannel.EMAIL)));
+        when(recipientResolver.resolveAll("user-1", NotificationChannel.EMAIL))
+                .thenReturn(List.of("a@b.c"));
+        emailSenderReturns(ChannelSender.DeliveryResult.ok("ext-1"));
+        when(dispatchService.recordSent(any())).thenReturn(sent("noti-1"));
+
+        orchestrator(emailSender).sendByEvent(byEvent());
+
+        verify(rateLimiter, never()).allow(any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
     }
 }

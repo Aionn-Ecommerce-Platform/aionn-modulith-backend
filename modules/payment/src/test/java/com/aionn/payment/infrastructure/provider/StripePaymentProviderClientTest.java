@@ -1,7 +1,8 @@
 package com.aionn.payment.infrastructure.provider;
 
 import com.aionn.payment.application.port.out.PaymentProviderClient;
-import com.aionn.sharedkernel.integration.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.PlatformCommissionQueryPort;
 import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import com.aionn.payment.infrastructure.provider.config.StripeProperties;
 import com.stripe.model.Event;
@@ -35,13 +36,15 @@ class StripePaymentProviderClientTest {
     private StripeProperties properties;
     @Mock
     private MerchantQueryPort merchantQueryPort;
+    @Mock
+    private PlatformCommissionQueryPort platformCommissionQueryPort;
 
     private StripePaymentProviderClient client;
 
     @BeforeEach
     void setUp() {
         lenient().when(properties.apiKey()).thenReturn("sk_test_123");
-        client = new StripePaymentProviderClient(properties, merchantQueryPort);
+        client = new StripePaymentProviderClient(properties, merchantQueryPort, platformCommissionQueryPort);
     }
 
     @Test

@@ -7,17 +7,16 @@ import com.aionn.inventory.domain.valueobject.WarehouseStatus;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 class WarehouseTest {
 
     private static final String WH_ID = "WH_1";
     private static final String MERCHANT = "M_1";
-    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private static final Clock FIXED_CLOCK = FIXED;
 
     @Test
     void createSetsActiveStatusAndEmitsEvent() {
@@ -75,6 +74,17 @@ class WarehouseTest {
         Warehouse w = Warehouse.create(WH_ID, MERCHANT, "addr", 1, FIXED_CLOCK);
 
         assertThatThrownBy(() -> w.changeStatus(WarehouseStatus.SUSPENDED, FIXED_CLOCK))
+                .isInstanceOf(InventoryException.class)
+                .extracting("errorCode")
+                .isEqualTo(InventoryErrorCode.WAREHOUSE_INVALID_TRANSITION.getCode());
+    }
+
+    @Test
+    void changeStatusCannotReactivateSuspendedWarehouse() {
+        Warehouse w = Warehouse.create(WH_ID, MERCHANT, "addr", 1, FIXED_CLOCK);
+        w.suspend("admin", "fraud", FIXED_CLOCK);
+
+        assertThatThrownBy(() -> w.changeStatus(WarehouseStatus.ACTIVE, FIXED_CLOCK))
                 .isInstanceOf(InventoryException.class)
                 .extracting("errorCode")
                 .isEqualTo(InventoryErrorCode.WAREHOUSE_INVALID_TRANSITION.getCode());

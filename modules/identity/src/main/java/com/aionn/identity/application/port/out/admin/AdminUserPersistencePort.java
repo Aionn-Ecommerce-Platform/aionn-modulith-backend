@@ -14,5 +14,6 @@ public interface AdminUserPersistencePort {
 
     IdentityUser save(IdentityUser user);
 
-    PageResult<IdentityUser> findUsersWithFilters(UserStatus status, UserRole role, OffsetPagination pagination);
+    PageResult<IdentityUser> findUsersWithFilters(UserStatus status, UserRole role, String search,
+            OffsetPagination pagination);
 }

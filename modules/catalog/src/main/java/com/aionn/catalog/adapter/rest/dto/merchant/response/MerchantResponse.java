@@ -10,6 +10,11 @@ public record MerchantResponse(
         String description,
         String provinceCode,
         String provinceName,
+        String businessType,
+        String taxCode,
+        String pickupAddress,
+        String contactPhone,
+        Instant sellerTermsAcceptedAt,
         String status,
         Instant createdAt,
         Instant updatedAt) {

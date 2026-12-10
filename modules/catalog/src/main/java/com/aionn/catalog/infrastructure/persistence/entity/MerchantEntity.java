@@ -1,5 +1,7 @@
 package com.aionn.catalog.infrastructure.persistence.entity;
 
+import jakarta.persistence.Version;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -50,11 +52,23 @@ public class MerchantEntity {
     @Column(name = "province_name", length = 100)
     private String provinceName;
 
+    @Column(name = "business_type", length = 20)
+    private String businessType;
+
+    @Column(name = "tax_code", length = 50)
+    private String taxCode;
+
+    @Column(name = "pickup_address", columnDefinition = "TEXT")
+    private String pickupAddress;
+
+    @Column(name = "contact_phone", length = 30)
+    private String contactPhone;
+
+    @Column(name = "seller_terms_accepted_at")
+    private Instant sellerTermsAcceptedAt;
+
     @Column(name = "status", length = 20, nullable = false)
     private String status;
-
-    @Column(name = "commission_rate", nullable = false, precision = 5, scale = 4)
-    private java.math.BigDecimal commissionRate;
 
     @Column(name = "stripe_account_id", length = 100)
     private String stripeAccountId;
@@ -73,7 +87,7 @@ public class MerchantEntity {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    @jakarta.persistence.Version
+    @Version
     @Column(name = "version", nullable = false)
     private long version;
 }

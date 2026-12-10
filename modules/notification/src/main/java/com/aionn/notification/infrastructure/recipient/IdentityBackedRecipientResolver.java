@@ -6,7 +6,7 @@ import com.aionn.notification.domain.exception.NotificationErrorCode;
 import com.aionn.notification.domain.exception.NotificationException;
 import com.aionn.notification.domain.model.DeviceToken;
 import com.aionn.notification.domain.valueobject.NotificationChannel;
-import com.aionn.sharedkernel.integration.port.identity.RecipientResolverPort;
+import com.aionn.contracts.port.identity.RecipientResolverPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +17,7 @@ import java.util.List;
 public class IdentityBackedRecipientResolver implements RecipientResolver {
 
     private final RecipientResolverPort identityResolver;
-    private final DeviceTokenPersistencePort deviceTokenRepository;
+    private final DeviceTokenPersistencePort deviceTokenPersistencePort;
 
     @Override
     public String resolve(String userId, NotificationChannel channel) {
@@ -27,8 +27,21 @@ public class IdentityBackedRecipientResolver implements RecipientResolver {
         };
     }
 
+    @Override
+    public List<String> resolveAll(String userId, NotificationChannel channel) {
+        if (channel != NotificationChannel.PUSH) {
+            return List.of(resolve(userId, channel));
+        }
+        List<DeviceToken> tokens = deviceTokenPersistencePort.findActiveByUserId(userId);
+        if (tokens.isEmpty()) {
+            throw new NotificationException(NotificationErrorCode.DEVICE_TOKEN_NOT_FOUND,
+                    "No active device token registered for user " + userId);
+        }
+        return tokens.stream().map(DeviceToken::getDeviceToken).distinct().toList();
+    }
+
     private String firstActiveDeviceToken(String userId) {
-        List<DeviceToken> tokens = deviceTokenRepository.findActiveByUserId(userId);
+        List<DeviceToken> tokens = deviceTokenPersistencePort.findActiveByUserId(userId);
         if (tokens.isEmpty()) {
             throw new NotificationException(NotificationErrorCode.DEVICE_TOKEN_NOT_FOUND,
                     "No active device token registered for user " + userId);

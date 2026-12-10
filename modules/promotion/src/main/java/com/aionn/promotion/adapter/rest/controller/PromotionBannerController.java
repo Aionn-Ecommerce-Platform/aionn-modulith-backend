@@ -1,7 +1,7 @@
 package com.aionn.promotion.adapter.rest.controller;
 
-import com.aionn.promotion.adapter.rest.dto.banner.CreateBannerRequest;
-import com.aionn.promotion.adapter.rest.dto.banner.UpdateBannerRequest;
+import com.aionn.promotion.adapter.rest.dto.banner.request.CreateBannerRequest;
+import com.aionn.promotion.adapter.rest.dto.banner.request.UpdateBannerRequest;
 import com.aionn.promotion.adapter.rest.dto.banner.response.PromotionBannerResponse;
 import com.aionn.promotion.adapter.rest.mapper.banner.PromotionBannerDtoMapper;
 import com.aionn.promotion.application.port.in.banner.CreateBannerInputPort;
@@ -10,8 +10,8 @@ import com.aionn.promotion.application.port.in.banner.GetBannerInputPort;
 import com.aionn.promotion.application.port.in.banner.ListActiveBannersInputPort;
 import com.aionn.promotion.application.port.in.banner.ListAllBannersInputPort;
 import com.aionn.promotion.application.port.in.banner.UpdateBannerInputPort;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
-import com.aionn.sharedkernel.adapter.web.response.PageMetadata;
+import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

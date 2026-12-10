@@ -1,5 +1,8 @@
 package com.aionn.catalog.infrastructure.persistence.mapper;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import com.aionn.catalog.domain.model.Product;
 import com.aionn.catalog.domain.model.ProductVariant;
 import com.aionn.catalog.domain.valueobject.ProductStatus;
@@ -39,20 +42,24 @@ public interface ProductDomainMapper {
                         .price(Optional.ofNullable(variant.price()).map(Money::amount).orElse(null))
                         .originalPrice(Optional.ofNullable(variant.originalPrice()).map(Money::amount).orElse(null))
                         .currency(Optional.ofNullable(variant.price()).map(Money::currency).orElse(null))
+                        .weightGram(Optional.ofNullable(variant.parcel()).map(ProductVariant.ParcelDimensions::weightGram).orElse(null))
+                        .lengthCm(Optional.ofNullable(variant.parcel()).map(ProductVariant.ParcelDimensions::lengthCm).orElse(null))
+                        .widthCm(Optional.ofNullable(variant.parcel()).map(ProductVariant.ParcelDimensions::widthCm).orElse(null))
+                        .heightCm(Optional.ofNullable(variant.parcel()).map(ProductVariant.ParcelDimensions::heightCm).orElse(null))
                         .build();
                 variantEntities.add(ve);
             }
         }
         entity.setVariants(variantEntities);
 
-        java.util.Set<ProductTranslationEntity> translationEntities = new java.util.LinkedHashSet<>();
+        Set<ProductTranslationEntity> translationEntities = new LinkedHashSet<>();
         if (product.translations() != null) {
             for (Product.Translation trans : product.translations()) {
                 ProductTranslationEntity te = ProductTranslationEntity.builder()
                         .id(new ProductTranslationEntity.ProductTranslationId(product.getProductId(), trans.locale()))
                         .product(entity)
                         .name(trans.name())
-                        .aiDescription(trans.aiDescription())
+                        .description(trans.description())
                         .build();
                 translationEntities.add(te);
             }
@@ -63,6 +70,7 @@ public interface ProductDomainMapper {
     }
 
     @Mapping(target = "status", ignore = true)
+    @Mapping(target = "slug", ignore = true)
     @Mapping(target = "variants", ignore = true)
     @Mapping(target = "translations", ignore = true)
     Product toDomainBasic(ProductEntity entity);
@@ -80,21 +88,29 @@ public interface ProductDomainMapper {
                 Money originalPrice = ve.getOriginalPrice() != null && ve.getCurrency() != null
                         ? Money.of(ve.getOriginalPrice(), ve.getCurrency())
                         : null;
+                ProductVariant.ParcelDimensions parcel =
+                        ve.getWeightGram() != null || ve.getLengthCm() != null
+                                || ve.getWidthCm() != null || ve.getHeightCm() != null
+                        ? new ProductVariant.ParcelDimensions(
+                                ve.getWeightGram(), ve.getLengthCm(), ve.getWidthCm(), ve.getHeightCm())
+                        : null;
                 variants.add(new ProductVariant(ve.getSkuId(),
                         ve.getAttributeValues() != null ? ve.getAttributeValues() : Map.of(),
                         price,
-                        originalPrice));
+                        originalPrice,
+                        parcel));
             }
         }
 
         List<Product.Translation> translations = new ArrayList<>();
         if (entity.getTranslations() != null) {
             for (ProductTranslationEntity te : entity.getTranslations()) {
-                translations.add(new Product.Translation(te.getId().getLocale(), te.getName(), te.getAiDescription()));
+                translations.add(new Product.Translation(te.getId().getLocale(), te.getName(),
+                        te.getDescription()));
             }
         }
 
-        return new Product(
+        Product product = new Product(
                 base.getProductId(),
                 base.getMerchantId(),
                 base.getName(),
@@ -105,12 +121,18 @@ public interface ProductDomainMapper {
                 base.collectionIds() != null ? base.collectionIds() : List.of(),
                 base.attributes() != null ? base.attributes() : Map.of(),
                 variants,
-                base.getAiDescription(),
+                base.getDescription(),
                 entity.getStatus() != null ? ProductStatus.valueOf(entity.getStatus()) : null,
                 base.getCreatedAt(),
                 base.getUpdatedAt(),
                 entity.getVersion(),
-                translations);
+                translations,
+                entity.getDeletedFromStatus() != null
+                        ? ProductStatus.valueOf(entity.getDeletedFromStatus())
+                        : null,
+                entity.getDeletedAt());
+        product.attachSlug(entity.getSlug());
+        return product;
     }
 }
 

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -62,14 +62,18 @@ class AdminPayoutControllerWebTest {
         MerchantPayoutResult result = new MerchantPayoutResult("p-1", "m-1", new BigDecimal("100.00"), "VND", "PENDING", "VCB", "123", "Name", null, null, Instant.now(), null, null, null);
         PayoutResponse response = new PayoutResponse("p-1", "m-1", new BigDecimal("100.00"), "VND", "PENDING", "VCB", "123", "Name", null, null, Instant.now(), null, null, null);
 
-        when(listPayoutsByStatusInputPort.execute("PENDING", 100)).thenReturn(List.of(result));
+        when(listPayoutsByStatusInputPort.executePaged("PENDING", null, 0, 20))
+                .thenReturn(new com.aionn.payment.application.dto.common.PageResult<>(
+                        List.of(result), 0, 20, 1));
         when(payoutDtoMapper.toResponses(List.of(result))).thenReturn(List.of(response));
 
         mockMvc.perform(get("/api/v1/admin/payouts")
                         .param("status", "PENDING")
-                        .param("limit", "100"))
+                        .param("page", "0")
+                        .param("size", "20"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].payoutId").value("p-1"));
+                .andExpect(jsonPath("$.data[0].payoutId").value("p-1"))
+                .andExpect(jsonPath("$.paging.totalElements").value(1));
     }
 
     @Test

@@ -20,4 +20,6 @@ public interface StockTransferDtoMapper {
     CancelTransferCommand toCancelTransferCommand(String ownerId, String transferId, CancelTransferRequest request);
 
     StockTransferResponse toResponse(StockTransferResult result);
+
+    java.util.List<StockTransferResponse> toResponses(java.util.List<StockTransferResult> results);
 }

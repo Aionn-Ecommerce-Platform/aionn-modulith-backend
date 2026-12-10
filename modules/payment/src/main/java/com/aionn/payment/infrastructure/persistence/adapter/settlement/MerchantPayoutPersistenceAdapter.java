@@ -29,6 +29,11 @@ public class MerchantPayoutPersistenceAdapter implements MerchantPayoutPersisten
     }
 
     @Override
+    public Optional<MerchantPayout> findByIdForUpdate(String payoutId) {
+        return jpa.findByIdForUpdate(payoutId).map(this::toDomain);
+    }
+
+    @Override
     public List<MerchantPayout> findByMerchant(String merchantId, int limit) {
         return jpa.findByMerchantIdOrderByRequestedAtDesc(merchantId,
                 PageRequest.of(0, Math.max(1, limit))).stream()
@@ -40,6 +45,35 @@ public class MerchantPayoutPersistenceAdapter implements MerchantPayoutPersisten
         return jpa.findByStatusOrderByRequestedAtAsc(status.name(),
                 PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(this::toDomain).toList();
+    }
+
+    @Override
+    public List<MerchantPayout> findByStatus(PayoutStatus status, int page, int size) {
+        return jpa.findByStatusOrderByRequestedAtAsc(status.name(),
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(this::toDomain).toList();
+    }
+
+    @Override
+    public long countByStatus(PayoutStatus status) {
+        return jpa.countByStatus(status.name());
+    }
+
+    @Override
+    public List<MerchantPayout> search(String status, String search, int page, int size) {
+        return jpa.search(status == null ? "" : status, search == null ? "" : search,
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(this::toDomain).toList();
+    }
+
+    @Override
+    public long countSearch(String status, String search) {
+        return jpa.countSearch(status == null ? "" : status, search == null ? "" : search);
+    }
+
+    @Override
+    public long countAll() {
+        return jpa.count();
     }
 
     private MerchantPayoutEntity toEntity(MerchantPayout p) {

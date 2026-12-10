@@ -1,6 +1,5 @@
 package com.aionn.shipping.domain.event;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 
 public final class ShipmentEvents {
@@ -92,16 +91,6 @@ public final class ShipmentEvents {
             String issueType,
             String resolution,
             Instant resolvedAt,
-            Instant occurredAt) implements ShippingEvent {
-    }
-
-    public record ShippingRateConfigured(
-            String rateId,
-            String zoneCode,
-            BigDecimal baseFee,
-            String currency,
-            String condition,
-            Instant configuredAt,
             Instant occurredAt) implements ShippingEvent {
     }
 }

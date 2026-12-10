@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ListShipmentsByOrderUseCase implements ListShipmentsByOrderInputPort {
 
+    private static final String RETURN_TYPE = "RETURN";
+
     private final ShipmentService shipmentService;
     private final ShipmentResultMapper shipmentResultMapper;
 
@@ -20,6 +22,8 @@ public class ListShipmentsByOrderUseCase implements ListShipmentsByOrderInputPor
     @Transactional(readOnly = true)
     public List<ShipmentResult> execute(String orderId, String requesterUserId) {
         return shipmentService.findByOrderId(orderId, requesterUserId).stream()
+                // Returns have their own tracking list; keep order views outbound-only.
+                .filter(shipment -> !RETURN_TYPE.equals(shipment.getType().name()))
                 .map(shipmentResultMapper::toResult)
                 .toList();
     }

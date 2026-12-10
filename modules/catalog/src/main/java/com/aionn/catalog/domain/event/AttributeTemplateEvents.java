@@ -21,4 +21,10 @@ public final class AttributeTemplateEvents {
             boolean isFilterable,
             Instant occurredAt) implements CatalogEvent {
     }
+
+    public record AttributesAdded(
+            String templateId,
+            List<String> attributes,
+            Instant occurredAt) implements CatalogEvent {
+    }
 }

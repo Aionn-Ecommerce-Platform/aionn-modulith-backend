@@ -1,20 +1,25 @@
 package com.aionn.inventory.adapter.rest.controller;
 
+import com.aionn.inventory.adapter.rest.mapper.reservation.StockReservationDtoMapper;
+
+import org.mapstruct.factory.Mappers;
+
 import com.aionn.inventory.adapter.rest.dto.reservation.request.ReleaseReservationRequest;
 import com.aionn.inventory.adapter.rest.dto.reservation.request.ReserveStockRequest;
 import com.aionn.inventory.adapter.rest.exception.InventoryExceptionHandler;
-import com.aionn.inventory.adapter.rest.mapper.reservation.StockReservationDtoMapperImpl;
 import com.aionn.inventory.application.dto.reservation.command.CommitReservationCommand;
 import com.aionn.inventory.application.dto.reservation.command.ReleaseReservationCommand;
 import com.aionn.inventory.application.dto.reservation.command.ReserveStockCommand;
 import com.aionn.inventory.application.dto.reservation.result.ReservationResult;
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.port.in.reservation.CommitReservationInputPort;
 import com.aionn.inventory.application.port.in.reservation.GetReservationInputPort;
+import com.aionn.inventory.application.port.in.reservation.ListReservationsInputPort;
 import com.aionn.inventory.application.port.in.reservation.ReleaseReservationInputPort;
 import com.aionn.inventory.application.port.in.reservation.ReserveStockInputPort;
 import com.aionn.inventory.domain.exception.InventoryErrorCode;
 import com.aionn.inventory.domain.exception.InventoryException;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +33,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -44,6 +50,7 @@ class StockReservationControllerWebTest {
     @Mock private CommitReservationInputPort commitReservationInputPort;
     @Mock private ReleaseReservationInputPort releaseReservationInputPort;
     @Mock private GetReservationInputPort getReservationInputPort;
+    @Mock private ListReservationsInputPort listReservationsInputPort;
 
     private MockMvc mockMvc;
     private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -55,7 +62,8 @@ class StockReservationControllerWebTest {
                 commitReservationInputPort,
                 releaseReservationInputPort,
                 getReservationInputPort,
-                new StockReservationDtoMapperImpl()
+                listReservationsInputPort,
+                Mappers.getMapper(StockReservationDtoMapper.class)
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new InventoryExceptionHandler())
@@ -103,6 +111,22 @@ class StockReservationControllerWebTest {
                 .andExpect(jsonPath("$.data.status").value("RELEASED"));
 
         verify(releaseReservationInputPort).execute(any(ReleaseReservationCommand.class));
+    }
+
+    @Test
+    void listReturnsPagedReservations() throws Exception {
+        when(listReservationsInputPort.execute(any(), any(), any()))
+                .thenReturn(new PageResult<>(
+                        List.of(sampleResult("R_1", "RESERVED")), 0, 20, 1, 1));
+
+        mockMvc.perform(get("/api/v1/inventory/reservations")
+                .param("page", "0")
+                .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].reservationId").value("R_1"))
+                .andExpect(jsonPath("$.paging.totalElements").value(1));
+
+        verify(listReservationsInputPort).execute(any(), any(), any());
     }
 
     @Test

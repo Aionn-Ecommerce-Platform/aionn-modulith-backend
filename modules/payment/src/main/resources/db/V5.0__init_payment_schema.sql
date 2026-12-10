@@ -83,12 +83,14 @@ CREATE TABLE merchant_balances (
     currency     VARCHAR(3)    NOT NULL,
     pending      NUMERIC(18,2) NOT NULL DEFAULT 0,
     available    NUMERIC(18,2) NOT NULL DEFAULT 0,
+    receivable   NUMERIC(18,2) NOT NULL DEFAULT 0,
     version      BIGINT        NOT NULL DEFAULT 0,
     created_at   TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     updated_at   TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     PRIMARY KEY (merchant_id, currency),
     CONSTRAINT chk_balances_pending_nonneg CHECK (pending >= 0),
-    CONSTRAINT chk_balances_available_nonneg CHECK (available >= 0)
+    CONSTRAINT chk_balances_available_nonneg CHECK (available >= 0),
+    CONSTRAINT chk_merchant_balance_receivable_non_negative CHECK (receivable >= 0)
 );
 CREATE INDEX idx_merchant_balances_merchant ON merchant_balances(merchant_id);
 
@@ -109,7 +111,7 @@ CREATE TABLE merchant_payouts (
     failure_reason    TEXT,
     version           BIGINT      NOT NULL DEFAULT 0,
     CONSTRAINT chk_payouts_amount_pos CHECK (amount > 0),
-    CONSTRAINT chk_payouts_status CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED'))
+    CONSTRAINT chk_payouts_status CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED','CANCELLED'))
 );
 CREATE INDEX idx_payouts_merchant_status ON merchant_payouts(merchant_id, status);
 CREATE INDEX idx_payouts_status_requested ON merchant_payouts(status, requested_at);
@@ -124,11 +126,40 @@ CREATE TABLE settlement_ledger (
     gross       NUMERIC(18,2) NOT NULL,
     commission  NUMERIC(18,2) NOT NULL DEFAULT 0,
     net         NUMERIC(18,2) NOT NULL,
+    pending_delta     NUMERIC(18,2) NOT NULL DEFAULT 0,
+    available_delta   NUMERIC(18,2) NOT NULL DEFAULT 0,
+    receivable_delta  NUMERIC(18,2) NOT NULL DEFAULT 0,
     currency    VARCHAR(3)  NOT NULL,
     note        TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_ledger_kind CHECK (kind IN ('SALE','MOVE_AVAILABLE','REVERSAL','REFUND','PAYOUT_DEBIT','PAYOUT_REVERSAL'))
+    CONSTRAINT chk_ledger_kind CHECK (kind IN (
+        'SALE', 'MOVE_AVAILABLE', 'REVERSAL', 'REFUND',
+        'PAYOUT_DEBIT', 'PAYOUT_REVERSAL', 'BALANCE_BASELINE'
+    ))
 );
 CREATE INDEX idx_settlement_ledger_merchant ON settlement_ledger(merchant_id, created_at);
 CREATE INDEX idx_settlement_ledger_order ON settlement_ledger(order_id);
 CREATE INDEX idx_settlement_ledger_payout ON settlement_ledger(payout_id);
+
+CREATE TABLE cod_reconciliations (
+    cod_id           VARCHAR(50) PRIMARY KEY,
+    order_id         VARCHAR(50) NOT NULL UNIQUE,
+    shipment_id      VARCHAR(50),
+    merchant_id      VARCHAR(50) NOT NULL,
+    tracking_code    VARCHAR(100),
+    expected_amount  NUMERIC(18,2) NOT NULL,
+    collected_amount NUMERIC(18,2),
+    carrier_fee      NUMERIC(18,2),
+    net_amount       NUMERIC(18,2),
+    currency         VARCHAR(3) NOT NULL,
+    status           VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    remittance_ref   VARCHAR(100),
+    note             TEXT,
+    remitted_at      TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    version          BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT chk_cod_status CHECK (status IN ('PENDING','REMITTED','MISMATCH'))
+);
+CREATE INDEX idx_cod_reconciliations_status ON cod_reconciliations(status);
+CREATE INDEX idx_cod_reconciliations_merchant ON cod_reconciliations(merchant_id);

@@ -1,10 +1,15 @@
 package com.aionn.catalog.infrastructure.integration;
+
+import com.aionn.catalog.domain.model.ProductVariant;
+
 import com.aionn.catalog.infrastructure.integration.catalog.CatalogQueryAdapter;
 
+import com.aionn.catalog.application.port.out.merchant.MerchantPersistencePort;
 import com.aionn.catalog.application.port.out.product.ProductPersistencePort;
+import com.aionn.catalog.domain.model.Merchant;
 import com.aionn.catalog.domain.model.Product;
 import com.aionn.sharedkernel.domain.vo.Money;
-import com.aionn.sharedkernel.integration.port.catalog.CatalogQueryPort;
+import com.aionn.contracts.port.catalog.CatalogQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,6 +23,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class CatalogQueryAdapterTest {
@@ -25,25 +31,40 @@ class CatalogQueryAdapterTest {
     private static final String PRODUCT_ID = "01HZPRD0000000000000000001";
     private static final String MERCHANT_ID = "01HZMER0000000000000000001";
     private static final String ADMIN_ID = "01HZADM0000000000000000001";
+    private static final ProductVariant.ParcelDimensions TEST_PARCEL = new ProductVariant.ParcelDimensions(500, BigDecimal.valueOf(15), BigDecimal.valueOf(10), BigDecimal.valueOf(5));
 
     @Mock
-    private ProductPersistencePort productRepository;
+    private ProductPersistencePort productPersistencePort;
+    @Mock
+    private MerchantPersistencePort merchantPersistencePort;
 
     @InjectMocks
     private CatalogQueryAdapter adapter;
 
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        Merchant merchant = Merchant.register(MERCHANT_ID, "owner-1", "Acme", FIXED);
+        merchant.activate(ADMIN_ID, "test", FIXED);
+        org.mockito.Mockito.lenient().when(merchantPersistencePort.findById(MERCHANT_ID))
+                .thenReturn(Optional.of(merchant));
+    }
+
     private Product publishedProduct() {
-        Product product = Product.create(PRODUCT_ID, MERCHANT_ID, "Widget", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        product.categorize(List.of("01HZCAT0000000000000000001"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        product.defineVariant("sku-1", Map.of("color", "red"), Money.of(new BigDecimal("100"), "VND"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        product.publish(ADMIN_ID, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Product product = Product.create(PRODUCT_ID, MERCHANT_ID, "Widget", FIXED);
+        product.categorize(List.of("01HZCAT0000000000000000001"), FIXED);
+        product.defineVariant("sku-1", Map.of("color", "red"), Money.of(new BigDecimal("100"), "VND"), TEST_PARCEL, FIXED);
+        product.publish(ADMIN_ID, FIXED);
         product.pullEvents();
         return product;
     }
 
     @Test
     void searchReturnsViewsWithinPriceRange() {
-        when(productRepository.searchPublished("widget", 10, 0)).thenReturn(List.of(publishedProduct()));
+        // Price bounds are pushed into the persistence query (cheapest-variant
+        // window) so offset paging runs on an already-filtered set. The adapter
+        // over-fetches limit+1 as the next-page signal.
+        when(productPersistencePort.searchPublished("widget", new BigDecimal("50"), new BigDecimal("150"), 11, 0))
+                .thenReturn(List.of(publishedProduct()));
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria("widget", 10,
@@ -56,7 +77,10 @@ class CatalogQueryAdapterTest {
 
     @Test
     void searchExcludesProductsOutsidePriceRange() {
-        when(productRepository.searchPublished("widget", 10, 0)).thenReturn(List.of(publishedProduct()));
+        // Exclusion is enforced by the SQL price predicate; an out-of-window query
+        // returns nothing to map.
+        when(productPersistencePort.searchPublished("widget", new BigDecimal("200"), new BigDecimal("300"), 11, 0))
+                .thenReturn(List.of());
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria("widget", 10,
@@ -67,7 +91,7 @@ class CatalogQueryAdapterTest {
 
     @Test
     void findByProductOrSkuIdResolvesByProductId() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
 
         Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
 
@@ -77,8 +101,8 @@ class CatalogQueryAdapterTest {
 
     @Test
     void findByProductOrSkuIdFallsBackToSkuLookup() {
-        when(productRepository.findById("sku-1")).thenReturn(Optional.empty());
-        when(productRepository.findAllBySkuIds(List.of("sku-1"))).thenReturn(List.of(publishedProduct()));
+        when(productPersistencePort.findById("sku-1")).thenReturn(Optional.empty());
+        when(productPersistencePort.findAllBySkuIds(List.of("sku-1"))).thenReturn(List.of(publishedProduct()));
 
         Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId("sku-1");
 
@@ -87,9 +111,9 @@ class CatalogQueryAdapterTest {
 
     @Test
     void lookupReportsNotFoundIds() {
-        when(productRepository.findAllBySkuIds(List.of("sku-1", "missing")))
+        when(productPersistencePort.findAllBySkuIds(List.of("sku-1", "missing")))
                 .thenReturn(List.of(publishedProduct()));
-        when(productRepository.findById("missing")).thenReturn(Optional.empty());
+        when(productPersistencePort.findById("missing")).thenReturn(Optional.empty());
 
         CatalogQueryPort.LookupResult result = adapter.lookupByProductOrSkuIds(List.of("sku-1", "missing"));
 
@@ -99,7 +123,8 @@ class CatalogQueryAdapterTest {
 
     @Test
     void searchWithoutPriceBoundsReturnsAll() {
-        when(productRepository.searchPublished("widget", 10, 0)).thenReturn(List.of(publishedProduct()));
+        when(productPersistencePort.searchPublished("widget", null, null, 11, 0))
+                .thenReturn(List.of(publishedProduct()));
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria("widget", 10, null, null));
@@ -111,9 +136,9 @@ class CatalogQueryAdapterTest {
     @Test
     void searchExcludesTakenDownProducts() {
         Product takenDown = publishedProduct();
-        takenDown.emergencyTakedown(ADMIN_ID, "abuse", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        takenDown.emergencyTakedown(ADMIN_ID, "abuse", FIXED);
         takenDown.pullEvents();
-        when(productRepository.searchPublished("widget", 10, 0)).thenReturn(List.of(takenDown));
+        when(productPersistencePort.searchPublished("widget", null, null, 11, 0)).thenReturn(List.of(takenDown));
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria("widget", 10, null, null));
@@ -124,8 +149,8 @@ class CatalogQueryAdapterTest {
     @Test
     void lookupResolvesByProductIdWhenNotSku() {
         Product product = publishedProduct();
-        when(productRepository.findAllBySkuIds(List.of(PRODUCT_ID))).thenReturn(List.of());
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+        when(productPersistencePort.findAllBySkuIds(List.of(PRODUCT_ID))).thenReturn(List.of());
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
         CatalogQueryPort.LookupResult result = adapter.lookupByProductOrSkuIds(List.of(PRODUCT_ID));
 
@@ -135,15 +160,16 @@ class CatalogQueryAdapterTest {
 
     @Test
     void findByProductOrSkuIdReturnsEmptyWhenUnknown() {
-        when(productRepository.findById("nope")).thenReturn(Optional.empty());
-        when(productRepository.findAllBySkuIds(List.of("nope"))).thenReturn(List.of());
+        when(productPersistencePort.findById("nope")).thenReturn(Optional.empty());
+        when(productPersistencePort.findAllBySkuIds(List.of("nope"))).thenReturn(List.of());
 
         assertThat(adapter.findByProductOrSkuId("nope")).isEmpty();
     }
 
     @Test
     void searchIncludesWhenPriceMinOnlySatisfied() {
-        when(productRepository.searchPublished("widget", 10, 0)).thenReturn(List.of(publishedProduct()));
+        when(productPersistencePort.searchPublished("widget", new BigDecimal("50"), null, 11, 0))
+                .thenReturn(List.of(publishedProduct()));
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria("widget", 10, new BigDecimal("50"), null));
@@ -153,7 +179,10 @@ class CatalogQueryAdapterTest {
 
     @Test
     void searchExcludesWhenAboveMaxOnly() {
-        when(productRepository.searchPublished("widget", 10, 0)).thenReturn(List.of(publishedProduct()));
+        // Above-max exclusion is now applied by the SQL predicate; the port returns
+        // no product for the adapter to map.
+        when(productPersistencePort.searchPublished("widget", null, new BigDecimal("80"), 11, 0))
+                .thenReturn(List.of());
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria("widget", 10, null, new BigDecimal("80")));

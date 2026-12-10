@@ -9,13 +9,6 @@ import com.aionn.catalog.adapter.rest.mapper.review.ReviewDtoMapper;
 import com.aionn.catalog.adapter.rest.support.session.CurrentAdminId;
 import com.aionn.catalog.adapter.rest.support.session.CurrentOwnerId;
 import com.aionn.catalog.application.dto.common.PageResult;
-import com.aionn.catalog.application.dto.review.query.CheckReviewEligibilityQuery;
-import com.aionn.catalog.application.dto.review.query.GetMyReviewsQuery;
-import com.aionn.catalog.application.dto.review.query.GetMerchantReviewsQuery;
-import com.aionn.catalog.application.dto.review.query.GetAdminProductReviewsQuery;
-import com.aionn.catalog.application.dto.review.query.GetProductRatingSummaryQuery;
-import com.aionn.catalog.application.dto.review.query.GetReportedReviewsQuery;
-import com.aionn.catalog.application.dto.review.query.GetReviewsByProductQuery;
 import com.aionn.catalog.application.dto.review.result.RatingSummary;
 import com.aionn.catalog.application.dto.review.result.ReviewEligibilityResult;
 import com.aionn.catalog.adapter.rest.dto.review.response.ReviewEligibilityResponse;
@@ -26,6 +19,7 @@ import com.aionn.catalog.application.port.in.review.DeleteReviewInputPort;
 import com.aionn.catalog.application.port.in.review.GetMyReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetMerchantReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetAdminProductReviewsInputPort;
+import com.aionn.catalog.application.port.in.review.GetAdminReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetProductRatingSummaryInputPort;
 import com.aionn.catalog.application.port.in.review.GetReportedReviewsInputPort;
 import com.aionn.catalog.application.port.in.review.GetReviewsByProductInputPort;
@@ -35,15 +29,16 @@ import com.aionn.catalog.application.port.in.review.ReportReviewInputPort;
 import com.aionn.catalog.application.port.in.review.RestoreReviewInputPort;
 import com.aionn.catalog.application.port.in.review.SubmitReviewInputPort;
 import com.aionn.catalog.application.port.in.review.UpdateReviewInputPort;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
-import com.aionn.sharedkernel.adapter.web.response.PageMetadata;
-import com.aionn.sharedkernel.domain.vo.OffsetPagination;
+import com.aionn.catalog.domain.valueobject.ReviewStatus;
+import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -55,6 +50,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 import java.util.List;
 
@@ -76,6 +73,7 @@ public class ReviewController {
         private final GetMyReviewsInputPort getMyReviewsInputPort;
         private final GetMerchantReviewsInputPort getMerchantReviewsInputPort;
         private final GetAdminProductReviewsInputPort getAdminProductReviewsInputPort;
+        private final GetAdminReviewsInputPort getAdminReviewsInputPort;
         private final GetReportedReviewsInputPort getReportedReviewsInputPort;
         private final GetProductRatingSummaryInputPort getProductRatingSummaryInputPort;
         private final CheckReviewEligibilityInputPort checkReviewEligibilityInputPort;
@@ -177,9 +175,10 @@ public class ReviewController {
                         @RequestParam(defaultValue = "0") int page,
                         @RequestParam(defaultValue = "20") int size) {
                 PageResult<ReviewResult> result = getReviewsByProductInputPort.execute(
-                                new GetReviewsByProductQuery(productId, OffsetPagination.of(page, size)));
+                                reviewDtoMapper.toReviewsByProductQuery(productId, page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
-                                reviewDtoMapper.toResponses(result.content()),
+                                responses,
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                                 "Reviews fetched"));
         }
@@ -188,7 +187,7 @@ public class ReviewController {
         @Operation(summary = "Rating summary for a product")
         public ResponseEntity<ApiResponse<RatingSummary>> ratingSummary(@PathVariable String productId) {
                 return ResponseEntity.ok(ApiResponse.success(
-                                getProductRatingSummaryInputPort.execute(new GetProductRatingSummaryQuery(productId)),
+                                getProductRatingSummaryInputPort.execute(reviewDtoMapper.toRatingSummaryQuery(productId)),
                                 "Rating summary fetched"));
         }
 
@@ -200,9 +199,10 @@ public class ReviewController {
                         @RequestParam(defaultValue = "0") int page,
                         @RequestParam(defaultValue = "20") int size) {
                 PageResult<ReviewResult> result = getMyReviewsInputPort.execute(
-                                new GetMyReviewsQuery(userId, OffsetPagination.of(page, size)));
+                                reviewDtoMapper.toMyReviewsQuery(userId, page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
-                                reviewDtoMapper.toResponses(result.content()),
+                                responses,
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                                 "My reviews fetched"));
         }
@@ -213,14 +213,43 @@ public class ReviewController {
         public ResponseEntity<ApiResponse<List<ReviewResponse>>> merchantReviews(
                         @CurrentOwnerId String ownerId,
                         @RequestParam(required = false) Boolean replied,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
                 PageResult<ReviewResult> result = getMerchantReviewsInputPort.execute(
-                                new GetMerchantReviewsQuery(ownerId, replied, OffsetPagination.of(page, size)));
+                                reviewDtoMapper.toMerchantReviewsQuery(ownerId, replied, search, page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
-                                reviewDtoMapper.toResponses(result.content()),
+                                responses,
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                                 "Merchant reviews fetched"));
+        }
+
+        @GetMapping("/admin/reviews")
+        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @Operation(summary = "List all reviews for moderation")
+        public ResponseEntity<ApiResponse<List<ReviewResponse>>> adminReviews(
+                        @RequestParam(required = false) String search,
+                        @RequestParam(required = false) ReviewStatus status,
+                        @RequestParam(required = false) @Min(1) @Max(5) Integer rating,
+                        @RequestParam(required = false)
+                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                        @RequestParam(required = false)
+                        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                        @RequestParam(defaultValue = "0") @Min(0) int page,
+                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+                java.time.Instant fromInstant = from == null ? null
+                                : from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+                java.time.Instant toInstant = to == null ? null
+                                : to.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+                PageResult<ReviewResult> result = getAdminReviewsInputPort.execute(
+                                reviewDtoMapper.toAdminReviewsQuery(search, status, rating,
+                                                fromInstant, toInstant, page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
+                return ResponseEntity.ok(ApiResponse.successWithPaging(
+                                responses,
+                                PageMetadata.of(result.page(), result.size(), result.totalElements()),
+                                "Reviews fetched for moderation"));
         }
 
         @GetMapping("/admin/reviews/reported")
@@ -230,9 +259,10 @@ public class ReviewController {
                         @RequestParam(defaultValue = "0") int page,
                         @RequestParam(defaultValue = "20") int size) {
                 PageResult<ReviewResult> result = getReportedReviewsInputPort.execute(
-                                new GetReportedReviewsQuery(OffsetPagination.of(page, size)));
+                                reviewDtoMapper.toReportedReviewsQuery(page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
-                                reviewDtoMapper.toResponses(result.content()),
+                                responses,
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                                 "Reported reviews fetched"));
         }
@@ -245,9 +275,10 @@ public class ReviewController {
                         @RequestParam(defaultValue = "0") @Min(0) int page,
                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
                 PageResult<ReviewResult> result = getAdminProductReviewsInputPort.execute(
-                                new GetAdminProductReviewsQuery(productId, OffsetPagination.of(page, size)));
+                                reviewDtoMapper.toAdminProductReviewsQuery(productId, page, size));
+                List<ReviewResponse> responses = reviewDtoMapper.toResponses(result.content());
                 return ResponseEntity.ok(ApiResponse.successWithPaging(
-                                reviewDtoMapper.toResponses(result.content()),
+                                responses,
                                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                                 "Product reviews fetched for moderation"));
         }
@@ -257,9 +288,12 @@ public class ReviewController {
         @Operation(summary = "Check if authenticated user can review this product")
         public ResponseEntity<ApiResponse<ReviewEligibilityResponse>> checkEligibility(
                         @CurrentOwnerId String userId,
-                        @PathVariable String productId) {
+                        @PathVariable String productId,
+                        @RequestParam(required = false) String orderId,
+                        @RequestParam(required = false) String skuId) {
                 ReviewEligibilityResult result = checkReviewEligibilityInputPort
-                                .execute(new CheckReviewEligibilityQuery(userId, productId));
+                                .execute(reviewDtoMapper.toEligibilityQuery(
+                                                userId, productId, orderId, skuId));
                 return ResponseEntity.ok(ApiResponse.success(
                                 reviewDtoMapper.toResponse(result), "Eligibility checked"));
         }

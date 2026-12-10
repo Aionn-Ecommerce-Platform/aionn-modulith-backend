@@ -7,15 +7,15 @@ import com.aionn.identity.adapter.rest.support.MockAuthenticationArgumentResolve
 import com.aionn.identity.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.identity.application.dto.media.result.UploadSignatureResult;
 import com.aionn.identity.application.port.in.media.GenerateAvatarUploadSignatureInputPort;
-import com.aionn.identity.application.port.in.media.GenerateKycDocumentUploadSignatureInputPort;
-import com.aionn.sharedkernel.adapter.web.support.clientip.ClientIpArgumentResolver;
-import com.aionn.sharedkernel.infrastructure.web.ClientIpResolver;
+import com.aionn.identity.application.port.in.media.GenerateReturnEvidenceUploadSignatureInputPort;
+import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
+import com.aionn.platform.infrastructure.web.ClientIpResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -36,7 +36,7 @@ class MediaControllerWebTest {
     @Mock
     private GenerateAvatarUploadSignatureInputPort generateAvatarUploadSignatureInputPort;
     @Mock
-    private GenerateKycDocumentUploadSignatureInputPort generateKycDocumentUploadSignatureInputPort;
+    private GenerateReturnEvidenceUploadSignatureInputPort generateReturnEvidenceUploadSignatureInputPort;
     @Mock
     private MediaDtoMapper mediaDtoMapper;
 
@@ -46,7 +46,7 @@ class MediaControllerWebTest {
     void setUp() {
         MediaController controller = new MediaController(
                 generateAvatarUploadSignatureInputPort,
-                generateKycDocumentUploadSignatureInputPort,
+                generateReturnEvidenceUploadSignatureInputPort,
                 mediaDtoMapper);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new IdentityExceptionHandler())
@@ -67,14 +67,20 @@ class MediaControllerWebTest {
                 "cloudinary-api-key",
                 "aionn-cloud",
                 "https://api.cloudinary.com/v1_1/aionn-cloud/image/upload",
-                "identity/avatars");
+                "identity/avatars",
+                "upload",
+                "jpg,jpeg,png,webp,gif",
+                5242880L);
         UploadSignatureResponse response = new UploadSignatureResponse(
                 "abcdef1234567890signature",
                 "1717000000",
                 "cloudinary-api-key",
                 "aionn-cloud",
                 "https://api.cloudinary.com/v1_1/aionn-cloud/image/upload",
-                "identity/avatars");
+                "identity/avatars",
+                "upload",
+                "jpg,jpeg,png,webp,gif",
+                5242880L);
 
         when(generateAvatarUploadSignatureInputPort.execute("alice@example.com")).thenReturn(result);
         when(mediaDtoMapper.toUploadSignatureResponse(result)).thenReturn(response);
@@ -92,32 +98,38 @@ class MediaControllerWebTest {
     }
 
     @Test
-    void generateKycDocumentSignatureReturnsCloudinarySigningParams() throws Exception {
+    void generateReturnEvidenceSignatureReturnsVideoCapableParams() throws Exception {
         UploadSignatureResult result = new UploadSignatureResult(
-                "kyc-signature",
-                "1717000001",
+                "return-signature",
+                "1717000002",
                 "cloudinary-api-key",
                 "aionn-cloud",
                 "https://api.cloudinary.com/v1_1/aionn-cloud/auto/upload",
-                "identity/kyc/alice@example.com");
+                "returns/evidence/alice@example.com",
+                "upload",
+                "jpg,jpeg,png,webp,gif,mp4,mov,webm",
+                52428800L);
         UploadSignatureResponse response = new UploadSignatureResponse(
-                "kyc-signature",
-                "1717000001",
+                "return-signature",
+                "1717000002",
                 "cloudinary-api-key",
                 "aionn-cloud",
                 "https://api.cloudinary.com/v1_1/aionn-cloud/auto/upload",
-                "identity/kyc/alice@example.com");
+                "returns/evidence/alice@example.com",
+                "upload",
+                "jpg,jpeg,png,webp,gif,mp4,mov,webm",
+                52428800L);
 
-        when(generateKycDocumentUploadSignatureInputPort.execute("alice@example.com")).thenReturn(result);
+        when(generateReturnEvidenceUploadSignatureInputPort.execute("alice@example.com")).thenReturn(result);
         when(mediaDtoMapper.toUploadSignatureResponse(result)).thenReturn(response);
 
-        mockMvc.perform(post("/api/v1/media/upload-signatures/kyc")
+        mockMvc.perform(post("/api/v1/media/upload-signatures/return-evidence")
                 .with(user("alice@example.com").roles("USER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.signature").value("kyc-signature"))
-                .andExpect(jsonPath("$.data.folder").value("identity/kyc/alice@example.com"));
+                .andExpect(jsonPath("$.data.allowedFormats").value("jpg,jpeg,png,webp,gif,mp4,mov,webm"))
+                .andExpect(jsonPath("$.data.maxFileSize").value(52428800));
 
-        verify(generateKycDocumentUploadSignatureInputPort).execute("alice@example.com");
+        verify(generateReturnEvidenceUploadSignatureInputPort).execute("alice@example.com");
     }
 
     @Test

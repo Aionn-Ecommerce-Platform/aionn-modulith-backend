@@ -16,8 +16,27 @@ import org.junit.jupiter.api.Test;
 
 class ProductionMigrationSafetyTest {
 
-    private static final Map<String, Set<String>> APPROVED_SCHEMA_BACKFILLS = Map.of(
-            "modules/identity/src/main/resources/db/V1.2__complete_account_deletion.sql", Set.of("users"));
+    @FunctionalInterface
+    private interface StatementPredicate {
+        boolean matches(String statement);
+    }
+
+    private record ApprovedBackfill(String table, StatementPredicate predicate) {
+    }
+
+    private static final Map<String, List<ApprovedBackfill>> APPROVED_SCHEMA_BACKFILLS = Map.of(
+            "modules/promotion/src/main/resources/db/V8.0__init_promotion_schema.sql", List.of(
+                    new ApprovedBackfill("promotion_campaigns",
+                            stmt -> stmt.startsWith("insert into promotion_campaigns")
+                                    && stmt.contains("cmp_late_delivery")),
+                    new ApprovedBackfill("vouchers",
+                            stmt -> stmt.startsWith("insert into vouchers")
+                                    && stmt.contains("latedelivery15k"))),
+            "modules/catalog/src/main/resources/db/V2.0__init_catalog_schema.sql", List.of(
+                    new ApprovedBackfill("products",
+                            stmt -> stmt.startsWith("update products set description = ai_description")),
+                    new ApprovedBackfill("product_translations",
+                            stmt -> stmt.startsWith("update product_translations set description = ai_description"))));
 
     private static final Set<String> DEMO_TABLES = Set.of(
             "users",
@@ -42,7 +61,8 @@ class ProductionMigrationSafetyTest {
             "flash_sale_registrations",
             "notifications",
             "chat_conversations",
-            "chat_messages");
+            "chat_messages",
+            "recommendation_interactions");
 
     private static final Pattern DML_TARGET = Pattern.compile(
             "(?i)\\b(?:insert\\s+into|update|delete\\s+from|truncate(?:\\s+table)?)\\s+"
@@ -77,12 +97,18 @@ class ProductionMigrationSafetyTest {
 
     private static void inspect(Path path, List<String> violations) {
         try {
-            String sql = Files.readString(path);
-            DML_TARGET.matcher(sql).results()
-                    .map(result -> result.group(1).toLowerCase())
-                    .filter(DEMO_TABLES::contains)
-                    .filter(table -> !isApprovedSchemaBackfill(path, table))
-                    .forEach(table -> violations.add(path + " writes demo table " + table));
+            String rawSql = Files.readString(path);
+            String sql = stripSqlComments(rawSql);
+            var matcher = DML_TARGET.matcher(sql);
+            while (matcher.find()) {
+                String table = matcher.group(1).toLowerCase(Locale.ROOT);
+                if (DEMO_TABLES.contains(table)) {
+                    String statement = extractStatementAt(sql, matcher.start());
+                    if (!isApprovedSchemaBackfill(path, table, statement)) {
+                        violations.add(path + " writes demo table " + table + " via statement: " + statement);
+                    }
+                }
+            }
             if (sql.toLowerCase(Locale.ROOT).contains("@aionn.com")) {
                 violations.add(path + " contains an @aionn.com demo email");
             }
@@ -100,10 +126,22 @@ class ProductionMigrationSafetyTest {
         }
     }
 
-    private static boolean isApprovedSchemaBackfill(Path path, String table) {
+    private static String stripSqlComments(String sql) {
+        return sql.replaceAll("--[^\\r\\n]*", "").replaceAll("/\\*[\\s\\S]*?\\*/", "");
+    }
+
+    private static String extractStatementAt(String sql, int matchStart) {
+        int semicolonIndex = sql.indexOf(';', matchStart);
+        String raw = (semicolonIndex >= 0) ? sql.substring(matchStart, semicolonIndex) : sql.substring(matchStart);
+        return raw.replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isApprovedSchemaBackfill(Path path, String table, String statement) {
         String normalizedPath = normalized(path);
         return APPROVED_SCHEMA_BACKFILLS.entrySet().stream()
-                .anyMatch(entry -> normalizedPath.endsWith(entry.getKey()) && entry.getValue().contains(table));
+                .filter(entry -> normalizedPath.endsWith(entry.getKey()))
+                .flatMap(entry -> entry.getValue().stream())
+                .anyMatch(backfill -> backfill.table().equals(table) && backfill.predicate().matches(statement));
     }
 
     private static Path findRepositoryRoot() {

@@ -5,6 +5,7 @@ import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.inventory.domain.model.InventoryItem;
 import com.aionn.inventory.domain.valueobject.InventoryItemKey;
+import com.aionn.inventory.domain.valueobject.WarehouseStatus;
 import com.aionn.inventory.infrastructure.persistence.entity.InventoryItemEntity;
 import com.aionn.inventory.infrastructure.persistence.mapper.InventoryItemDomainMapper;
 import com.aionn.inventory.infrastructure.persistence.repository.InventoryItemRepository;
@@ -12,13 +13,23 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.time.Instant;
 
 @Repository
 @RequiredArgsConstructor
 public class InventoryItemPersistenceAdapter implements InventoryItemPersistencePort {
+
+    /**
+     * SKUs per availability query. Postgres caps bind parameters at 65535; this stays far under it
+     * while still resolving a whole recommendation slate in one round trip.
+     */
+    private static final int AVAILABILITY_QUERY_CHUNK = 1_000;
 
     private final InventoryItemRepository jpa;
     private final InventoryItemDomainMapper mapper;
@@ -29,7 +40,7 @@ public class InventoryItemPersistenceAdapter implements InventoryItemPersistence
                 item.getKey().skuId(), item.getKey().warehouseId());
         InventoryItemEntity existing = jpa.findById(id).orElse(null);
         InventoryItemEntity entity = mapper.toEntity(item, existing);
-        return mapper.toDomain(jpa.save(entity));
+        return mapper.toDomain(jpa.saveAndFlush(entity));
     }
 
     @Override
@@ -68,9 +79,38 @@ public class InventoryItemPersistenceAdapter implements InventoryItemPersistence
     }
 
     @Override
-    public PageResult<InventoryItem> findByWarehouse(String warehouseId, OffsetPagination pagination) {
-        var page = jpa.findByIdWarehouseIdOrderByIdSkuIdAsc(
-                warehouseId, PageRequest.of(pagination.page(), pagination.size())).map(mapper::toDomain);
+    public Set<String> findAvailableSkus(Collection<String> skuIds) {
+        if (skuIds == null || skuIds.isEmpty()) {
+            return Set.of();
+        }
+        // Deduplicate before binding: a slate can carry the same SKU through several products, and
+        // repeated bind parameters waste the statement's parameter budget for nothing.
+        Set<String> distinct = new LinkedHashSet<>(skuIds);
+        distinct.removeIf(id -> id == null || id.isBlank());
+        if (distinct.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> available = new LinkedHashSet<>();
+        // Chunked so a large page cannot exceed the driver's bind-parameter limit.
+        List<String> all = new ArrayList<>(distinct);
+        for (int from = 0; from < all.size(); from += AVAILABILITY_QUERY_CHUNK) {
+            List<String> chunk = all.subList(from, Math.min(from + AVAILABILITY_QUERY_CHUNK, all.size()));
+            available.addAll(jpa.findAvailableSkuIds(
+                    chunk, WarehouseStatus.ACTIVE.name()));
+        }
+        return available;
+    }
+
+    @Override
+    public PageResult<InventoryItem> findByWarehouse(
+            String warehouseId, String search, String stockStatus, OffsetPagination pagination) {
+        var page = jpa.searchByWarehouse(
+                warehouseId,
+                search != null && !search.isBlank()
+                        ? "%" + search.trim().toLowerCase() + "%"
+                        : "%",
+                stockStatus != null && !stockStatus.isBlank() ? stockStatus.trim() : "",
+                PageRequest.of(pagination.page(), pagination.size())).map(mapper::toDomain);
         return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(),
                 page.getNumberOfElements(), page.getTotalElements());
     }
@@ -94,7 +134,53 @@ public class InventoryItemPersistenceAdapter implements InventoryItemPersistence
                 page.getNumberOfElements(), page.getTotalElements());
     }
 
+    @Override
+    public PageResult<InventoryItem> searchAll(String merchantId, String search, String stockStatus,
+            OffsetPagination pagination) {
+        var page = jpa.searchAdmin(
+                merchantId != null && !merchantId.isBlank() ? merchantId.trim() : null,
+                search != null && !search.isBlank()
+                        ? "%" + search.trim().toLowerCase() + "%"
+                        : null,
+                stockStatus != null && !stockStatus.isBlank() ? stockStatus.trim() : "",
+                PageRequest.of(pagination.page(), pagination.size())).map(mapper::toDomain);
+        return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(),
+                page.getNumberOfElements(), page.getTotalElements());
+    }
+
+    @Override
+    public WarehouseStats summarizeByWarehouse(String warehouseId) {
+        var stats = jpa.summarizeByWarehouse(warehouseId);
+        long physical = valueOrZero(stats.getPhysicalQty());
+        long available = valueOrZero(stats.getAvailableQty());
+        return new WarehouseStats(
+                valueOrZero(stats.getTotalSkus()),
+                physical,
+                available,
+                Math.max(0, physical - available),
+                valueOrZero(stats.getLowStockSkus()),
+                valueOrZero(stats.getLockedSkus()));
+    }
+
+    @Override
+    public WarehouseStats summarizeAll() {
+        var stats = jpa.summarizeAll();
+        long physical = valueOrZero(stats.getPhysicalQty());
+        long available = valueOrZero(stats.getAvailableQty());
+        return new WarehouseStats(
+                valueOrZero(stats.getTotalSkus()),
+                physical,
+                available,
+                Math.max(0, physical - available),
+                valueOrZero(stats.getLowStockSkus()),
+                valueOrZero(stats.getLockedSkus()));
+    }
+
     private static int valueOrZero(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private static long valueOrZero(Long value) {
         return value == null ? 0 : value;
     }
 

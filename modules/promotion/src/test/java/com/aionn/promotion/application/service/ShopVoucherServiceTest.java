@@ -1,6 +1,8 @@
 package com.aionn.promotion.application.service;
 
 import com.aionn.promotion.application.dto.voucher.command.VoucherCommands;
+import com.aionn.promotion.application.policy.PromotionDefaultsPolicy;
+import com.aionn.promotion.application.policy.PromotionLimitPolicy;
 import com.aionn.promotion.application.port.out.VoucherPersistencePort;
 import com.aionn.promotion.domain.exception.PromotionErrorCode;
 import com.aionn.promotion.domain.exception.PromotionException;
@@ -8,7 +10,7 @@ import com.aionn.promotion.domain.model.Voucher;
 import com.aionn.promotion.domain.valueobject.VoucherScope;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.domain.vo.Money;
-import com.aionn.sharedkernel.integration.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -38,14 +40,21 @@ class ShopVoucherServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Mock
-    private VoucherPersistencePort voucherRepository;
+    private VoucherPersistencePort voucherPersistencePort;
     @Mock
     private MerchantQueryPort merchantQueryPort;
     @Mock
     private EventPublisher eventPublisher;
+    @Mock
+    private PromotionDefaultsPolicy defaultsPolicy;
+    @Mock
+    private PromotionLimitPolicy limitPolicy;
 
     private ShopVoucherService service() {
-        return new ShopVoucherService(voucherRepository, merchantQueryPort, eventPublisher, CLOCK);
+        org.mockito.Mockito.lenient().when(defaultsPolicy.defaultCurrency()).thenReturn("VND");
+        org.mockito.Mockito.lenient().when(limitPolicy.maxListLimit()).thenReturn(100);
+        return new ShopVoucherService(voucherPersistencePort, merchantQueryPort, eventPublisher,
+                defaultsPolicy, limitPolicy, CLOCK);
     }
 
     private static VoucherCommands.IssueShopVoucher issueCommand(String code) {
@@ -63,8 +72,8 @@ class ShopVoucherServiceTest {
     @Test
     void issueNormalisesCodeAndReturnsVoucher() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(voucherRepository.findByCode("SHOP10")).thenReturn(Optional.empty());
-        when(voucherRepository.save(any(Voucher.class)))
+        when(voucherPersistencePort.findByCode("SHOP10")).thenReturn(Optional.empty());
+        when(voucherPersistencePort.save(any(Voucher.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         Voucher issued = service().issue(issueCommand("  shop10 "));
@@ -79,8 +88,8 @@ class ShopVoucherServiceTest {
     @Test
     void issueDefaultsCurrencyToVnd() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(voucherRepository.findByCode("SHOP11")).thenReturn(Optional.empty());
-        when(voucherRepository.save(any(Voucher.class)))
+        when(voucherPersistencePort.findByCode("SHOP11")).thenReturn(Optional.empty());
+        when(voucherPersistencePort.save(any(Voucher.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         Voucher issued = service().issue(new VoucherCommands.IssueShopVoucher("owner-1", "SHOP11",
@@ -90,9 +99,24 @@ class ShopVoucherServiceTest {
     }
 
     @Test
+    void issueKeepsMinimumOrderValue() {
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
+        when(voucherPersistencePort.findByCode("SHOP12")).thenReturn(Optional.empty());
+        when(voucherPersistencePort.save(any(Voucher.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Voucher issued = service().issue(new VoucherCommands.IssueShopVoucher(
+                "owner-1", "SHOP12", new BigDecimal("50000"), "VND",
+                new BigDecimal("199000"), 20,
+                NOW.minusSeconds(60), NOW.plusSeconds(86400), null));
+
+        assertThat(issued.getMinOrderValue()).isEqualByComparingTo("199000");
+    }
+
+    @Test
     void issueRejectsDuplicateCode() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(voucherRepository.findByCode("SHOP10"))
+        when(voucherPersistencePort.findByCode("SHOP10"))
                 .thenReturn(Optional.of(shopVoucher("SHOP10", NOW.plusSeconds(86400))));
 
         ShopVoucherService service = service();
@@ -102,7 +126,34 @@ class ShopVoucherServiceTest {
                 .isInstanceOf(PromotionException.class)
                 .hasFieldOrPropertyWithValue("errorCode",
                         PromotionErrorCode.VOUCHER_DUPLICATE_CODE.getCode());
-        verify(voucherRepository, never()).save(any());
+        verify(voucherPersistencePort, never()).save(any());
+    }
+
+    @Test
+    void setActiveUpdatesOwnVoucher() {
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
+        Voucher voucher = shopVoucher("SHOP10", NOW.plusSeconds(86400));
+        when(voucherPersistencePort.lockByCode("SHOP10")).thenReturn(Optional.of(voucher));
+        when(voucherPersistencePort.save(any(Voucher.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Voucher updated = service().setActive("owner-1", "shop10", false);
+
+        assertThat(updated.isActive()).isFalse();
+    }
+
+    @Test
+    void setActiveRejectsAnotherMerchantsVoucher() {
+        when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
+        Voucher voucher = new Voucher("SHOP10", null, VoucherScope.SHOP, "other",
+                Money.of(new BigDecimal("30000"), "VND"), 20, 0, 0,
+                NOW.minusSeconds(60), NOW.plusSeconds(86400), NOW, NOW);
+        when(voucherPersistencePort.lockByCode("SHOP10")).thenReturn(Optional.of(voucher));
+
+        assertThatThrownBy(() -> service().setActive("owner-1", "SHOP10", false))
+                .isInstanceOf(PromotionException.class)
+                .hasFieldOrPropertyWithValue("errorCode",
+                        PromotionErrorCode.VOUCHER_WRONG_SHOP.getCode());
     }
 
     @Test
@@ -121,26 +172,26 @@ class ShopVoucherServiceTest {
     @Test
     void listMineResolvesMerchantAndCapsLimit() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(voucherRepository.findByMerchantId("mer-1", 100))
+        when(voucherPersistencePort.findByMerchantId("mer-1", 100))
                 .thenReturn(List.of(shopVoucher("SHOP10", NOW.plusSeconds(86400))));
 
         assertThat(service().listMine("owner-1", 999)).hasSize(1);
-        verify(voucherRepository).findByMerchantId("mer-1", 100);
+        verify(voucherPersistencePort).findByMerchantId("mer-1", 100);
     }
 
     @Test
     void listMineRaisesLimitFloorToOne() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(voucherRepository.findByMerchantId(eq("mer-1"), anyInt())).thenReturn(List.of());
+        when(voucherPersistencePort.findByMerchantId(eq("mer-1"), anyInt())).thenReturn(List.of());
 
         service().listMine("owner-1", 0);
 
-        verify(voucherRepository).findByMerchantId("mer-1", 1);
+        verify(voucherPersistencePort).findByMerchantId("mer-1", 1);
     }
 
     @Test
     void listByMerchantFiltersExpiredVouchers() {
-        when(voucherRepository.findByMerchantId("mer-1", 20)).thenReturn(List.of(
+        when(voucherPersistencePort.findByMerchantId("mer-1", 20)).thenReturn(List.of(
                 shopVoucher("VALID", NOW.plusSeconds(86400)),
                 shopVoucher("EXPIRED", NOW.minusSeconds(1))));
 

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.time.Instant;
@@ -42,11 +43,64 @@ public interface InventoryItemRepository
 
     List<InventoryItemEntity> findByIdSkuId(String skuId);
 
-    Page<InventoryItemEntity> findByIdWarehouseIdOrderByIdSkuIdAsc(String warehouseId, Pageable pageable);
+    /**
+     * SKUs from the given set that can currently be shipped from at least one warehouse.
+     *
+     * <p>A projection rather than a per-SKU entity lookup: listing surfaces ask about hundreds of SKUs
+     * at once, and resolving them one query each turns a single availability filter into hundreds of
+     * round trips. Which warehouse serves an order is decided later by the warehouse selector, so only
+     * the SKU set is needed here.
+     */
+    @Query("SELECT DISTINCT i.id.skuId FROM InventoryItemEntity i, WarehouseEntity w "
+            + "WHERE w.warehouseId = i.id.warehouseId "
+            + "AND w.status = :warehouseStatus "
+            + "AND i.id.skuId IN :skuIds")
+    List<String> findSkuIdsWithInventory(@Param("skuIds") Collection<String> skuIds,
+            @Param("warehouseStatus") String warehouseStatus);
+
+    @Query("SELECT DISTINCT i.id.skuId FROM InventoryItemEntity i, WarehouseEntity w "
+            + "WHERE w.warehouseId = i.id.warehouseId "
+            + "AND w.status = :warehouseStatus "
+            + "AND i.id.skuId IN :skuIds AND i.availableQty > 0 AND i.locked = false")
+    List<String> findAvailableSkuIds(@Param("skuIds") Collection<String> skuIds,
+            @Param("warehouseStatus") String warehouseStatus);
+
+    @Query("""
+            SELECT i FROM InventoryItemEntity i
+            WHERE i.id.warehouseId = :warehouseId
+              AND LOWER(i.id.skuId) LIKE :search
+              AND (:stockStatus = ''
+                   OR (:stockStatus = 'locked' AND i.locked = true)
+                   OR (:stockStatus = 'low' AND i.locked = false AND i.availableQty <= i.safetyStockQty))
+            ORDER BY i.id.skuId ASC
+            """)
+    Page<InventoryItemEntity> searchByWarehouse(
+            @Param("warehouseId") String warehouseId,
+            @Param("search") String search,
+            @Param("stockStatus") String stockStatus,
+            Pageable pageable);
 
     @Query("SELECT i FROM InventoryItemEntity i WHERE i.availableQty < i.safetyStockQty "
             + "ORDER BY i.availableQty ASC, i.id.warehouseId ASC, i.id.skuId ASC")
     Page<InventoryItemEntity> findAllLowStock(Pageable pageable);
+
+    @Query("""
+            SELECT i FROM InventoryItemEntity i, WarehouseEntity w
+             WHERE w.warehouseId = i.id.warehouseId
+               AND (:merchantId IS NULL OR w.merchantId = :merchantId)
+               AND (:searchPattern IS NULL
+                    OR LOWER(i.id.skuId) LIKE :searchPattern
+                    OR LOWER(i.id.warehouseId) LIKE :searchPattern)
+               AND (:stockStatus = ''
+                    OR (:stockStatus = 'locked' AND i.locked = true)
+                    OR (:stockStatus = 'low' AND i.locked = false AND i.availableQty <= i.safetyStockQty))
+             ORDER BY i.id.skuId ASC, i.id.warehouseId ASC
+            """)
+    Page<InventoryItemEntity> searchAdmin(
+            @Param("merchantId") String merchantId,
+            @Param("searchPattern") String searchPattern,
+            @Param("stockStatus") String stockStatus,
+            Pageable pageable);
 
     @Query("""
         SELECT i.id.skuId AS skuId,
@@ -60,6 +114,41 @@ public interface InventoryItemRepository
            AND i.availableQty < i.safetyStockQty
         """)
     List<LowStockProjection> findLowStockForMerchant(@Param("merchantId") String merchantId);
+
+    @Query("""
+        SELECT COUNT(i) AS totalSkus,
+               COALESCE(SUM(i.physicalQty), 0) AS physicalQty,
+               COALESCE(SUM(i.availableQty), 0) AS availableQty,
+               COALESCE(SUM(CASE WHEN i.locked = false AND i.availableQty <= i.safetyStockQty
+                                 THEN 1 ELSE 0 END), 0) AS lowStockSkus,
+               COALESCE(SUM(CASE WHEN i.locked = true THEN 1 ELSE 0 END), 0) AS lockedSkus
+          FROM InventoryItemEntity i
+        """)
+    WarehouseStatsProjection summarizeAll();
+
+    @Query("""
+        SELECT COUNT(i) AS totalSkus,
+               COALESCE(SUM(i.physicalQty), 0) AS physicalQty,
+               COALESCE(SUM(i.availableQty), 0) AS availableQty,
+               COALESCE(SUM(CASE WHEN i.locked = false AND i.availableQty <= i.safetyStockQty
+                                 THEN 1 ELSE 0 END), 0) AS lowStockSkus,
+               COALESCE(SUM(CASE WHEN i.locked = true THEN 1 ELSE 0 END), 0) AS lockedSkus
+          FROM InventoryItemEntity i
+         WHERE i.id.warehouseId = :warehouseId
+        """)
+    WarehouseStatsProjection summarizeByWarehouse(@Param("warehouseId") String warehouseId);
+
+    interface WarehouseStatsProjection {
+        Long getTotalSkus();
+
+        Long getPhysicalQty();
+
+        Long getAvailableQty();
+
+        Long getLowStockSkus();
+
+        Long getLockedSkus();
+    }
 
     interface LowStockProjection {
         String getSkuId();

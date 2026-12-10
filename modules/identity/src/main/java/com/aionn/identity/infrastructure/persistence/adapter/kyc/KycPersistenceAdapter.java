@@ -1,5 +1,7 @@
 package com.aionn.identity.infrastructure.persistence.adapter.kyc;
 
+import com.aionn.identity.application.policy.AdminValidationConstants;
+
 import com.aionn.identity.application.port.out.kyc.KycPersistencePort;
 import com.aionn.identity.domain.model.KycDocument;
 import com.aionn.identity.domain.model.KycProfile;
@@ -71,10 +73,13 @@ public class KycPersistenceAdapter implements KycPersistencePort {
     }
 
     @Override
-    public List<KycProfile> findByStatus(KycStatus status, int limit) {
-        int safeLimit = Math.max(1, Math.min(limit, 200));
-        return kycRepository
-                .findByStatusOrderBySubmittedAtDesc(status.name(), PageRequest.of(0, safeLimit))
+    public List<KycProfile> findByStatus(KycStatus status, String search, int limit) {
+        int safeLimit = Math.clamp(limit, 1, AdminValidationConstants.ADMIN_KYC_LIST_MAX_LIMIT);
+        PageRequest pageRequest = PageRequest.of(0, safeLimit);
+        var entities = search == null
+                ? kycRepository.findByStatusOrderBySubmittedAtDesc(status.name(), pageRequest)
+                : kycRepository.searchByStatus(status.name(), search, pageRequest);
+        return entities
                 .stream()
                 .map(mapper::toDomain)
                 .toList();

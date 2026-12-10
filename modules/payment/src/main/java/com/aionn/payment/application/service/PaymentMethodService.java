@@ -1,6 +1,7 @@
 package com.aionn.payment.application.service;
 
-import com.aionn.payment.application.dto.method.command.LinkMethodCommand;
+import java.util.function.Supplier;
+
 import com.aionn.payment.application.dto.method.command.RemoveMethodCommand;
 import com.aionn.payment.application.dto.method.command.VerifyMethodCommand;
 import com.aionn.payment.application.dto.method.result.StripeSetupIntentResult;
@@ -23,24 +24,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PaymentMethodService {
 
-    private final PaymentMethodPersistencePort repository;
+    private final PaymentMethodPersistencePort paymentMethodPersistencePort;
     private final EventPublisher eventPublisher;
     private final StripeSetupIntentPort stripeSetupIntentPort;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
-
-    public PaymentMethod link(LinkMethodCommand command) {
-        return inTransaction(() -> linkInTransaction(command));
-    }
-
-    private PaymentMethod linkInTransaction(LinkMethodCommand command) {
-        Instant now = clock.instant();
-        PaymentMethod method = PaymentMethod.link(IdGenerator.ulid(),
-                command.userId(), command.provider(), command.last4Digits(), command.gatewayToken(), now);
-        PaymentMethod saved = repository.save(method);
-        eventPublisher.publish(method.pullEvents());
-        return saved;
-    }
 
     public PaymentMethod verify(VerifyMethodCommand command) {
         return inTransaction(() -> verifyInTransaction(command));
@@ -50,7 +38,7 @@ public class PaymentMethodService {
         PaymentMethod method = ownedBy(command.methodId(), command.userId());
         Instant now = clock.instant();
         method.verify(now);
-        PaymentMethod saved = repository.save(method);
+        PaymentMethod saved = paymentMethodPersistencePort.save(method);
         eventPublisher.publish(method.pullEvents());
         return saved;
     }
@@ -76,12 +64,12 @@ public class PaymentMethodService {
         PaymentMethod method = ownedBy(command.methodId(), command.userId());
         Instant now = clock.instant();
         method.remove(now);
-        repository.save(method);
+        paymentMethodPersistencePort.save(method);
         eventPublisher.publish(method.pullEvents());
     }
 
     public List<PaymentMethod> listMine(String userId) {
-        return inTransaction(() -> repository.findActiveByUserId(userId));
+        return inTransaction(() -> paymentMethodPersistencePort.findActiveByUserId(userId));
     }
 
     public PaymentMethod get(String userId, String methodId) {
@@ -94,17 +82,17 @@ public class PaymentMethodService {
         PaymentMethod method = PaymentMethod.link(IdGenerator.ulid(),
                 userId, provider, last4, stripePaymentMethodId, now);
         method.verify(now);
-        PaymentMethod saved = repository.save(method);
+        PaymentMethod saved = paymentMethodPersistencePort.save(method);
         eventPublisher.publish(method.pullEvents());
         return saved;
     }
 
-    private <T> T inTransaction(java.util.function.Supplier<T> work) {
+    private <T> T inTransaction(Supplier<T> work) {
         return transactionTemplate.execute(status -> work.get());
     }
 
     private PaymentMethod ownedBy(String methodId, String userId) {
-        PaymentMethod method = repository.findById(methodId)
+        PaymentMethod method = paymentMethodPersistencePort.findById(methodId)
                 .orElseThrow(() -> new PaymentException(PaymentErrorCode.METHOD_NOT_FOUND));
         method.ensureOwnedBy(userId);
         return method;

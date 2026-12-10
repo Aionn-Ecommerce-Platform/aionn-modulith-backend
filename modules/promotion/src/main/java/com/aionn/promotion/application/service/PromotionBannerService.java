@@ -17,14 +17,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PromotionBannerService {
 
-    private final PromotionBannerPersistencePort bannerRepository;
+    private final PromotionBannerPersistencePort promotionBannerPersistencePort;
 
     public PageResult<PromotionBanner> listActive(OffsetPagination pagination) {
-        return bannerRepository.findAllActive(pagination);
+        return promotionBannerPersistencePort.findAllActive(pagination);
     }
 
     public PageResult<PromotionBanner> listAll(OffsetPagination pagination) {
-        return bannerRepository.findAll(pagination);
+        return promotionBannerPersistencePort.findAll(pagination);
     }
 
     public PromotionBanner get(String bannerId) {
@@ -37,28 +37,32 @@ public class PromotionBannerService {
                 "BAN_" + IdGenerator.ulid(),
                 command.title(),
                 command.imageUrl(),
+                command.imagePublicId(),
                 command.linkUrl(),
-                command.displayOrder(),
-                command.active());
-        return bannerRepository.save(banner);
+                promotionBannerPersistencePort.nextDisplayOrder(),
+                true);
+        return promotionBannerPersistencePort.save(banner);
     }
 
     @Transactional
     public PromotionBanner update(BannerCommands.UpdateBanner command) {
         PromotionBanner banner = required(command.bannerId());
-        banner.update(command.title(), command.imageUrl(), command.linkUrl(),
+        banner.update(command.title(), command.imageUrl(), command.imagePublicId(), command.linkUrl(),
                 command.displayOrder(), command.active());
-        return bannerRepository.save(banner);
+        if (command.displayOrder() != null) {
+            promotionBannerPersistencePort.syncDisplayOrderSequence(command.displayOrder());
+        }
+        return promotionBannerPersistencePort.save(banner);
     }
 
     @Transactional
     public void delete(BannerCommands.DeleteBanner command) {
         required(command.bannerId());
-        bannerRepository.deleteById(command.bannerId());
+        promotionBannerPersistencePort.deleteById(command.bannerId());
     }
 
     private PromotionBanner required(String bannerId) {
-        return bannerRepository.findById(bannerId)
+        return promotionBannerPersistencePort.findById(bannerId)
                 .orElseThrow(() -> new PromotionException(PromotionErrorCode.BANNER_NOT_FOUND));
     }
 }

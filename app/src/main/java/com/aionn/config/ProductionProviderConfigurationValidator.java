@@ -1,6 +1,6 @@
 package com.aionn.config;
 
-import com.aionn.identity.application.policy.IdentityValidationConstants;
+import com.aionn.identity.application.policy.TokenConstants;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -24,16 +24,16 @@ public class ProductionProviderConfigurationValidator {
         List<String> errors = new ArrayList<>();
 
         requireMinimumLength(errors, "IDENTITY_JWT_SECRET", "identity.jwt.secret",
-                IdentityValidationConstants.JWT_SECRET_MIN_LENGTH);
+                TokenConstants.JWT_SECRET_MIN_LENGTH);
         requireRemoteProvider(errors, "identity.registration.captcha.provider", "google",
                 "CAPTCHA_GOOGLE_SECRET_KEY", "identity.registration.captcha.google-secret-key");
         requireRemoteProvider(errors, "identity.auth.social.google.provider", "remote",
                 "IDENTITY_AUTH_GOOGLE_CLIENT_ID", "identity.auth.social.google.client-id");
 
-        if (is("identity.kyc.provider", "sumsub")) {
-            require(errors, "IDENTITY_KYC_SUMSUB_APP_TOKEN", "identity.kyc.sumsub.app-token");
-            require(errors, "IDENTITY_KYC_SUMSUB_SECRET_KEY", "identity.kyc.sumsub.secret-key");
-            require(errors, "IDENTITY_KYC_SUMSUB_WEBHOOK_SECRET", "identity.kyc.sumsub.webhook-secret");
+        if (is("identity.kyc.provider", "shufti")) {
+            require(errors, "IDENTITY_KYC_SHUFTI_CLIENT_ID", "identity.kyc.shufti.client-id");
+            require(errors, "IDENTITY_KYC_SHUFTI_SECRET_KEY", "identity.kyc.shufti.secret-key");
+            require(errors, "IDENTITY_KYC_SHUFTI_CALLBACK_URL", "identity.kyc.shufti.callback-url");
         }
 
         if (enabled("payment.provider.stripe.enabled", true)) {

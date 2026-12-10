@@ -17,7 +17,7 @@ import java.time.Instant;
 @Getter
 public class Notification extends AggregateRoot {
 
-    private static final int MAX_RETRY = 3;
+    public static final int MAX_RETRY = 3;
 
     private final String notiId;
     private final String userId;
@@ -25,13 +25,14 @@ public class Notification extends AggregateRoot {
     private final NotificationChannel channel;
     private final NotificationCategory category;
     private final NotificationPriority priority;
-    private final String subject;
-    private final String content;
+    private String subject;
+    private String content;
     private final String campaignId;
+    private final String dedupeKey;
     private NotificationStatus status;
     private int retryCount;
     private String lastFailureReason;
-    private final Instant createdAt;
+    private Instant createdAt;
     private Instant updatedAt;
     private Instant sentAt;
     private Instant readAt;
@@ -47,6 +48,7 @@ public class Notification extends AggregateRoot {
             String subject,
             String content,
             String campaignId,
+            String dedupeKey,
             NotificationStatus status,
             int retryCount,
             String lastFailureReason,
@@ -64,6 +66,7 @@ public class Notification extends AggregateRoot {
         this.subject = subject;
         this.content = content;
         this.campaignId = campaignId;
+        this.dedupeKey = dedupeKey;
         this.status = status;
         this.retryCount = retryCount;
         this.lastFailureReason = lastFailureReason;
@@ -84,10 +87,25 @@ public class Notification extends AggregateRoot {
             String content,
             String campaignId,
             Clock clock) {
+        return create(notiId, userId, templateId, channel, category, subject, content,
+                campaignId, null, clock);
+    }
+
+    public static Notification create(
+            String notiId,
+            String userId,
+            String templateId,
+            NotificationChannel channel,
+            NotificationCategory category,
+            String subject,
+            String content,
+            String campaignId,
+            String dedupeKey,
+            Clock clock) {
         Instant now = clock.instant();
         return new Notification(notiId, userId, templateId, channel, category,
                 NotificationPriority.forCategory(category), subject, content, campaignId,
-                NotificationStatus.PENDING, 0, null, now, now, null, null, null);
+                dedupeKey, NotificationStatus.PENDING, 0, null, now, now, null, null, null);
     }
 
     public void ensureOwnedBy(String userId) {
@@ -96,6 +114,9 @@ public class Notification extends AggregateRoot {
     }
 
     public void markSent(Clock clock) {
+        if (status == NotificationStatus.SENT || status == NotificationStatus.READ) {
+            return;
+        }
         ensureTransition(NotificationStatus.SENT);
         Instant now = clock.instant();
         this.status = NotificationStatus.SENT;
@@ -105,6 +126,10 @@ public class Notification extends AggregateRoot {
     }
 
     public void markFailed(String reason, Clock clock) {
+        if (status == NotificationStatus.SENT || status == NotificationStatus.READ
+                || status == NotificationStatus.DELETED) {
+            return;
+        }
         this.retryCount++;
         this.lastFailureReason = reason;
         Instant now = clock.instant();
@@ -121,6 +146,9 @@ public class Notification extends AggregateRoot {
     }
 
     public void markDeliveryUnknown(String reason, Clock clock) {
+        if (status == NotificationStatus.FAILED) {
+            return;
+        }
         ensureTransition(NotificationStatus.FAILED);
         retryCount++;
         lastFailureReason = "DELIVERY_OUTCOME_UNKNOWN:" + reason;
@@ -129,7 +157,7 @@ public class Notification extends AggregateRoot {
     }
 
     public void markRead(Clock clock) {
-        if (status == NotificationStatus.READ)
+        if (status == NotificationStatus.READ && readAt != null)
             return;
         ensureTransition(NotificationStatus.READ);
         Instant now = clock.instant();
@@ -137,6 +165,24 @@ public class Notification extends AggregateRoot {
         this.readAt = now;
         this.updatedAt = now;
         registerEvent(new NotificationEvents.NotificationRead(notiId, userId, readAt, now));
+    }
+
+    /**
+     * Reuses an existing in-app chat notification for a conversation: replaces the
+     * preview with the newest message, marks it unread again and bumps its ordering
+     * timestamp so the single notification moves back to the top of the inbox.
+     */
+    public void refreshChat(String subject, String content, Clock clock) {
+        Instant now = clock.instant();
+        this.subject = subject;
+        this.content = content;
+        this.status = NotificationStatus.SENT;
+        this.retryCount = 0;
+        this.lastFailureReason = null;
+        this.sentAt = now;
+        this.readAt = null;
+        this.createdAt = now;
+        this.updatedAt = now;
     }
 
     public void softDelete(Clock clock) {

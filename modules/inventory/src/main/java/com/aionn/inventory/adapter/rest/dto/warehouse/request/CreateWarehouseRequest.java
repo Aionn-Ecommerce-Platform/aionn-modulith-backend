@@ -9,5 +9,14 @@ import jakarta.validation.constraints.Size;
  */
 public record CreateWarehouseRequest(
                 @Size(max = 1000) String address,
+                @Size(max = 255) String pickupName,
+                @Size(max = 32) String pickupPhone,
+                @Size(max = 20) String provinceCode,
+                @Size(max = 20) String districtCode,
+                @Size(max = 20) String wardCode,
                 @Min(0) int priorityLevel) {
+
+        public CreateWarehouseRequest(String address, int priorityLevel) {
+                this(address, null, null, null, null, null, priorityLevel);
+        }
 }

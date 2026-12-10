@@ -4,6 +4,7 @@ import com.aionn.identity.infrastructure.persistence.entity.KycProfileEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
@@ -18,6 +19,20 @@ public interface KycProfileRepository extends JpaRepository<KycProfileEntity, St
     Optional<KycProfileEntity> findByProviderApplicantId(String providerApplicantId);
 
     List<KycProfileEntity> findByStatusOrderBySubmittedAtDesc(String status, Pageable pageable);
+
+    @Query("""
+        SELECT k FROM KycProfileEntity k
+          JOIN k.user u
+         WHERE k.status = :status
+           AND (LOWER(k.kycId) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(u.userId) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(u.displayName, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(COALESCE(u.username, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+         ORDER BY k.submittedAt DESC
+        """)
+    List<KycProfileEntity> searchByStatus(@Param("status") String status,
+            @Param("search") String search, Pageable pageable);
 
     @Query("SELECT k.status AS status, COUNT(k) AS cnt FROM KycProfileEntity k GROUP BY k.status")
     List<KycStatusCount> countByStatus();

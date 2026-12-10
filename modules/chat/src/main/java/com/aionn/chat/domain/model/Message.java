@@ -73,7 +73,21 @@ public class Message extends AggregateRoot {
             MessagePayload payload,
             List<String> recipientIds,
             Clock clock) {
-        validatePayload(type, payload);
+        return send(messageId, conversationId, senderId, senderRole, type, payload,
+                recipientIds, MAX_TEXT_LENGTH, clock);
+    }
+
+    public static Message send(
+            String messageId,
+            String conversationId,
+            String senderId,
+            ParticipantRole senderRole,
+            MessageType type,
+            MessagePayload payload,
+            List<String> recipientIds,
+            int maxTextLength,
+            Clock clock) {
+        validatePayload(type, payload, maxTextLength);
         Instant now = clock.instant();
         Message m = new Message(messageId, conversationId, senderId, senderRole, type, payload,
                 MessageStatus.SENT, new HashSet<>(), new HashSet<>(), false, now, now);
@@ -112,12 +126,16 @@ public class Message extends AggregateRoot {
     }
 
     public void recall(String userId, Clock clock) {
+        recall(userId, RECALL_WINDOW, clock);
+    }
+
+    public void recall(String userId, Duration recallWindow, Clock clock) {
         Guard.require(senderId.equals(userId),
                 () -> new ChatException(ChatErrorCode.MESSAGE_FORBIDDEN));
         Guard.require(!recalled,
                 () -> new ChatException(ChatErrorCode.MESSAGE_ALREADY_RECALLED));
         Instant now = clock.instant();
-        Guard.require(!now.isAfter(sentAt.plus(RECALL_WINDOW)),
+        Guard.require(!now.isAfter(sentAt.plus(recallWindow)),
                 () -> new ChatException(ChatErrorCode.MESSAGE_RECALL_WINDOW_EXPIRED));
         this.recalled = true;
         this.status = MessageStatus.RECALLED;
@@ -132,12 +150,18 @@ public class Message extends AggregateRoot {
         return switch (type) {
             case TEXT, SYSTEM -> payload.body() == null ? "" : payload.body();
             case IMAGE -> "[Photo]";
+            case FILE -> "[File]";
             case PRODUCT_CARD -> "[Product]";
             case ORDER_REF -> "[Order]";
         };
     }
 
-    private static void validatePayload(MessageType type, MessagePayload payload) {
+    private static boolean nonBlankMetadata(MessagePayload payload, String key) {
+        Object value = payload.metadata().get(key);
+        return value instanceof String text && !text.isBlank();
+    }
+
+    private static void validatePayload(MessageType type, MessagePayload payload, int maxTextLength) {
         if (payload == null) {
             throw new ChatException(ChatErrorCode.MESSAGE_EMPTY);
         }
@@ -146,12 +170,16 @@ public class Message extends AggregateRoot {
             if (body == null || body.isBlank()) {
                 throw new ChatException(ChatErrorCode.MESSAGE_EMPTY);
             }
-            if (body.length() > MAX_TEXT_LENGTH) {
+            if (body.length() > maxTextLength) {
                 throw new ChatException(ChatErrorCode.MESSAGE_TOO_LONG);
             }
         }
-        Guard.require(type != MessageType.IMAGE || payload.metadata().containsKey("imageUrl"),
+        Guard.require(type != MessageType.IMAGE || (payload.body() != null && !payload.body().isBlank())
+                        || nonBlankMetadata(payload, "imageUrl"),
                 () -> new ChatException(ChatErrorCode.INVALID_ARGUMENT, "imageUrl required for IMAGE message"));
+        Guard.require(type != MessageType.FILE || (payload.body() != null && !payload.body().isBlank())
+                        || nonBlankMetadata(payload, "imageUrl"),
+                () -> new ChatException(ChatErrorCode.INVALID_ARGUMENT, "file URL required for FILE message"));
         Guard.require(type != MessageType.PRODUCT_CARD || payload.metadata().containsKey("productId"),
                 () -> new ChatException(ChatErrorCode.INVALID_ARGUMENT, "productId required for PRODUCT_CARD message"));
         Guard.require(type != MessageType.ORDER_REF || payload.metadata().containsKey("orderId"),

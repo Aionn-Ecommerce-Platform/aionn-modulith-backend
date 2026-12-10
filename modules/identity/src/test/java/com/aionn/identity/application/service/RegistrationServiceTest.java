@@ -1,5 +1,11 @@
 package com.aionn.identity.application.service;
 
+import com.aionn.identity.application.dto.registration.command.ResendRegistrationOtpCommand;
+import com.aionn.identity.application.dto.registration.command.VerifyRegistrationOtpCommand;
+import com.aionn.identity.application.dto.registration.result.ResendRegistrationOtpResult;
+import com.aionn.identity.application.dto.registration.result.VerifyRegistrationOtpResult;
+import java.time.ZoneOffset;
+
 import com.aionn.identity.application.dto.registration.command.CompleteRegistrationCommand;
 import com.aionn.identity.application.dto.registration.command.InitiateRegistrationCommand;
 import com.aionn.identity.application.dto.registration.result.CompleteRegistrationResult;
@@ -10,7 +16,7 @@ import com.aionn.identity.application.port.out.auth.AccessTokenIssuerPort;
 import com.aionn.identity.application.port.out.auth.AuthSessionPersistencePort;
 import com.aionn.identity.application.port.out.auth.RefreshTokenStorePort;
 import com.aionn.identity.application.port.out.observability.IdentityMetricsPort;
-import com.aionn.sharedkernel.integration.port.notification.IdentityNotificationPort;
+import com.aionn.contracts.port.notification.IdentityNotificationPort;
 import com.aionn.identity.application.port.out.registration.CaptchaTokenValidatorPort;
 import com.aionn.identity.application.port.out.registration.RegistrationLockManagerPort;
 import com.aionn.identity.application.port.out.registration.RegistrationRateLimiterPort;
@@ -43,6 +49,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -99,7 +106,10 @@ class RegistrationServiceTest {
                                 registrationPolicy,
                                 registrationLockManager,
                                 identityMetrics,
-                                Clock.fixed(FIXED_NOW, java.time.ZoneOffset.UTC));
+                                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                lenient().when(registrationSessionStore.tryAcquireVerifyAttempt(
+                                anyString(), any(Integer.class), any()))
+                                .thenReturn(true);
         }
 
         @Test
@@ -156,8 +166,8 @@ class RegistrationServiceTest {
 
         @Test
         void completeCreatesUserSessionStoresRefreshTokenAndUnlocks() {
-                when(registrationPolicy.getSessionExpiresDays()).thenReturn(7L);
-                when(registrationPolicy.getLockTimeoutSeconds()).thenReturn(30);
+                when(registrationPolicy.sessionExpiresDays()).thenReturn(7L);
+                when(registrationPolicy.lockTimeoutSeconds()).thenReturn(30);
                 when(passwordHasher.hash("Password1!")).thenReturn("hashed-password");
                 when(registrationLockManager.tryLock("+84912345678", 30)).thenReturn(Optional.of("lock-1"));
                 when(userPersistencePort.existsByPhone("+84912345678")).thenReturn(false);
@@ -216,7 +226,7 @@ class RegistrationServiceTest {
                                 "alice",
                                 "verify-token",
                                 "198.51.100.20",
-                                "JUnit/1.0"));
+                                "JUnit/1.0", true));
 
                 ArgumentCaptor<IdentityUser> userCaptor = ArgumentCaptor.forClass(IdentityUser.class);
                 verify(userPersistencePort).save(userCaptor.capture());
@@ -261,7 +271,7 @@ class RegistrationServiceTest {
                                 "expected-token",
                                 FIXED_NOW.minusSeconds(60));
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
-                when(registrationPolicy.getLockTimeoutSeconds()).thenReturn(30);
+                when(registrationPolicy.lockTimeoutSeconds()).thenReturn(30);
                 when(registrationLockManager.tryLock("+84912345678", 30)).thenReturn(Optional.of("lock-1"));
 
                 IdentityException ex = assertThrows(IdentityException.class,
@@ -271,7 +281,7 @@ class RegistrationServiceTest {
                                                 "alice",
                                                 "wrong-token",
                                                 "198.51.100.20",
-                                                "JUnit/1.0")));
+                                                "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.VERIFICATION_TOKEN_INVALID.getCode());
                 verify(registrationLockManager).unlockAfterCompletion("+84912345678", "lock-1");
@@ -284,7 +294,7 @@ class RegistrationServiceTest {
         @Test
         void initiateRejectsWhenPhoneAlreadyExists() {
                 when(captchaTokenValidator.isValid("captcha-ok")).thenReturn(true);
-                when(registrationPolicy.getDefaultCountryCallingCode()).thenReturn("VN");
+                when(registrationPolicy.defaultCountryCallingCode()).thenReturn("VN");
                 when(userPersistencePort.existsByPhone("+84912345678")).thenReturn(true);
 
                 IdentityException ex = assertThrows(IdentityException.class,
@@ -311,12 +321,12 @@ class RegistrationServiceTest {
         @Test
         void initiateRejectsWhenRateLimitExceeded() {
                 when(captchaTokenValidator.isValid("captcha-ok")).thenReturn(true);
-                when(registrationPolicy.getDefaultCountryCallingCode()).thenReturn("VN");
+                when(registrationPolicy.defaultCountryCallingCode()).thenReturn("VN");
                 when(userPersistencePort.existsByPhone("+84912345678")).thenReturn(false);
-                when(registrationPolicy.getIpRateLimitMaxAttempts()).thenReturn(5);
-                when(registrationPolicy.getIpRateLimitWindowSeconds()).thenReturn(60);
-                when(registrationPolicy.getPhoneRateLimitMaxAttempts()).thenReturn(3);
-                when(registrationPolicy.getPhoneRateLimitWindowSeconds()).thenReturn(300);
+                when(registrationPolicy.ipRateLimitMaxAttempts()).thenReturn(5);
+                when(registrationPolicy.ipRateLimitWindowSeconds()).thenReturn(60);
+                when(registrationPolicy.phoneRateLimitMaxAttempts()).thenReturn(3);
+                when(registrationPolicy.phoneRateLimitWindowSeconds()).thenReturn(300);
                 when(registrationRateLimiter.check("IP", "203.0.113.10", 5, 60)).thenReturn(false);
 
                 IdentityException ex = assertThrows(IdentityException.class,
@@ -337,12 +347,12 @@ class RegistrationServiceTest {
                                 true, "verify-token", FIXED_NOW.minusSeconds(60));
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
                 when(registrationResultMapper.toVerifyOtpResult("reg-1", "verify-token"))
-                                .thenReturn(new com.aionn.identity.application.dto.registration.result.VerifyRegistrationOtpResult(
+                                .thenReturn(new VerifyRegistrationOtpResult(
                                                 "reg-1", "verify-token"));
 
                 var result = registrationService.verifyOtp(
-                                new com.aionn.identity.application.dto.registration.command.VerifyRegistrationOtpCommand(
-                                                "reg-1", "123456"));
+                                new VerifyRegistrationOtpCommand(
+                                                "reg-1", "123456", "203.0.113.10"));
 
                 assertThat(result.verificationToken()).isEqualTo("verify-token");
                 verify(registrationSessionStore, never()).save(any());
@@ -354,10 +364,31 @@ class RegistrationServiceTest {
 
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.verifyOtp(
-                                                new com.aionn.identity.application.dto.registration.command.VerifyRegistrationOtpCommand(
-                                                                "missing", "123456")));
+                                                new VerifyRegistrationOtpCommand(
+                                                                "missing", "123456", "203.0.113.10")));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.REGISTRATION_SESSION_NOT_FOUND.getCode());
+        }
+
+        @Test
+        void verifyOtpRejectsWhenAttemptBudgetIsExhausted() {
+                RegistrationVerificationSession session = new RegistrationVerificationSession(
+                                "reg-1", "+84912345678", "123456", 0, 5,
+                                FIXED_NOW.minusSeconds(30),
+                                FIXED_NOW.plusSeconds(600),
+                                false, null, null);
+                when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
+                when(registrationSessionStore.tryAcquireVerifyAttempt(
+                                eq("reg-1"), eq(5), any())).thenReturn(false);
+
+                IdentityException ex = assertThrows(IdentityException.class,
+                                () -> registrationService.verifyOtp(
+                                                new VerifyRegistrationOtpCommand(
+                                                                "reg-1", "123456", "203.0.113.10")));
+
+                assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.OTP_ATTEMPTS_EXCEEDED.getCode());
+                assertThat(session.isVerified()).isFalse();
+                verify(registrationSessionStore, never()).save(any());
         }
 
         @Test
@@ -369,12 +400,12 @@ class RegistrationServiceTest {
                                 false, null, null);
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
                 when(registrationResultMapper.toVerifyOtpResult(eq("reg-1"), anyString()))
-                                .thenAnswer(inv -> new com.aionn.identity.application.dto.registration.result.VerifyRegistrationOtpResult(
+                                .thenAnswer(inv -> new VerifyRegistrationOtpResult(
                                                 inv.getArgument(0), inv.getArgument(1)));
 
                 var result = registrationService.verifyOtp(
-                                new com.aionn.identity.application.dto.registration.command.VerifyRegistrationOtpCommand(
-                                                "reg-1", "123456"));
+                                new VerifyRegistrationOtpCommand(
+                                                "reg-1", "123456", "203.0.113.10"));
 
                 assertThat(session.isVerified()).isTrue();
                 assertThat(result.verificationToken()).isNotNull();
@@ -387,14 +418,14 @@ class RegistrationServiceTest {
 
                 assertThrows(IdentityException.class,
                                 () -> registrationService.resendOtp(
-                                                new com.aionn.identity.application.dto.registration.command.ResendRegistrationOtpCommand(
+                                                new ResendRegistrationOtpCommand(
                                                                 "missing", "203.0.113.10")));
         }
 
         @Test
         void resendOtpGeneratesNewCodeAndNotifies() {
-                when(registrationPolicy.getResendCooldownSeconds()).thenReturn(60);
-                when(registrationPolicy.getOtpExpirySeconds()).thenReturn(300);
+                when(registrationPolicy.resendCooldownSeconds()).thenReturn(60);
+                when(registrationPolicy.otpExpirySeconds()).thenReturn(300);
                 when(registrationPolicy.isExposeOtpInResponse()).thenReturn(false);
                 RegistrationVerificationSession session = new RegistrationVerificationSession(
                                 "reg-1", "+84912345678", "123456", 0, 5,
@@ -403,11 +434,11 @@ class RegistrationServiceTest {
                                 false, null, null);
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
                 when(registrationResultMapper.toResendOtpResult(any(RegistrationVerificationSession.class), any()))
-                                .thenReturn(new com.aionn.identity.application.dto.registration.result.ResendRegistrationOtpResult(
+                                .thenReturn(new ResendRegistrationOtpResult(
                                                 "reg-1", session.getResendAvailableAt(), session.getExpiredAt(), null));
 
                 registrationService.resendOtp(
-                                new com.aionn.identity.application.dto.registration.command.ResendRegistrationOtpCommand(
+                                new ResendRegistrationOtpCommand(
                                                 "reg-1", "203.0.113.10"));
 
                 verify(registrationSessionStore).save(session);
@@ -421,7 +452,7 @@ class RegistrationServiceTest {
                 assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "missing", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
         }
 
         @Test
@@ -432,13 +463,13 @@ class RegistrationServiceTest {
                                 FIXED_NOW.plusSeconds(600),
                                 true, "verify-token", FIXED_NOW.minusSeconds(60));
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
-                when(registrationPolicy.getLockTimeoutSeconds()).thenReturn(30);
+                when(registrationPolicy.lockTimeoutSeconds()).thenReturn(30);
                 when(registrationLockManager.tryLock("+84912345678", 30)).thenReturn(Optional.empty());
 
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "reg-1", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.REGISTRATION_IN_PROGRESS.getCode());
                 verify(userPersistencePort, never()).save(any());
@@ -452,13 +483,13 @@ class RegistrationServiceTest {
                                 FIXED_NOW.minusSeconds(60),
                                 true, "verify-token", FIXED_NOW.minusSeconds(240));
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
-                when(registrationPolicy.getLockTimeoutSeconds()).thenReturn(30);
+                when(registrationPolicy.lockTimeoutSeconds()).thenReturn(30);
                 when(registrationLockManager.tryLock("+84912345678", 30)).thenReturn(Optional.of("lock-1"));
 
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "reg-1", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.REGISTRATION_SESSION_EXPIRED.getCode());
                 verify(registrationLockManager).unlockAfterCompletion("+84912345678", "lock-1");
@@ -472,7 +503,7 @@ class RegistrationServiceTest {
                                 FIXED_NOW.plusSeconds(600),
                                 true, "verify-token", FIXED_NOW.minusSeconds(60));
                 when(registrationSessionStore.findByRegId("reg-1")).thenReturn(Optional.of(session));
-                when(registrationPolicy.getLockTimeoutSeconds()).thenReturn(30);
+                when(registrationPolicy.lockTimeoutSeconds()).thenReturn(30);
                 when(registrationLockManager.tryLock("+84912345678", 30)).thenReturn(Optional.of("lock-1"));
                 when(userPersistencePort.existsByPhone("+84912345678")).thenReturn(false);
                 when(userPersistencePort.existsByUsername("alice")).thenReturn(true);
@@ -480,21 +511,21 @@ class RegistrationServiceTest {
                 IdentityException ex = assertThrows(IdentityException.class,
                                 () -> registrationService.complete(new CompleteRegistrationCommand(
                                                 "reg-1", "Password1!", "alice", "verify-token",
-                                                "198.51.100.20", "JUnit/1.0")));
+                                                "198.51.100.20", "JUnit/1.0", true)));
 
                 assertThat(ex.getErrorCode()).isEqualTo(IdentityErrorCode.USERNAME_ALREADY_EXISTS.getCode());
                 verify(userPersistencePort, never()).save(any());
         }
 
         private void stubCommonRegistrationPolicy() {
-                when(registrationPolicy.getMaxVerifyAttempts()).thenReturn(5);
-                when(registrationPolicy.getResendCooldownSeconds()).thenReturn(60);
-                when(registrationPolicy.getOtpExpirySeconds()).thenReturn(300);
-                when(registrationPolicy.getDefaultCountryCallingCode()).thenReturn("VN");
+                when(registrationPolicy.maxVerifyAttempts()).thenReturn(5);
+                when(registrationPolicy.resendCooldownSeconds()).thenReturn(60);
+                when(registrationPolicy.otpExpirySeconds()).thenReturn(300);
+                when(registrationPolicy.defaultCountryCallingCode()).thenReturn("VN");
                 when(registrationPolicy.isExposeOtpInResponse()).thenReturn(true);
-                when(registrationPolicy.getIpRateLimitMaxAttempts()).thenReturn(5);
-                when(registrationPolicy.getIpRateLimitWindowSeconds()).thenReturn(60);
-                when(registrationPolicy.getPhoneRateLimitMaxAttempts()).thenReturn(3);
-                when(registrationPolicy.getPhoneRateLimitWindowSeconds()).thenReturn(300);
+                when(registrationPolicy.ipRateLimitMaxAttempts()).thenReturn(5);
+                when(registrationPolicy.ipRateLimitWindowSeconds()).thenReturn(60);
+                when(registrationPolicy.phoneRateLimitMaxAttempts()).thenReturn(3);
+                when(registrationPolicy.phoneRateLimitWindowSeconds()).thenReturn(300);
         }
 }

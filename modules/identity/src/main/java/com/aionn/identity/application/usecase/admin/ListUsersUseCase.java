@@ -17,7 +17,8 @@ public class ListUsersUseCase implements ListUsersQueryPort {
     @Override
     @Transactional(readOnly = true, rollbackFor = Exception.class)
     public UserListResult execute(ListUsersQuery query) {
-        return adminUserService.listUsers(query.status(), query.role(), query.page(), query.size());
+        return adminUserService.listUsers(query.status(), query.role(), query.search(),
+                query.page(), query.size());
     }
 }
 

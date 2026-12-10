@@ -31,7 +31,6 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface SecurityDtoMapper {
 
-    // Request -> Command
     ChangePasswordCommand toChangePasswordCommand(String userId, String clientIp, ChangePasswordRequest request);
 
     RequestPasswordResetCommand toPasswordResetCommand(String clientIp, PasswordResetRequestCommand request);
@@ -47,9 +46,8 @@ public interface SecurityDtoMapper {
     RegenerateBackupCodesCommand toRegenerateBackupCodesCommand(String userId, String password, String mfaCode,
             String clientIp);
 
-    UnlockAccountCommand toUnlockAccountCommand(String userId);
+    UnlockAccountCommand toUnlockAccountCommand(String adminId, String userId);
 
-    // Result -> Response
     PasswordResetResponse toPasswordResetResponse(PasswordResetResult result);
 
     MfaSetupResponse toMfaSetupResponse(MfaSetupResult result);

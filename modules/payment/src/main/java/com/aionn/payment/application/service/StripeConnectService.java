@@ -3,7 +3,7 @@ package com.aionn.payment.application.service;
 import com.aionn.payment.application.port.out.StripeConnectPort;
 import com.aionn.payment.domain.exception.PaymentErrorCode;
 import com.aionn.payment.domain.exception.PaymentException;
-import com.aionn.sharedkernel.integration.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -19,7 +19,7 @@ public class StripeConnectService {
     public String createOnboardingLink(String ownerId) {
         String merchantId = merchantQueryPort.findMerchantIdByOwnerId(ownerId)
                 .orElseThrow(() -> new PaymentException(PaymentErrorCode.METHOD_FORBIDDEN,
-                        PaymentMessages.NO_MERCHANT_FOR_USER));
+                        "No merchant for current user"));
 
         String stripeAccountId = merchantQueryPort.findStripeConnectInfo(merchantId)
                 .map(MerchantQueryPort.StripeConnectInfo::stripeAccountId)

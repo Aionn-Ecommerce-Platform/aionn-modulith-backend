@@ -1,5 +1,10 @@
 package com.aionn.catalog.infrastructure.persistence.adapter.product;
 
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
 import com.aionn.catalog.application.port.out.product.ProductPersistencePort;
 import com.aionn.catalog.domain.model.Product;
 import com.aionn.catalog.domain.exception.CatalogErrorCode;
@@ -72,8 +77,77 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
     }
 
     @Override
+    public List<Product> searchByMerchant(
+            String merchantId,
+            String search,
+            ProductStatus status,
+            List<String> categoryIds,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String sort,
+            OffsetPagination pagination) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim().toLowerCase();
+        String pattern = normalizedSearch == null ? null : "%" + normalizedSearch + "%";
+        String categoryCsv = categoryIds == null ? "" : String.join(",", categoryIds);
+        String normalizedSort = sort == null ? "NEWEST" : sort;
+        return jpa.searchMerchantProducts(
+                        merchantId,
+                        status == null ? null : status.name(),
+                        pattern,
+                        categoryCsv,
+                        minPrice,
+                        maxPrice,
+                        normalizedSort,
+                        pagination.size(),
+                        pagination.offset())
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countSearchByMerchant(
+            String merchantId,
+            String search,
+            ProductStatus status,
+            List<String> categoryIds,
+            BigDecimal minPrice,
+            BigDecimal maxPrice) {
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim().toLowerCase();
+        String pattern = normalizedSearch == null ? null : "%" + normalizedSearch + "%";
+        String categoryCsv = categoryIds == null ? "" : String.join(",", categoryIds);
+        return jpa.countSearchMerchantProducts(
+                merchantId,
+                status == null ? null : status.name(),
+                pattern,
+                categoryCsv,
+                minPrice,
+                maxPrice);
+    }
+
+    @Override
+    public long countVariantsByMerchant(String merchantId) {
+        return jpa.countVariantsByMerchant(merchantId);
+    }
+
+    @Override
+    public long sumSoldCountByMerchant(String merchantId) {
+        return jpa.sumSoldCountByMerchant(merchantId);
+    }
+
+    @Override
     public long countByMerchant(String merchantId) {
         return jpa.countByMerchantId(merchantId);
+    }
+
+    @Override
+    public long countByMerchantExcludingStatus(String merchantId, ProductStatus status) {
+        return jpa.countByMerchantIdAndStatusNot(merchantId, status.name());
+    }
+
+    @Override
+    public long countByMerchantAndStatus(String merchantId, ProductStatus status) {
+        return jpa.countByMerchantIdAndStatus(merchantId, status.name());
     }
 
     @Override
@@ -90,6 +164,34 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
     @Override
     public long countByStatus(ProductStatus status) {
         return jpa.countByStatus(status.name());
+    }
+
+    @Override
+    public List<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination) {
+        String normalized = normalizeSearch(search);
+        if (normalized == null) {
+            return listByStatus(status, pagination);
+        }
+        return jpa.searchByStatus(status.name(), normalized,
+                PageRequest.of(pagination.page(), pagination.size(),
+                        Sort.by(Sort.Direction.DESC, TypedPropertyPath.path(ProductEntity::getCreatedAt))
+                                .and(Sort.by(Sort.Direction.ASC, TypedPropertyPath.path(ProductEntity::getProductId)))))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countByStatus(ProductStatus status, String search) {
+        String normalized = normalizeSearch(search);
+        if (normalized == null) {
+            return countByStatus(status);
+        }
+        return jpa.countByStatusAndSearch(status.name(), normalized);
+    }
+
+    private static String normalizeSearch(String search) {
+        return search == null || search.isBlank() ? null : search.trim();
     }
 
     @Override
@@ -152,8 +254,14 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
 
     @Override
     public List<Product> searchPublished(String query, int limit, int offset) {
+        return searchPublished(query, null, null, limit, offset);
+    }
+
+    @Override
+    public List<Product> searchPublished(String query, BigDecimal priceMin,
+            BigDecimal priceMax, int limit, int offset) {
         String q = (query == null || query.isBlank()) ? null : query.trim();
-        return jpa.searchPublished(q, Math.max(1, limit), Math.max(0, offset)).stream()
+        return jpa.searchPublished(q, priceMin, priceMax, Math.max(1, limit), Math.max(0, offset)).stream()
                 .map(mapper::toDomain)
                 .toList();
     }
@@ -169,12 +277,12 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
         if (productIds == null || productIds.isEmpty()) {
             return List.of();
         }
-        java.util.Map<String, Product> byId = jpa.findAllById(productIds).stream()
+        Map<String, Product> byId = jpa.findAllById(productIds).stream()
                 .map(mapper::toDomain)
-                .collect(java.util.stream.Collectors.toMap(Product::getProductId, p -> p, (a, b) -> a));
+                .collect(Collectors.toMap(Product::getProductId, p -> p, (a, b) -> a));
         return productIds.stream()
                 .map(byId::get)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -196,14 +304,17 @@ public class ProductPersistenceAdapter implements ProductPersistencePort {
         String brands = csv(filter.brandIds());
         String categories = csv(filter.categoryIds());
         String attributesJson = jsonMapper.writeValueAsString(filter.attributes());
+        String provinceCodes = csv(filter.provinceCodes());
         String status = (filter.status() == null ? ProductStatus.PUBLISHED : filter.status()).name();
+        boolean onSale = Boolean.TRUE.equals(filter.onSale());
         List<Product> content = jpa.searchFallback(query, merchantId, status, brands, categories,
-                        filter.priceMin(), filter.priceMax(), attributesJson, filter.ratingMin(), filter.sort().name(),
-                        pagination.size(), pagination.offset()).stream()
+                        filter.priceMin(), filter.priceMax(), attributesJson, filter.ratingMin(), onSale,
+                        provinceCodes, filter.sort().name(), pagination.size(), pagination.offset()).stream()
                 .map(mapper::toDomain)
                 .toList();
         long total = jpa.countFallback(query, merchantId, status, brands, categories,
-                filter.priceMin(), filter.priceMax(), attributesJson, filter.ratingMin());
+                filter.priceMin(), filter.priceMax(), attributesJson, filter.ratingMin(), onSale,
+                provinceCodes);
         return new FallbackPage(content, total);
     }
 

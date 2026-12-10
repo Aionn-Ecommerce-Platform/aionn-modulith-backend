@@ -12,14 +12,19 @@ shipping:
       required-note: ${GHN_REQUIRED_NOTE:KHONGCHOXEMHANG}
       label-print-url: ${GHN_LABEL_PRINT_URL:https://dev-online-gateway.ghn.vn/a5/public-api/printA5}
       webhook-secret: ${GHN_WEBHOOK_SECRET:}
+      from-name: ${GHN_FROM_NAME:}
+      from-phone: ${GHN_FROM_PHONE:}
+      from-address: ${GHN_FROM_ADDRESS:}
+      from-ward-name: ${GHN_FROM_WARD_NAME:}
+      from-district-name: ${GHN_FROM_DISTRICT_NAME:}
+      from-province-name: ${GHN_FROM_PROVINCE_NAME:}
+
+  defaults:
+    currency: ${SHIPPING_DEFAULTS_CURRENCY:VND}
+    base-weight-gram: ${SHIPPING_DEFAULTS_BASE_WEIGHT_GRAM:1000}
+    step-weight-gram: ${SHIPPING_DEFAULTS_STEP_WEIGHT_GRAM:500}
 
   status-poller:
     enabled: ${SHIPPING_STATUS_POLLER_ENABLED:true}
     delay-ms: ${SHIPPING_STATUS_POLLER_DELAY_MS:60000}
     batch-size: ${SHIPPING_STATUS_POLLER_BATCH:100}
-
-  default-dimensions:
-    weight-gram: ${SHIPPING_DEFAULT_DIM_WEIGHT_GRAM:500}
-    length-cm: ${SHIPPING_DEFAULT_DIM_LENGTH_CM:20}
-    width-cm: ${SHIPPING_DEFAULT_DIM_WIDTH_CM:15}
-    height-cm: ${SHIPPING_DEFAULT_DIM_HEIGHT_CM:10}

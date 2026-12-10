@@ -13,9 +13,9 @@ import com.aionn.identity.adapter.rest.dto.security.response.SecurityAuditLogRes
 import com.aionn.identity.adapter.rest.mapper.security.SecurityDtoMapper;
 import com.aionn.identity.adapter.rest.support.response.NoStoreResponseFactory;
 import com.aionn.identity.application.port.in.security.*;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
-import com.aionn.sharedkernel.adapter.web.support.clientip.ClientIp;
-import com.aionn.sharedkernel.adapter.web.support.idempotency.IdempotentRequest;
+import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.support.clientip.ClientIp;
+import com.aionn.platform.web.support.idempotency.IdempotentRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +40,7 @@ public class SecurityController {
 	private final InitiateMfaSetupInputPort initiateMfaSetupInputPort;
 	private final EnableMfaInputPort enableMfaInputPort;
 	private final DisableMfaInputPort disableMfaInputPort;
+	private final GetMfaStateQueryPort getMfaStateQueryPort;
 	private final RegenerateBackupCodesInputPort regenerateBackupCodesInputPort;
 	private final GetSecurityAuditLogsQueryPort getSecurityAuditLogsQueryPort;
 	private final SecurityDtoMapper securityDtoMapper;
@@ -76,6 +77,15 @@ public class SecurityController {
 			@Valid @RequestBody CompletePasswordResetRequest request) {
 		completePasswordResetInputPort.execute(securityDtoMapper.toCompletePasswordResetCommand(clientIp, request));
 		return ResponseEntity.ok(ApiResponse.success("Password reset completed"));
+	}
+
+	@GetMapping("/mfa")
+	@PreAuthorize("isAuthenticated()")
+	@Operation(summary = "Get MFA state", description = "Check whether multi-factor authentication is enabled for the authenticated user")
+	public ResponseEntity<ApiResponse<MfaResponse>> getMfaState(Authentication authentication) {
+		var result = getMfaStateQueryPort.execute(authentication.getName());
+		return noStoreResponseFactory.ok(
+				ApiResponse.success(securityDtoMapper.toMfaResponse(result), "MFA state"));
 	}
 
 	@PostMapping("/mfa/setup")
@@ -134,8 +144,6 @@ public class SecurityController {
 	@Operation(summary = "Get security audit logs", description = "Get security-related audit logs for the authenticated user")
 	public ResponseEntity<ApiResponse<List<SecurityAuditLogResponse>>> getAuditLogs(Authentication authentication) {
 		var result = getSecurityAuditLogsQueryPort.execute(authentication.getName());
-		// Audit rows carry IP addresses and device identifiers; keep parity with
-		// the rest of this controller and mark them uncacheable.
 		return noStoreResponseFactory.ok(
 				ApiResponse.success(securityDtoMapper.toAuditLogResponse(result), "Security audit logs"));
 	}

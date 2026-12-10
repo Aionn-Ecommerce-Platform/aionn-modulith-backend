@@ -1,5 +1,7 @@
 package com.aionn.catalog.domain.model;
 
+import java.util.ArrayList;
+
 import com.aionn.sharedkernel.domain.Guard;
 import com.aionn.sharedkernel.domain.model.AggregateRoot;
 import com.aionn.catalog.domain.event.AttributeTemplateEvents;
@@ -38,6 +40,11 @@ public class AttributeTemplate extends AggregateRoot {
         }
 
         public static AttributeTemplate create(String templateId, String categoryId, List<String> attributeKeys, Clock clock) {
+                return create(templateId, categoryId, attributeKeys, Map.of(), clock);
+        }
+
+        public static AttributeTemplate create(String templateId, String categoryId, List<String> attributeKeys,
+                        Map<String, Map<String, String>> translationsByKey, Clock clock) {
                 Guard.require(templateId != null && !templateId.isBlank(),
                                 () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
                                                 "templateId must not be blank"));
@@ -48,7 +55,7 @@ public class AttributeTemplate extends AggregateRoot {
                                 () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
                                                 "attributes must not be empty"));
                 Map<String, AttributeDefinition> initial = new LinkedHashMap<>();
-                List<String> trimmedKeys = new java.util.ArrayList<>();
+                List<String> trimmedKeys = new ArrayList<>();
                 for (String key : attributeKeys) {
                         Guard.require(key != null && !key.isBlank(),
                                         () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
@@ -57,7 +64,8 @@ public class AttributeTemplate extends AggregateRoot {
                         Guard.require(!initial.containsKey(trimmed),
                                         () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
                                                         "attribute key must be unique: " + trimmed));
-                        initial.put(trimmed, new AttributeDefinition(trimmed, true));
+                        initial.put(trimmed, new AttributeDefinition(trimmed,
+                                        normalizeTranslations(translationsByKey.get(trimmed)), true));
                         trimmedKeys.add(trimmed);
                 }
                 Instant now = clock.instant();
@@ -67,8 +75,53 @@ public class AttributeTemplate extends AggregateRoot {
                 return template;
         }
 
-        public void configureFilterable(String attributeKey, boolean filterable, Clock clock) {
-                if (attributeKey == null || attributeKey.isBlank()) {
+        public void addAttributes(List<String> attributeKeys, Clock clock) {
+                addAttributes(attributeKeys, Map.of(), clock);
+        }
+
+        public void addAttributes(List<String> attributeKeys,
+                        Map<String, Map<String, String>> translationsByKey, Clock clock) {
+                Guard.require(attributeKeys != null && !attributeKeys.isEmpty(),
+                                () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                                                "attributes must not be empty"));
+                List<String> added = new ArrayList<>();
+                for (String key : attributeKeys) {
+                        Guard.require(key != null && !key.isBlank(),
+                                        () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                                                        "attribute key must not be blank"));
+                        String trimmed = key.trim();
+                        Guard.require(!attributes.containsKey(trimmed),
+                                        () -> new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                                                        "attribute key already exists: " + trimmed));
+                        attributes.put(trimmed, new AttributeDefinition(trimmed,
+                                        normalizeTranslations(translationsByKey.get(trimmed)), true));
+                        added.add(trimmed);
+                }
+                this.updatedAt = clock.instant();
+                registerEvent(new AttributeTemplateEvents.AttributesAdded(
+                                templateId, List.copyOf(added), updatedAt));
+        }
+
+        public void updateTranslations(Map<String, Map<String, String>> translationsByKey, Clock clock) {
+                if (translationsByKey == null || translationsByKey.isEmpty()) {
+                        return;
+                }
+                for (Map.Entry<String, Map<String, String>> entry : translationsByKey.entrySet()) {
+                        if (entry.getKey() == null || entry.getKey().isBlank()) {
+                                continue;
+                        }
+                        String trimmed = entry.getKey().trim();
+                        AttributeDefinition current = attributes.get(trimmed);
+                        Guard.require(current != null,
+                                        () -> new CatalogException(CatalogErrorCode.ATTRIBUTE_KEY_NOT_FOUND,
+                                                        "Attribute not declared: " + trimmed));
+                        attributes.put(trimmed, new AttributeDefinition(trimmed,
+                                        normalizeTranslations(entry.getValue()), current.filterable()));
+                }
+                this.updatedAt = clock.instant();
+        }
+
+        public void configureFilterable(String attributeKey, boolean filterable, Clock clock) {                if (attributeKey == null || attributeKey.isBlank()) {
                         throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
                                         "attributeKey must not be blank");
                 }
@@ -80,7 +133,7 @@ public class AttributeTemplate extends AggregateRoot {
                 if (current.filterable() == filterable) {
                         return;
                 }
-                attributes.put(trimmed, new AttributeDefinition(trimmed, filterable));
+                attributes.put(trimmed, new AttributeDefinition(trimmed, current.translations(), filterable));
                 this.updatedAt = clock.instant();
                 registerEvent(new AttributeTemplateEvents.FilterableAttrConfigured(
                                 templateId, trimmed, filterable, updatedAt));
@@ -96,7 +149,31 @@ public class AttributeTemplate extends AggregateRoot {
                 return Map.copyOf(map);
         }
 
-        public record AttributeDefinition(String key, boolean filterable) {
+        public Map<String, Map<String, String>> translationsMap() {
+                Map<String, Map<String, String>> map = new LinkedHashMap<>();
+                attributes.forEach((k, v) -> map.put(k, v.translations()));
+                return Map.copyOf(map);
+        }
+
+        private static Map<String, String> normalizeTranslations(Map<String, String> raw) {
+                if (raw == null || raw.isEmpty()) {
+                        return Map.of();
+                }
+                Map<String, String> normalized = new LinkedHashMap<>();
+                raw.forEach((locale, label) -> {
+                        if (locale == null || label == null || label.isBlank()) {
+                                return;
+                        }
+                        normalized.put(locale.trim().toLowerCase(), label.trim());
+                });
+                return Map.copyOf(normalized);
+        }
+
+        public record AttributeDefinition(String key, Map<String, String> translations, boolean filterable) {
+
+                public AttributeDefinition(String key, boolean filterable) {
+                        this(key, Map.of(), filterable);
+                }
         }
 
         @Override

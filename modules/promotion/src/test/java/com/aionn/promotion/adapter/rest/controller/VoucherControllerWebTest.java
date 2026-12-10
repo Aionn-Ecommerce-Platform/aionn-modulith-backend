@@ -1,13 +1,19 @@
 package com.aionn.promotion.adapter.rest.controller;
 
+import com.aionn.promotion.adapter.rest.mapper.voucher.VoucherDtoMapper;
+
+import org.mapstruct.factory.Mappers;
+
 import com.aionn.promotion.adapter.rest.exception.PromotionExceptionHandler;
-import com.aionn.promotion.adapter.rest.mapper.voucher.VoucherDtoMapperImpl;
 import com.aionn.promotion.adapter.rest.support.session.CurrentUserIdArgumentResolver;
 import com.aionn.promotion.application.dto.voucher.command.VoucherCommands;
 import com.aionn.promotion.application.dto.voucher.result.UserVoucherResult;
+import com.aionn.promotion.application.dto.voucher.result.VoucherSummaryResult;
 import com.aionn.promotion.application.port.in.voucher.ApplyVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.ClaimVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.GetMyVoucherInputPort;
+import com.aionn.promotion.application.port.in.voucher.GetVoucherSummaryInputPort;
+import com.aionn.promotion.application.port.in.voucher.GrantVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListMyVouchersInputPort;
 import com.aionn.promotion.application.port.in.voucher.ReleaseVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.ReserveVoucherInputPort;
@@ -17,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -54,6 +60,10 @@ class VoucherControllerWebTest {
         private ListMyVouchersInputPort listMyVouchersInputPort;
         @Mock
         private GetMyVoucherInputPort getMyVoucherInputPort;
+        @Mock
+        private GrantVoucherInputPort grantVoucherInputPort;
+        @Mock
+        private GetVoucherSummaryInputPort getVoucherSummaryInputPort;
 
         private MockMvc mockMvc;
 
@@ -62,7 +72,8 @@ class VoucherControllerWebTest {
                 VoucherController controller = new VoucherController(
                                 claimVoucherInputPort, reserveVoucherInputPort, applyVoucherInputPort,
                                 releaseVoucherInputPort, listMyVouchersInputPort, getMyVoucherInputPort,
-                                new VoucherDtoMapperImpl());
+                                grantVoucherInputPort, getVoucherSummaryInputPort,
+                                Mappers.getMapper(VoucherDtoMapper.class));
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new PromotionExceptionHandler())
@@ -88,8 +99,8 @@ class VoucherControllerWebTest {
                                 "uv-1", code, "user-1", status, null,
                                 null, "VND",
                                 now, null, null, null, null, now,
-                                new BigDecimal("50000"), "VND", "PLATFORM",
-                                now.plusSeconds(86400), null, 100, 0);
+                                new BigDecimal("50000"), "VND", "PLATFORM", "ORDER_DISCOUNT", null,
+                                now.plusSeconds(86400), null, 100, 0, true, null);
         }
 
         @Test
@@ -100,7 +111,9 @@ class VoucherControllerWebTest {
                 mockMvc.perform(post("/api/v1/promotions/vouchers/V-1/claim"))
                                 .andExpect(status().isCreated())
                                 .andExpect(jsonPath("$.data.voucherCode").value("V-1"))
-                                .andExpect(jsonPath("$.data.status").value("CLAIMED"));
+                                .andExpect(jsonPath("$.data.status").value("CLAIMED"))
+                                .andExpect(jsonPath("$.data.voucherType").value("ORDER_DISCOUNT"))
+                                .andExpect(jsonPath("$.data.usable").value(true));
 
                 verify(claimVoucherInputPort).execute(any(VoucherCommands.ClaimVoucher.class));
         }
@@ -174,8 +187,11 @@ class VoucherControllerWebTest {
 
         @Test
         void listMineReturnsMyVouchers() throws Exception {
-                when(listMyVouchersInputPort.execute("user-1", 50))
-                                .thenReturn(List.of(sample("V-1", "CLAIMED"), sample("V-2", "RESERVED")));
+                when(listMyVouchersInputPort.executePaged(org.mockito.ArgumentMatchers.eq("user-1"), any(),
+                                org.mockito.ArgumentMatchers.anyInt(),
+                                org.mockito.ArgumentMatchers.anyInt()))
+                                .thenReturn(new com.aionn.promotion.application.dto.voucher.result.UserVoucherPageResult(
+                                                List.of(sample("V-1", "CLAIMED"), sample("V-2", "RESERVED")), 2));
 
                 mockMvc.perform(get("/api/v1/promotions/vouchers/me"))
                                 .andExpect(status().isOk())
@@ -199,5 +215,39 @@ class VoucherControllerWebTest {
                 mockMvc.perform(get("/api/v1/promotions/vouchers/me/V-9"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.data.voucherCode").value("V-9"));
+        }
+
+        @Test
+        void summaryReturnsAvailableCounts() throws Exception {
+                when(getVoucherSummaryInputPort.execute())
+                                .thenReturn(new VoucherSummaryResult(10, 4, 5, 1));
+
+                mockMvc.perform(get("/api/v1/promotions/vouchers/summary"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.all").value(10))
+                                .andExpect(jsonPath("$.data.platform").value(4))
+                                .andExpect(jsonPath("$.data.shop").value(5))
+                                .andExpect(jsonPath("$.data.shipping").value(1));
+        }
+
+        @Test
+        void adminGrantReturnsUserVoucher() throws Exception {
+                when(grantVoucherInputPort.execute(any(VoucherCommands.GrantVoucher.class)))
+                                .thenReturn(sample("LATEDELIVERY15K", "CLAIMED"));
+
+                mockMvc.perform(post("/api/v1/promotions/vouchers/admin/grant")
+                                .contentType(APPLICATION_JSON)
+                                .content("""
+                                                {
+                                                  "userId": "user-1",
+                                                  "voucherCode": "LATEDELIVERY15K",
+                                                  "reason": "Late delivery compensation"
+                                                }
+                                                """))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.data.voucherCode").value("LATEDELIVERY15K"))
+                                .andExpect(jsonPath("$.data.status").value("CLAIMED"));
+
+                verify(grantVoucherInputPort).execute(any(VoucherCommands.GrantVoucher.class));
         }
 }

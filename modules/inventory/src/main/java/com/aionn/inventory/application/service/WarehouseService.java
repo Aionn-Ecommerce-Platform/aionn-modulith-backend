@@ -1,16 +1,19 @@
 package com.aionn.inventory.application.service;
 
+import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.inventory.application.dto.warehouse.command.AdjustPriorityCommand;
 import com.aionn.inventory.application.dto.warehouse.command.ChangeStatusCommand;
 import com.aionn.inventory.application.dto.warehouse.command.CreateWarehouseCommand;
 import com.aionn.inventory.application.dto.warehouse.command.LiftSuspensionCommand;
 import com.aionn.inventory.application.dto.warehouse.command.SuspendWarehouseCommand;
+import com.aionn.inventory.application.dto.warehouse.result.WarehouseStatsResult;
 import com.aionn.inventory.application.port.out.WarehousePersistencePort;
 import com.aionn.inventory.domain.exception.InventoryErrorCode;
 import com.aionn.inventory.domain.exception.InventoryException;
 import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.domain.valueobject.WarehouseStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,14 +29,17 @@ import java.util.List;
 @Transactional
 public class WarehouseService {
 
-    private final WarehousePersistencePort warehouseRepository;
+    private final WarehousePersistencePort warehousePersistencePort;
     private final EventPublisher eventPublisher;
     private final Clock clock;
 
     public Warehouse create(CreateWarehouseCommand command) {
         Warehouse warehouse = Warehouse.create(IdGenerator.ulid(),
-                command.merchantId(), command.address(), command.priorityLevel(), clock);
-        Warehouse saved = warehouseRepository.save(warehouse);
+                command.merchantId(), command.address(),
+                command.pickupName(), command.pickupPhone(),
+                command.provinceCode(), command.districtCode(), command.wardCode(),
+                command.priorityLevel(), clock);
+        Warehouse saved = warehousePersistencePort.save(warehouse);
         eventPublisher.publish(warehouse.pullEvents());
         return saved;
     }
@@ -48,7 +54,7 @@ public class WarehouseService {
                     "Unknown status: " + command.status());
         }
         warehouse.changeStatus(next, clock);
-        Warehouse saved = warehouseRepository.save(warehouse);
+        Warehouse saved = warehousePersistencePort.save(warehouse);
         eventPublisher.publish(warehouse.pullEvents());
         return saved;
     }
@@ -56,7 +62,7 @@ public class WarehouseService {
     public Warehouse adjustPriority(AdjustPriorityCommand command) {
         Warehouse warehouse = ownedByOwner(command.warehouseId(), command.ownerId());
         warehouse.adjustPriority(command.priorityLevel(), clock);
-        Warehouse saved = warehouseRepository.save(warehouse);
+        Warehouse saved = warehousePersistencePort.save(warehouse);
         eventPublisher.publish(warehouse.pullEvents());
         return saved;
     }
@@ -64,7 +70,7 @@ public class WarehouseService {
     public Warehouse suspend(SuspendWarehouseCommand command) {
         Warehouse warehouse = required(command.warehouseId());
         warehouse.suspend(command.adminId(), command.reason(), clock);
-        Warehouse saved = warehouseRepository.save(warehouse);
+        Warehouse saved = warehousePersistencePort.save(warehouse);
         eventPublisher.publish(warehouse.pullEvents());
         return saved;
     }
@@ -72,7 +78,7 @@ public class WarehouseService {
     public Warehouse liftSuspension(LiftSuspensionCommand command) {
         Warehouse warehouse = required(command.warehouseId());
         warehouse.liftSuspension(clock);
-        Warehouse saved = warehouseRepository.save(warehouse);
+        Warehouse saved = warehousePersistencePort.save(warehouse);
         eventPublisher.publish(warehouse.pullEvents());
         return saved;
     }
@@ -91,11 +97,32 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<Warehouse> listByOwner(String ownerId) {
-        return warehouseRepository.findByMerchantOrderByPriority(ownerId);
+        return warehousePersistencePort.findByMerchantOrderByPriority(ownerId);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Warehouse> searchByOwner(
+            String ownerId, String status, String search, OffsetPagination pagination) {
+        return warehousePersistencePort.searchByMerchant(ownerId, status, search, pagination);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Warehouse> searchAll(
+            String status, String search, OffsetPagination pagination) {
+        return warehousePersistencePort.searchAll(status, search, pagination);
+    }
+
+    @Transactional(readOnly = true)
+    public WarehouseStatsResult statsByOwner(String ownerId) {
+        return new WarehouseStatsResult(
+                warehousePersistencePort.countByMerchant(ownerId),
+                warehousePersistencePort.countByMerchantAndStatus(ownerId, WarehouseStatus.ACTIVE),
+                warehousePersistencePort.countByMerchantAndStatus(ownerId, WarehouseStatus.INACTIVE),
+                warehousePersistencePort.countByMerchantAndStatus(ownerId, WarehouseStatus.SUSPENDED));
     }
 
     private Warehouse required(String warehouseId) {
-        return warehouseRepository.findById(warehouseId)
+        return warehousePersistencePort.findById(warehouseId)
                 .orElseThrow(() -> new InventoryException(InventoryErrorCode.WAREHOUSE_NOT_FOUND));
     }
 

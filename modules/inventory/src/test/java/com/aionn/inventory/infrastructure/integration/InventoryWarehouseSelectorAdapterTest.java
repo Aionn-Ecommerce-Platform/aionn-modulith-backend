@@ -17,20 +17,21 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class InventoryWarehouseSelectorAdapterTest {
 
     @Mock
-    private WarehousePersistencePort warehouseRepository;
+    private WarehousePersistencePort warehousePersistencePort;
     @Mock
-    private InventoryItemPersistencePort inventoryItemRepository;
+    private InventoryItemPersistencePort inventoryItemPersistencePort;
 
     private InventoryWarehouseSelectorAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new InventoryWarehouseSelectorAdapter(warehouseRepository, inventoryItemRepository);
+        adapter = new InventoryWarehouseSelectorAdapter(warehousePersistencePort, inventoryItemPersistencePort);
     }
 
     @Test
@@ -41,19 +42,19 @@ class InventoryWarehouseSelectorAdapterTest {
 
     @Test
     void selectWarehouseReturnsEmptyWhenNoWarehousesFound() {
-        when(warehouseRepository.findByMerchantOrderByPriority("M_1")).thenReturn(List.of());
+        when(warehousePersistencePort.findByMerchantOrderByPriority("M_1")).thenReturn(List.of());
         assertThat(adapter.selectWarehouseForSku("M_1", "SKU_1")).isEmpty();
     }
 
     @Test
     void selectWarehouseReturnsHighestPriorityWithAvailableStock() {
-        Warehouse w1 = Warehouse.create("WH_1", "M_1", "addr-1", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        Warehouse w2 = Warehouse.create("WH_2", "M_1", "addr-2", 2, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(warehouseRepository.findByMerchantOrderByPriority("M_1")).thenReturn(List.of(w1, w2));
+        Warehouse w1 = Warehouse.create("WH_1", "M_1", "addr-1", 1, FIXED);
+        Warehouse w2 = Warehouse.create("WH_2", "M_1", "addr-2", 2, FIXED);
+        when(warehousePersistencePort.findByMerchantOrderByPriority("M_1")).thenReturn(List.of(w1, w2));
 
-        InventoryItem item1 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 0, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        InventoryItem item2 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_2"), 5, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(inventoryItemRepository.findBySkuAcrossWarehouses("SKU_1", List.of("WH_1", "WH_2")))
+        InventoryItem item1 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 0, FIXED);
+        InventoryItem item2 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_2"), 5, FIXED);
+        when(inventoryItemPersistencePort.findBySkuAcrossWarehouses("SKU_1", List.of("WH_1", "WH_2")))
                 .thenReturn(List.of(item1, item2));
 
         Optional<String> result = adapter.selectWarehouseForSku("M_1", "SKU_1");
@@ -62,18 +63,18 @@ class InventoryWarehouseSelectorAdapterTest {
     }
 
     @Test
-    void selectWarehouseFallsBackToFirstWarehouseWhenNoStockAvailable() {
-        Warehouse w1 = Warehouse.create("WH_1", "M_1", "addr-1", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        Warehouse w2 = Warehouse.create("WH_2", "M_1", "addr-2", 2, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(warehouseRepository.findByMerchantOrderByPriority("M_1")).thenReturn(List.of(w1, w2));
+    void selectWarehouseReturnsEmptyWhenNoWarehouseHasStock() {
+        Warehouse w1 = Warehouse.create("WH_1", "M_1", "addr-1", 1, FIXED);
+        Warehouse w2 = Warehouse.create("WH_2", "M_1", "addr-2", 2, FIXED);
+        when(warehousePersistencePort.findByMerchantOrderByPriority("M_1")).thenReturn(List.of(w1, w2));
 
-        InventoryItem item1 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 0, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        InventoryItem item2 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_2"), 0, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(inventoryItemRepository.findBySkuAcrossWarehouses("SKU_1", List.of("WH_1", "WH_2")))
+        InventoryItem item1 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 0, FIXED);
+        InventoryItem item2 = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_2"), 0, FIXED);
+        when(inventoryItemPersistencePort.findBySkuAcrossWarehouses("SKU_1", List.of("WH_1", "WH_2")))
                 .thenReturn(List.of(item1, item2));
 
-        Optional<String> result = adapter.selectWarehouseForSku("M_1", "SKU_1");
-
-        assertThat(result).hasValue("WH_1");
+        // Out-of-stock is reported as empty so callers fail fast rather than
+        // reserving against a guaranteed-empty warehouse.
+        assertThat(adapter.selectWarehouseForSku("M_1", "SKU_1")).isEmpty();
     }
 }

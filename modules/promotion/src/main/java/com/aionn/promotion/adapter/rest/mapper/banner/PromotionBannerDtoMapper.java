@@ -1,7 +1,7 @@
 package com.aionn.promotion.adapter.rest.mapper.banner;
 
-import com.aionn.promotion.adapter.rest.dto.banner.CreateBannerRequest;
-import com.aionn.promotion.adapter.rest.dto.banner.UpdateBannerRequest;
+import com.aionn.promotion.adapter.rest.dto.banner.request.CreateBannerRequest;
+import com.aionn.promotion.adapter.rest.dto.banner.request.UpdateBannerRequest;
 import com.aionn.promotion.adapter.rest.dto.banner.response.PromotionBannerResponse;
 import com.aionn.promotion.application.dto.banner.command.BannerCommands;
 import com.aionn.promotion.application.dto.banner.result.PromotionBannerResult;
@@ -17,13 +17,12 @@ public interface PromotionBannerDtoMapper {
     List<PromotionBannerResponse> toResponses(List<PromotionBannerResult> results);
 
     default BannerCommands.CreateBanner toCreateCommand(CreateBannerRequest request) {
-        boolean active = request.active() == null || request.active();
-        return new BannerCommands.CreateBanner(request.title(), request.imageUrl(),
-                request.linkUrl(), request.displayOrder(), active);
+        return new BannerCommands.CreateBanner(request.title(), request.imageUrl(), request.imagePublicId(),
+                request.linkUrl());
     }
 
     default BannerCommands.UpdateBanner toUpdateCommand(String bannerId, UpdateBannerRequest request) {
-        return new BannerCommands.UpdateBanner(bannerId, request.title(), request.imageUrl(),
+        return new BannerCommands.UpdateBanner(bannerId, request.title(), request.imageUrl(), request.imagePublicId(),
                 request.linkUrl(), request.displayOrder(), request.active());
     }
 

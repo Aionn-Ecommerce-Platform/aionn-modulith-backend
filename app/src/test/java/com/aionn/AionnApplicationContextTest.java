@@ -20,6 +20,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "shipping.carrier.ghn.from-ward-code=00001",
         "identity.auth.social.google.provider=mock",
         "identity.registration.captcha.provider=mock",
+        "identity.kyc.shufti.client-id=context-test-client",
+        "identity.kyc.shufti.secret-key=context-test-secret",
+        "identity.kyc.shufti.callback-url=http://localhost:8080/api/v1/kyc/webhooks/shufti",
         "cloudinary.cloud-name=context-test",
         "cloudinary.api-key=context-test",
         "cloudinary.api-secret=context-test"

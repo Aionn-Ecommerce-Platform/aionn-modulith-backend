@@ -20,8 +20,12 @@ public record UserVoucherResult(
         BigDecimal voucherDiscountAmount,
         String voucherCurrency,
         String voucherScope,
+        String voucherType,
+        String merchantId,
         Instant voucherValidUntil,
         BigDecimal minOrderValue,
         int voucherUsageLimit,
-        int voucherUsedCount) {
+        int voucherUsedCount,
+        boolean usable,
+        String unusableReason) {
 }

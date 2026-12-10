@@ -1,7 +1,12 @@
 package com.aionn.promotion.adapter.rest.controller;
 
+import com.aionn.promotion.domain.valueobject.VoucherType;
+
+import com.aionn.promotion.adapter.rest.mapper.voucher.VoucherDtoMapper;
+
+import org.mapstruct.factory.Mappers;
+
 import com.aionn.promotion.adapter.rest.exception.PromotionExceptionHandler;
-import com.aionn.promotion.adapter.rest.mapper.voucher.VoucherDtoMapperImpl;
 import com.aionn.promotion.adapter.rest.support.session.CurrentUserIdArgumentResolver;
 import com.aionn.promotion.application.dto.analytics.result.MerchantVoucherAnalyticsResult;
 import com.aionn.promotion.application.dto.voucher.command.VoucherCommands;
@@ -10,6 +15,7 @@ import com.aionn.promotion.application.port.in.analytics.GetMerchantVoucherAnaly
 import com.aionn.promotion.application.port.in.voucher.IssueShopVoucherInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListMyShopVouchersInputPort;
 import com.aionn.promotion.application.port.in.voucher.ListShopVouchersByMerchantInputPort;
+import com.aionn.promotion.application.port.in.voucher.SetShopVoucherActiveInputPort;
 import com.aionn.promotion.domain.valueobject.VoucherScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,7 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -52,6 +58,8 @@ class ShopVoucherControllerWebTest {
     @Mock
     private ListShopVouchersByMerchantInputPort listShopVouchersByMerchantInputPort;
     @Mock
+    private SetShopVoucherActiveInputPort setShopVoucherActiveInputPort;
+    @Mock
     private GetMerchantVoucherAnalyticsInputPort getMerchantVoucherAnalyticsInputPort;
 
     private MockMvc mockMvc;
@@ -60,8 +68,9 @@ class ShopVoucherControllerWebTest {
     void setUp() {
         ShopVoucherController controller = new ShopVoucherController(
                 issueShopVoucherInputPort, listMyShopVouchersInputPort,
-                listShopVouchersByMerchantInputPort, getMerchantVoucherAnalyticsInputPort,
-                new VoucherDtoMapperImpl());
+                listShopVouchersByMerchantInputPort, setShopVoucherActiveInputPort,
+                getMerchantVoucherAnalyticsInputPort,
+                Mappers.getMapper(VoucherDtoMapper.class));
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new PromotionExceptionHandler())
@@ -83,8 +92,9 @@ class ShopVoucherControllerWebTest {
 
     private static VoucherResult sample(String code) {
         return new VoucherResult(code, null, VoucherScope.SHOP, "mer-1",
-                new BigDecimal("30000"), "VND", 20, 0, 0,
-                NOW, NOW.plusSeconds(86400), NOW, NOW);
+                VoucherType.ORDER_DISCOUNT,
+                new BigDecimal("30000"), "VND", new BigDecimal("99000"), 20, 0, 0,
+                true, NOW, NOW.plusSeconds(86400), NOW, NOW);
     }
 
     @Test
@@ -141,7 +151,7 @@ class ShopVoucherControllerWebTest {
 
     @Test
     void listMineUsesDefaultLimit() throws Exception {
-        when(listMyShopVouchersInputPort.execute("owner-1", 50))
+        when(listMyShopVouchersInputPort.search("owner-1", null, null, null, null, 50))
                 .thenReturn(List.of(sample("SHOP10")));
 
         mockMvc.perform(get("/api/v1/promotions/shop-vouchers/mine"))
@@ -151,7 +161,7 @@ class ShopVoucherControllerWebTest {
 
     @Test
     void listByMerchantUsesDefaultLimit() throws Exception {
-        when(listShopVouchersByMerchantInputPort.execute("mer-1", 20))
+        when(listShopVouchersByMerchantInputPort.execute("mer-1", 20, null, false))
                 .thenReturn(List.of(sample("SHOP10"), sample("SHOP20")));
 
         mockMvc.perform(get("/api/v1/promotions/shop-vouchers/merchant/mer-1"))

@@ -1,5 +1,7 @@
 dependencies {
-    implementation project(':shared-kernel')
+    implementation project(':shared:kernel')
+    implementation project(':shared:contracts')
+    implementation project(':shared:infrastructure')
 
     // Web / persistence
     implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -17,8 +19,7 @@ dependencies {
 
     implementation 'org.opensearch.client:opensearch-rest-high-level-client:2.11.1'
     implementation 'org.opensearch.client:opensearch-java:2.13.0'
-    // HttpClient 5 transport for opensearch-java
-    implementation 'org.apache.httpcomponents.client5:httpclient5:5.3.1'
+    implementation 'org.apache.httpcomponents.client5:httpclient5'
 
     // Mapping / annotation processing
     implementation 'org.mapstruct:mapstruct:1.6.3'

@@ -14,11 +14,12 @@ public interface FlashSaleRegistrationPersistencePort {
 
     Optional<FlashSaleRegistration> findActiveBySkuAndCampaign(String campaignId, String skuId);
 
-    List<FlashSaleRegistration> findByMerchant(String merchantId, FlashSaleRegistrationStatus status, int limit);
+    List<FlashSaleRegistration> findByMerchant(String merchantId, FlashSaleRegistrationStatus status,
+            String search, int limit);
 
     List<FlashSaleRegistration> findByCampaign(String campaignId, FlashSaleRegistrationStatus status, int limit);
 
-    List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, int limit);
+    List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, String search, int limit);
 
     /**
      * Returns approved registrations for any of the given SKU ids — used by catalog
@@ -29,6 +30,6 @@ public interface FlashSaleRegistrationPersistencePort {
     /** Returns approved registrations for SKUs of a single product. */
     List<FlashSaleRegistration> findApprovedRunningByProductIds(List<String> productIds);
 
-    /** Approved registrations whose campaign is currently RUNNING — for storefront listings. */
-    List<FlashSaleRegistration> findAllApprovedRunning(int limit);
+    /** Approved registrations belonging to the given (already limited) running campaigns. */
+    List<FlashSaleRegistration> findApprovedByCampaignIds(List<String> campaignIds);
 }

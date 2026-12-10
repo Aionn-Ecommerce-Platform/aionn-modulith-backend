@@ -1,8 +1,11 @@
 package com.aionn.promotion.domain.model;
 
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
+
 import com.aionn.promotion.domain.exception.PromotionErrorCode;
 import com.aionn.promotion.domain.exception.PromotionException;
 import com.aionn.promotion.domain.valueobject.VoucherScope;
+import com.aionn.promotion.domain.valueobject.VoucherType;
 import com.aionn.sharedkernel.domain.vo.Money;
 import org.junit.jupiter.api.Test;
 
@@ -48,14 +51,14 @@ class VoucherTest {
 
     @Test
     void issueWithoutClockUsesSystemTime() {
-        Voucher voucher = Voucher.issue("V-1", "CAMP_1", DISCOUNT, 10, null, null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Voucher voucher = Voucher.issue("V-1", "CAMP_1", DISCOUNT, 10, null, null, FIXED);
 
         assertThat(voucher.getCreatedAt()).isNotNull();
     }
 
     @Test
     void issueForShopWithoutClockUsesSystemTime() {
-        Voucher voucher = Voucher.issueForShop("V-2", "MERCHANT_1", DISCOUNT, 10, null, null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Voucher voucher = Voucher.issueForShop("V-2", "MERCHANT_1", DISCOUNT, 10, null, null, FIXED);
 
         assertThat(voucher.getCreatedAt()).isNotNull();
     }
@@ -151,7 +154,7 @@ class VoucherTest {
     void claimSlotWithoutClockUsesSystemTime() {
         Voucher voucher = platform(5, null, null);
 
-        voucher.claimSlot(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        voucher.claimSlot(FIXED);
 
         assertThat(voucher.getUsedCount()).isZero();
     }
@@ -184,11 +187,37 @@ class VoucherTest {
     void slotOperationsWithoutClockUseSystemTime() {
         Voucher voucher = platform(5, null, null);
 
-        voucher.reserveSlot(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        voucher.commitSlot(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        voucher.reserveSlot(FIXED);
+        voucher.commitSlot(FIXED);
         voucher.releaseCommittedSlot(Clock.systemUTC());
 
         assertThat(voucher.getUpdatedAt()).isNotNull();
         assertThat(voucher.getReservedCount()).isZero();
+    }
+
+    @Test
+    void issueDefaultsToGoodsDiscountType() {
+        Voucher voucher = platform(10, null, null);
+
+        assertThat(voucher.getType()).isEqualTo(VoucherType.ORDER_DISCOUNT);
+        assertThat(voucher.isFreeShipping()).isFalse();
+    }
+
+    @Test
+    void issueCanCreateAFreeShippingVoucher() {
+        Voucher voucher = Voucher.issue("FREESHIP30K", "CAMP_1", VoucherType.FREE_SHIPPING,
+                DISCOUNT, 10, null, null, CLOCK);
+
+        assertThat(voucher.getType()).isEqualTo(VoucherType.FREE_SHIPPING);
+        assertThat(voucher.isFreeShipping()).isTrue();
+    }
+
+    @Test
+    void shopVoucherCanBeFreeShipping() {
+        Voucher voucher = Voucher.issueForShop("SHOP_FS", "MERCHANT_1", VoucherType.FREE_SHIPPING,
+                DISCOUNT, 10, null, null, CLOCK);
+
+        assertThat(voucher.isFreeShipping()).isTrue();
+        assertThat(voucher.getScope()).isEqualTo(VoucherScope.SHOP);
     }
 }

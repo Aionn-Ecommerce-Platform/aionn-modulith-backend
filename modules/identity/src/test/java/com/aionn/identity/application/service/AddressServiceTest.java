@@ -57,7 +57,7 @@ Clock.systemUTC());
     @Test
     void createAddressSetsAsDefaultWhenFirstAddress() {
         when(userPersistencePort.existsById(USER_ID)).thenReturn(true);
-        when(addressPolicy.getMaxAddressNumbers()).thenReturn(5L);
+        when(addressPolicy.maxAddressNumbers()).thenReturn(5L);
         when(geographyService.resolveLocation("VN-HN", "VN-HN-BA", "VN-HN-BA-PX"))
                 .thenReturn(resolved());
         when(addressPersistencePort.createAtomically(any(Address.class), eq(5L), eq(true)))
@@ -93,7 +93,7 @@ Clock.systemUTC());
     @Test
     void createAddressRespectsExplicitDefaultFlag() {
         when(userPersistencePort.existsById(USER_ID)).thenReturn(true);
-        when(addressPolicy.getMaxAddressNumbers()).thenReturn(5L);
+        when(addressPolicy.maxAddressNumbers()).thenReturn(5L);
         when(geographyService.resolveLocation("VN-HN", "VN-HN-BA", "VN-HN-BA-PX"))
                 .thenReturn(resolved());
         when(addressPersistencePort.createAtomically(any(Address.class), eq(5L), eq(true)))
@@ -110,7 +110,7 @@ Clock.systemUTC());
     @Test
     void createAddressLeavesNonDefaultWhenNotFlagged() {
         when(userPersistencePort.existsById(USER_ID)).thenReturn(true);
-        when(addressPolicy.getMaxAddressNumbers()).thenReturn(5L);
+        when(addressPolicy.maxAddressNumbers()).thenReturn(5L);
         when(geographyService.resolveLocation("VN-HN", "VN-HN-BA", "VN-HN-BA-PX"))
                 .thenReturn(resolved());
         when(addressPersistencePort.createAtomically(any(Address.class), eq(5L), eq(true)))
@@ -137,7 +137,7 @@ Clock.systemUTC());
     @Test
     void createAddressRejectsWhenLimitExceeded() {
         when(userPersistencePort.existsById(USER_ID)).thenReturn(true);
-        when(addressPolicy.getMaxAddressNumbers()).thenReturn(5L);
+        when(addressPolicy.maxAddressNumbers()).thenReturn(5L);
         when(geographyService.resolveLocation("VN-HN", "VN-HN-BA", "VN-HN-BA-PX"))
                 .thenReturn(resolved());
         when(addressPersistencePort.createAtomically(any(Address.class), eq(5L), eq(true)))
@@ -187,17 +187,18 @@ Clock.systemUTC());
     }
 
     @Test
-    void setDefaultAddressClearsOtherDefaults() {
+    void setDefaultAddressDelegatesToAtomicPortOperation() {
         Address nonDefault = baseAddress(false);
         when(addressPersistencePort.findByAddressIdAndUserId(ADDRESS_ID, USER_ID))
                 .thenReturn(Optional.of(nonDefault));
-        when(addressPersistencePort.save(any(Address.class)))
+        when(addressPersistencePort.setDefault(any(Address.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         Address result = addressService.setDefaultAddress(USER_ID, ADDRESS_ID);
 
         assertThat(result.isDefault()).isTrue();
-        verify(addressPersistencePort).clearDefaultByUserId(USER_ID);
+        verify(addressPersistencePort).setDefault(any(Address.class));
+        verify(addressPersistencePort, org.mockito.Mockito.never()).save(any(Address.class));
     }
 
     @Test

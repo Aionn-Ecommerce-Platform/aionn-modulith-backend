@@ -2,17 +2,13 @@ package com.aionn.catalog.application.mapper;
 
 import com.aionn.catalog.application.dto.attribute.result.AttributeTemplateResult;
 import com.aionn.catalog.domain.model.AttributeTemplate;
-import org.springframework.stereotype.Component;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
-@Component
-public class AttributeTemplateResultMapper {
+@Mapper(componentModel = "spring")
+public interface AttributeTemplateResultMapper {
 
-    public AttributeTemplateResult toResult(AttributeTemplate template) {
-        return new AttributeTemplateResult(
-                template.getTemplateId(),
-                template.getCategoryId(),
-                template.filterabilityMap(),
-                template.getCreatedAt(),
-                template.getUpdatedAt());
-    }
+    @Mapping(target = "attributes", expression = "java(template.filterabilityMap())")
+    @Mapping(target = "translations", expression = "java(template.translationsMap())")
+    AttributeTemplateResult toResult(AttributeTemplate template);
 }

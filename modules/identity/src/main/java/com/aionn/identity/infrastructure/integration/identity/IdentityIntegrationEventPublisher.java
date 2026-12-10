@@ -1,11 +1,12 @@
 package com.aionn.identity.infrastructure.integration.identity;
 
 import com.aionn.identity.application.port.out.integration.IdentityIntegrationEventPublisherPort;
-import com.aionn.sharedkernel.integration.event.identity.EmailChangedIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.identity.PasswordChangedIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.identity.PasswordResetRequestedIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.identity.PhoneChangedIntegrationEvent;
-import com.aionn.sharedkernel.integration.publisher.IntegrationEventPublisher;
+import com.aionn.contracts.event.identity.AccountDeletedIntegrationEvent;
+import com.aionn.contracts.event.identity.EmailChangedIntegrationEvent;
+import com.aionn.contracts.event.identity.PasswordChangedIntegrationEvent;
+import com.aionn.contracts.event.identity.PasswordResetRequestedIntegrationEvent;
+import com.aionn.contracts.event.identity.PhoneChangedIntegrationEvent;
+import com.aionn.contracts.publisher.IntegrationEventPublisher;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,5 +47,12 @@ public class IdentityIntegrationEventPublisher implements IdentityIntegrationEve
         log.debug("Publishing PhoneChangedIntegrationEvent for user: {}", userId);
         integrationEventPublisher.publish(new PhoneChangedIntegrationEvent(
                 IdGenerator.ulid(), userId, oldPhone, newPhone, clock.instant()));
+    }
+
+    @Override
+    public void publishAccountDeleted(String userId) {
+        log.debug("Publishing AccountDeletedIntegrationEvent for user: {}", userId);
+        integrationEventPublisher.publish(new AccountDeletedIntegrationEvent(
+                IdGenerator.ulid(), userId, clock.instant()));
     }
 }

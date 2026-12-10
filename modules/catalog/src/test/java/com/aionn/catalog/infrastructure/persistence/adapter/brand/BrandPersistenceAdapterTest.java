@@ -12,7 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class BrandPersistenceAdapterTest {
@@ -38,7 +39,7 @@ class BrandPersistenceAdapterTest {
 
     @Test
     void saveMapsThroughEntityAndBack() {
-        Brand domain = Brand.create(BRAND_ID, "Acme", null, null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Brand domain = Brand.create(BRAND_ID, "Acme", null, null, FIXED);
         BrandEntity entity = new BrandEntity();
         when(mapper.toEntity(domain)).thenReturn(entity);
         when(jpa.save(entity)).thenReturn(entity);
@@ -52,7 +53,7 @@ class BrandPersistenceAdapterTest {
     @Test
     void findByIdReturnsMappedDomainWhenPresent() {
         BrandEntity entity = new BrandEntity();
-        Brand domain = Brand.create(BRAND_ID, "Acme", null, null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Brand domain = Brand.create(BRAND_ID, "Acme", null, null, FIXED);
         when(jpa.findById(BRAND_ID)).thenReturn(Optional.of(entity));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
@@ -76,8 +77,8 @@ class BrandPersistenceAdapterTest {
     @Test
     void listReturnsMappedResult() {
         BrandEntity entity = new BrandEntity();
-        Brand domain = Brand.create(BRAND_ID, "Acme", null, null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(jpa.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(entity)));
+        Brand domain = Brand.create(BRAND_ID, "Acme", null, null, FIXED);
+        when(jpa.search(any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
         List<Brand> brands = adapter.list(OffsetPagination.of(0, 10));
@@ -88,13 +89,13 @@ class BrandPersistenceAdapterTest {
     @Test
     void listAppliesStableSortByCreatedAtThenBrandId() {
         BrandEntity entity = new BrandEntity();
-        when(jpa.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(entity)));
-        when(mapper.toDomain(entity)).thenReturn(Brand.create(BRAND_ID, "Acme", null, null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC)));
+        when(jpa.search(any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(entity)));
+        when(mapper.toDomain(entity)).thenReturn(Brand.create(BRAND_ID, "Acme", null, null, FIXED));
 
         adapter.list(OffsetPagination.of(0, 10));
 
-        ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
-        verify(jpa).findAll(captor.capture());
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(jpa).search(any(), any(), captor.capture());
         Sort sort = captor.getValue().getSort();
         assertThat(sort.getOrderFor("createdAt")).isNotNull();
         assertThat(sort.getOrderFor("createdAt").isDescending()).isTrue();
@@ -104,7 +105,7 @@ class BrandPersistenceAdapterTest {
 
     @Test
     void countDelegatesToJpa() {
-        when(jpa.count()).thenReturn(7L);
+        when(jpa.countSearch(null, null)).thenReturn(7L);
 
         assertThat(adapter.count()).isEqualTo(7L);
     }

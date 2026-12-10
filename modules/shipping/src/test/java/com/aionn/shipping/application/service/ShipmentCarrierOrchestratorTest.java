@@ -8,11 +8,15 @@ import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.model.Shipment;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.domain.valueobject.ShipmentDimensions;
-import com.aionn.sharedkernel.integration.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -21,6 +25,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -41,22 +46,25 @@ class ShipmentCarrierOrchestratorTest {
     CarrierClient carrierClient;
     @Mock
     MerchantQueryPort merchantQueryPort;
+    @Mock
+    WarehousePickupQueryPort warehousePickupQueryPort;
 
     ShipmentCarrierOrchestrator orchestrator;
 
     @BeforeEach
     void setUp() {
-        orchestrator = new ShipmentCarrierOrchestrator(shipmentService, carrierClient, merchantQueryPort);
+        orchestrator = new ShipmentCarrierOrchestrator(shipmentService, carrierClient,
+                merchantQueryPort, warehousePickupQueryPort);
     }
 
     private static Shipment shipment() {
         return Shipment.request("S_1", "ORDER_1", "M_1", "U_1",
-                ADDRESS, DIMENSIONS, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                ADDRESS, DIMENSIONS, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND", FIXED);
     }
 
     private static Shipment registeredShipment() {
         Shipment shipment = shipment();
-        shipment.registerWithCarrier("TRACK_1", "CARRIER_O1", null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        shipment.registerWithCarrier("TRACK_1", "CARRIER_O1", null, FIXED);
         shipment.pullEvents();
         return shipment;
     }
@@ -67,12 +75,12 @@ class ShipmentCarrierOrchestratorTest {
     void registerWithCarrierCallsCarrierThenPersistsRegistration() {
         Shipment shipment = shipment();
         Shipment persisted = registeredShipment();
-        when(shipmentService.loadShipment("S_1")).thenReturn(shipment);
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment);
         CarrierClient.Registration reg = new CarrierClient.Registration("TRACK_1", "CARRIER_O1", null);
         when(carrierClient.register(any(), any(), any(), any(), any(), any(), any())).thenReturn(reg);
         when(shipmentService.applyRegistration("S_1", reg)).thenReturn(persisted);
 
-        Shipment result = orchestrator.registerWithCarrier("S_1");
+        Shipment result = orchestrator.registerWithCarrier("S_1", "M_1");
 
         assertThat(result).isSameAs(persisted);
         verify(carrierClient).register("S_1", "ORDER_1", ADDRESS, DIMENSIONS,
@@ -80,11 +88,37 @@ class ShipmentCarrierOrchestratorTest {
     }
 
     @Test
+    void registerWithCarrierUsesWarehousePickupOrigin() {
+        WarehousePickupQueryPort.PickupAddress pickup = new WarehousePickupQueryPort.PickupAddress(
+                "WH_1", "M_1", "Kho Test", "0901234567",
+                "39 Nguyen Thi Thap", "79", "778", "27487");
+        Shipment shipment = Shipment.request("S_1", "ORDER_1", "M_1", "U_1",
+                ADDRESS, DIMENSIONS, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND", "WH_1", FIXED);
+        Shipment persisted = registeredShipment();
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment);
+        when(warehousePickupQueryPort.findPickupAddress("WH_1")).thenReturn(Optional.of(pickup));
+        CarrierClient.Registration reg = new CarrierClient.Registration("TRACK_1", "CARRIER_O1", null);
+        when(carrierClient.register(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(reg);
+        when(shipmentService.applyRegistration("S_1", reg)).thenReturn(persisted);
+
+        orchestrator.registerWithCarrier("S_1", "M_1");
+
+        ArgumentCaptor<ShipmentAddress> origin = ArgumentCaptor.forClass(ShipmentAddress.class);
+        verify(carrierClient).register(eq("S_1"), eq("ORDER_1"), origin.capture(),
+                eq(ADDRESS), eq(DIMENSIONS), eq(BigDecimal.ZERO),
+                eq(BigDecimal.valueOf(30000)), eq("VND"));
+        assertThat(origin.getValue().fullName()).isEqualTo("Kho Test");
+        assertThat(origin.getValue().phone()).isEqualTo("0901234567");
+        assertThat(origin.getValue().wardCode()).isEqualTo("27487");
+    }
+
+    @Test
     void registerWithCarrierIsIdempotentWhenAlreadyRegistered() {
         Shipment shipment = registeredShipment();
-        when(shipmentService.loadShipment("S_1")).thenReturn(shipment);
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment);
 
-        Shipment result = orchestrator.registerWithCarrier("S_1");
+        Shipment result = orchestrator.registerWithCarrier("S_1", "M_1");
 
         assertThat(result).isSameAs(shipment);
         verifyNoInteractions(carrierClient);
@@ -93,11 +127,11 @@ class ShipmentCarrierOrchestratorTest {
 
     @Test
     void registerWithCarrierTranslatesRuntimeFailureIntoCarrierError() {
-        when(shipmentService.loadShipment("S_1")).thenReturn(shipment());
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment());
         when(carrierClient.register(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new RuntimeException("Carrier unavailable"));
 
-        assertThatThrownBy(() -> orchestrator.registerWithCarrier("S_1"))
+        assertThatThrownBy(() -> orchestrator.registerWithCarrier("S_1", "M_1"))
                 .isInstanceOf(ShippingException.class)
                 .hasMessageContaining("Carrier unavailable")
                 .extracting("errorCode")
@@ -108,11 +142,11 @@ class ShipmentCarrierOrchestratorTest {
 
     @Test
     void registerWithCarrierRethrowsShippingExceptionUnchanged() {
-        when(shipmentService.loadShipment("S_1")).thenReturn(shipment());
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment());
         when(carrierClient.register(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new ShippingException(ShippingErrorCode.INVALID_ARGUMENT, "bad address"));
 
-        assertThatThrownBy(() -> orchestrator.registerWithCarrier("S_1"))
+        assertThatThrownBy(() -> orchestrator.registerWithCarrier("S_1", "M_1"))
                 .isInstanceOf(ShippingException.class)
                 .extracting("errorCode")
                 .isEqualTo(ShippingErrorCode.INVALID_ARGUMENT.getCode());
@@ -120,10 +154,10 @@ class ShipmentCarrierOrchestratorTest {
 
     @Test
     void registerWithCarrierPropagatesMissingShipment() {
-        when(shipmentService.loadShipment("MISSING"))
+        when(shipmentService.loadShipmentForUpdate("MISSING"))
                 .thenThrow(new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND));
 
-        assertThatThrownBy(() -> orchestrator.registerWithCarrier("MISSING"))
+        assertThatThrownBy(() -> orchestrator.registerWithCarrier("MISSING", "M_1"))
                 .isInstanceOf(ShippingException.class)
                 .extracting("errorCode")
                 .isEqualTo(ShippingErrorCode.SHIPMENT_NOT_FOUND.getCode());
@@ -219,17 +253,18 @@ class ShipmentCarrierOrchestratorTest {
     }
 
     @Test
-    void cancelShipmentStillCancelsLocallyWhenCarrierCancelFails() {
+    void cancelShipmentFailsWhenCarrierCancelFails() {
         Shipment shipment = registeredShipment();
         when(shipmentService.loadShipment("S_1")).thenReturn(shipment);
         when(merchantQueryPort.findMerchantIdByOwnerId("OWNER_1")).thenReturn(Optional.of("M_1"));
-        when(shipmentService.applyCancel("S_1", "reason")).thenReturn(shipment);
         doThrow(new RuntimeException("Carrier unavailable")).when(carrierClient).cancel(any(), any());
 
-        orchestrator.cancelShipment(new CancelShipmentCommand("S_1", "reason", "OWNER_1"));
+        assertThatThrownBy(() -> orchestrator.cancelShipment(
+                new CancelShipmentCommand("S_1", "reason", "OWNER_1")))
+                .isInstanceOf(ShippingException.class);
 
         verify(carrierClient).cancel("TRACK_1", "reason");
-        verify(shipmentService).applyCancel("S_1", "reason");
+        verify(shipmentService, never()).applyCancel(any(), any());
     }
 
     @Test
@@ -260,3 +295,4 @@ class ShipmentCarrierOrchestratorTest {
         verify(shipmentService, never()).applyCancel(any(), any());
     }
 }
+

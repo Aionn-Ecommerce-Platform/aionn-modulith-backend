@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 class ControllerAuthorizationArchitectureTest {
 
-    private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
+    static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             "com.aionn.catalog.adapter.rest.controller.AttributeTemplateController#get",
             "com.aionn.catalog.adapter.rest.controller.AttributeTemplateController#getByCategory",
             "com.aionn.catalog.adapter.rest.controller.BrandController#get",
@@ -28,6 +29,9 @@ class ControllerAuthorizationArchitectureTest {
             "com.aionn.catalog.adapter.rest.controller.CategoryController#tree",
             "com.aionn.catalog.adapter.rest.controller.MerchantController#get",
             "com.aionn.catalog.adapter.rest.controller.MerchantController#list",
+            "com.aionn.catalog.adapter.rest.controller.MerchantFollowController#followerCount",
+            "com.aionn.catalog.adapter.rest.controller.MerchantFollowController#stats",
+            "com.aionn.catalog.adapter.rest.controller.ProductQuestionController#listByProduct",
             "com.aionn.catalog.adapter.rest.controller.ProductController#get",
             "com.aionn.catalog.adapter.rest.controller.ProductController#getBySkuIds",
             "com.aionn.catalog.adapter.rest.controller.ProductController#getPersonalized",
@@ -37,10 +41,14 @@ class ControllerAuthorizationArchitectureTest {
             "com.aionn.catalog.adapter.rest.controller.ProductController#searchProductCatalog",
             "com.aionn.catalog.adapter.rest.controller.ReviewController#listByProduct",
             "com.aionn.catalog.adapter.rest.controller.ReviewController#ratingSummary",
+            "com.aionn.chat.adapter.rest.controller.PresenceController#get",
+            "com.aionn.identity.adapter.rest.controller.AuthController#csrf",
             "com.aionn.identity.adapter.rest.controller.AuthController#login",
             "com.aionn.identity.adapter.rest.controller.AuthController#refreshToken",
             "com.aionn.identity.adapter.rest.controller.AuthController#socialLogin",
             "com.aionn.identity.adapter.rest.controller.FeedbackController#submit",
+            "com.aionn.identity.adapter.rest.controller.LegalDocumentController#get",
+            "com.aionn.identity.adapter.rest.controller.LegalDocumentController#list",
             "com.aionn.identity.adapter.rest.controller.GeographyController#getCountry",
             "com.aionn.identity.adapter.rest.controller.GeographyController#getDistrict",
             "com.aionn.identity.adapter.rest.controller.GeographyController#getProvince",
@@ -55,7 +63,7 @@ class ControllerAuthorizationArchitectureTest {
             "com.aionn.identity.adapter.rest.controller.RegistrationController#verifyOtp",
             "com.aionn.identity.adapter.rest.controller.SecurityController#completePasswordReset",
             "com.aionn.identity.adapter.rest.controller.SecurityController#requestPasswordReset",
-            "com.aionn.identity.adapter.rest.controller.SumsubWebhookController#handleSumsubWebhook",
+            "com.aionn.identity.adapter.rest.controller.ShuftiWebhookController#handleShuftiWebhook",
             "com.aionn.inventory.adapter.rest.controller.InventoryItemController#listBySku",
             "com.aionn.payment.adapter.rest.controller.PaymentWebhookController#handle",
             "com.aionn.payment.adapter.rest.controller.StripeConnectWebhookController#handle",
@@ -67,17 +75,34 @@ class ControllerAuthorizationArchitectureTest {
             "com.aionn.promotion.adapter.rest.controller.PromotionCampaignController#list",
             "com.aionn.promotion.adapter.rest.controller.PromotionCampaignController#listVouchers",
             "com.aionn.promotion.adapter.rest.controller.ShopVoucherController#listByMerchant",
+            "com.aionn.promotion.adapter.rest.controller.VoucherController#summary",
+            "com.aionn.recommendation.adapter.rest.controller.RecommendationController#getAlsoBought",
+            "com.aionn.recommendation.adapter.rest.controller.RecommendationController#getHomeFeed",
+            "com.aionn.recommendation.adapter.rest.controller.RecommendationController#getSimilarProducts",
+            "com.aionn.ucpcommerce.adapter.rest.UcpAuthController#me",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#search",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#findCatalogItem",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#lookup",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#resolvePricing",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#findCart",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#saveCart",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#clearCart",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#quote",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#placeOrder",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#findOrder",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#resolveAddress",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#authenticateAgent",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#hasRole",
             "com.aionn.shipping.adapter.rest.controller.ShippingWebhookController#carrierWebhook");
 
     @Test
     void everyControllerRouteIsSecuredOrExplicitlyAllowListed() {
         Set<String> unsecuredRoutes = new TreeSet<>();
-        ClassPathScanningCandidateComponentProvider scanner =
-                new ClassPathScanningCandidateComponentProvider(false);
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
         scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
 
-        scanner.findCandidateComponents("com.aionn").forEach(candidate -> {
+        for (BeanDefinition candidate : scanner.findCandidateComponents("com.aionn")) {
             Class<?> controller = loadClass(candidate.getBeanClassName());
             boolean classSecured = AnnotatedElementUtils.hasAnnotation(controller, PreAuthorize.class);
             for (Method method : controller.getDeclaredMethods()) {
@@ -90,7 +115,7 @@ class ControllerAuthorizationArchitectureTest {
                     unsecuredRoutes.add(endpoint);
                 }
             }
-        });
+        }
 
         assertThat(unsecuredRoutes)
                 .as("Controller routes must use @PreAuthorize or be explicitly listed as public")

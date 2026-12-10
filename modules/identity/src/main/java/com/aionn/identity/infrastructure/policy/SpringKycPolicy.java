@@ -12,13 +12,8 @@ public class SpringKycPolicy implements KycPolicy {
     private final KycProperties properties;
 
     @Override
-    public boolean isSumsubEnabled() {
-        return properties.isSumsubEnabled();
-    }
-
-    @Override
-    public boolean isLocalDevelopmentEnabled() {
-        return properties.isLocalDevelopmentEnabled();
+    public boolean isShuftiEnabled() {
+        return properties.isShuftiEnabled();
     }
 
     @Override

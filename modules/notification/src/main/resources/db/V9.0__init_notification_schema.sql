@@ -33,11 +33,13 @@ CREATE TABLE notifications (
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     sent_at              TIMESTAMPTZ,
     read_at              TIMESTAMPTZ,
-    deleted_at           TIMESTAMPTZ
+    deleted_at           TIMESTAMPTZ,
+    dedupe_key VARCHAR(120)
 );
-CREATE INDEX idx_notifications_user_status     ON notifications(user_id, status);
-CREATE INDEX idx_notifications_campaign_status ON notifications(campaign_id, status);
-CREATE INDEX idx_notifications_status_retry    ON notifications(status, retry_count);
+CREATE INDEX idx_notifications_user_status         ON notifications(user_id, status);
+CREATE INDEX idx_notifications_user_channel_status ON notifications(user_id, channel, status);
+CREATE INDEX idx_notifications_campaign_status     ON notifications(campaign_id, status);
+CREATE INDEX idx_notifications_status_retry        ON notifications(status, retry_count);
 
 CREATE TABLE notification_delivery_attempts (
     attempt_id         VARCHAR(150) PRIMARY KEY,
@@ -76,22 +78,6 @@ CREATE TABLE notification_subscriptions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE notification_configurations (
-    provider_id           VARCHAR(50) PRIMARY KEY,
-    channel               VARCHAR(20) NOT NULL,
-    provider_type         VARCHAR(50) NOT NULL,
-    config                JSONB NOT NULL DEFAULT '{}'::jsonb,
-    is_active             BOOLEAN NOT NULL DEFAULT TRUE,
-    rate_limit_per_minute INT NOT NULL DEFAULT 60,
-    configured_by         VARCHAR(50),
-    version               BIGINT      NOT NULL DEFAULT 0,
-    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX idx_provider_channel_active ON notification_configurations(channel, is_active);
-
--- Default identity-driven templates (vi-VN). Event-type strings match
--- IdentityNotificationAdapter and IdentityEventListener.
 INSERT INTO notification_templates (template_id, event_type, channel, category, locale, subject, content, placeholders, version, is_active)
 VALUES
 ('idn_pwd_reset_em_vi',
@@ -154,8 +140,6 @@ VALUES
  'Aionn: ma OTP dang ky cua ban la {{otpCode}}. Hieu luc 5 phut. Khong chia se voi ai.',
  '["otpCode"]'::jsonb, 1, TRUE);
 
--- Chat -> notification fan-out templates. Triggered by
--- MessageSentIntegrationEvent for offline recipients only.
 INSERT INTO notification_templates (template_id, event_type, channel, category, locale, subject, content, placeholders, version, is_active)
 VALUES
 ('chat_msg_in_app_vi',
@@ -168,15 +152,13 @@ VALUES
  'chat.message-received', 'EMAIL', 'CHAT', 'vi-VN',
  'Tin nhắn mới từ {{senderName}}',
  '{{senderName}} đã gửi cho bạn một tin nhắn:\n\n{{messagePreview}}\n\nMở Aionn để trả lời.',
- '["senderName","messagePreview","conversationId"]'::jsonb, 1, TRUE),
+ '["senderName","messagePreview","conversationId"]'::jsonb, 1, FALSE),
 
 ('chat_msg_push_vi',
  'chat.message-received', 'PUSH', 'CHAT', 'vi-VN',
  '{{senderName}}',
  '{{messagePreview}}',
  '["senderName","messagePreview","conversationId"]'::jsonb, 1, TRUE);
-
--- English counterparts for the built-in templates.
 
 INSERT INTO notification_templates (template_id, event_type, channel, category, locale, subject, content, placeholders, version, is_active)
 VALUES
@@ -250,10 +232,130 @@ VALUES
  'chat.message-received', 'EMAIL', 'CHAT', 'en-US',
  'New message from {{senderName}}',
  '{{senderName}} has sent you a message:\n\n{{messagePreview}}\n\nOpen Aionn to reply.',
- '["senderName","messagePreview","conversationId"]'::jsonb, 1, TRUE),
+ '["senderName","messagePreview","conversationId"]'::jsonb, 1, FALSE),
 
 ('chat_msg_push_en',
  'chat.message-received', 'PUSH', 'CHAT', 'en-US',
  '{{senderName}}',
  '{{messagePreview}}',
  '["senderName","messagePreview","conversationId"]'::jsonb, 1, TRUE);
+
+INSERT INTO notification_templates (
+    template_id, event_type, channel, category, locale, subject, content,
+    placeholders, version, is_active
+) VALUES
+('inv_safety_stock_in_vi',
+ 'inventory.safety-stock-breached', 'IN_APP', 'SYSTEM', 'vi-VN',
+ 'Cảnh báo tồn kho thấp',
+ 'SKU {{skuId}} tại kho {{warehouseId}} chỉ còn {{availableQty}} sản phẩm (ngưỡng an toàn {{safetyStockQty}}).',
+ '["skuId","warehouseId","availableQty","safetyStockQty"]'::jsonb, 1, TRUE),
+('inv_safety_stock_in_en',
+ 'inventory.safety-stock-breached', 'IN_APP', 'SYSTEM', 'en-US',
+ 'Low stock warning',
+ 'SKU {{skuId}} in warehouse {{warehouseId}} has only {{availableQty}} units left (safety stock {{safetyStockQty}}).',
+ '["skuId","warehouseId","availableQty","safetyStockQty"]'::jsonb, 1, TRUE)
+ON CONFLICT (event_type, channel, locale) DO NOTHING;
+
+INSERT INTO notification_templates (
+    template_id, event_type, channel, category, locale, subject, content,
+    placeholders, version, is_active
+) VALUES
+('merchant_follower_in_vi',
+ 'catalog.merchant-follower-update', 'IN_APP', 'PROMOTION', 'vi-VN',
+ '{{title}}', '{{message}}',
+ '["title","message","targetUrl","merchantId"]'::jsonb, 1, TRUE),
+('merchant_follower_push_vi',
+ 'catalog.merchant-follower-update', 'PUSH', 'PROMOTION', 'vi-VN',
+ '{{title}}', '{{message}}',
+ '["title","message","targetUrl","merchantId"]'::jsonb, 1, TRUE),
+('merchant_follower_in_en',
+ 'catalog.merchant-follower-update', 'IN_APP', 'PROMOTION', 'en-US',
+ '{{title}}', '{{message}}',
+ '["title","message","targetUrl","merchantId"]'::jsonb, 1, TRUE),
+('merchant_follower_push_en',
+ 'catalog.merchant-follower-update', 'PUSH', 'PROMOTION', 'en-US',
+ '{{title}}', '{{message}}',
+ '["title","message","targetUrl","merchantId"]'::jsonb, 1, TRUE)
+ON CONFLICT (event_type, channel, locale) DO NOTHING;
+
+INSERT INTO notification_templates (
+    template_id, event_type, channel, category, locale, subject, content,
+    placeholders, version, is_active
+) VALUES
+('product_back_in_stock_in_vi',
+ 'catalog.product-back-in-stock', 'IN_APP', 'PROMOTION', 'vi-VN',
+ 'Sản phẩm bạn quan tâm đã có hàng',
+ '{{productName}} đã có hàng trở lại. Mua ngay kẻo lỡ!',
+ '["productName","skuId","productId","targetUrl"]'::jsonb, 1, TRUE),
+('product_back_in_stock_push_vi',
+ 'catalog.product-back-in-stock', 'PUSH', 'PROMOTION', 'vi-VN',
+ 'Sản phẩm bạn quan tâm đã có hàng',
+ '{{productName}} đã có hàng trở lại. Mua ngay kẻo lỡ!',
+ '["productName","skuId","productId","targetUrl"]'::jsonb, 1, TRUE),
+('product_back_in_stock_in_en',
+ 'catalog.product-back-in-stock', 'IN_APP', 'PROMOTION', 'en-US',
+ 'A product you wanted is back in stock',
+ '{{productName}} is available again. Grab it before it sells out!',
+ '["productName","skuId","productId","targetUrl"]'::jsonb, 1, TRUE),
+('product_back_in_stock_push_en',
+ 'catalog.product-back-in-stock', 'PUSH', 'PROMOTION', 'en-US',
+ 'A product you wanted is back in stock',
+ '{{productName}} is available again. Grab it before it sells out!',
+ '["productName","skuId","productId","targetUrl"]'::jsonb, 1, TRUE)
+ON CONFLICT (event_type, channel, locale) DO NOTHING;
+
+INSERT INTO notification_templates (
+    template_id, event_type, channel, category, locale, subject, content,
+    placeholders, version, is_active
+) VALUES
+('shipping_delivery_failed_in_vi',
+ 'shipping.delivery-failed', 'IN_APP', 'SHIPPING', 'vi-VN',
+ 'Giao hàng chưa thành công',
+ 'Đơn hàng {{orderId}} giao thất bại lần {{attemptCount}}: {{reason}}. Chúng tôi sẽ thử giao lại hoặc liên hệ hỗ trợ nếu cần.',
+ '["orderId","reason","attemptCount"]'::jsonb, 1, TRUE),
+('shipping_delivery_failed_push_vi',
+ 'shipping.delivery-failed', 'PUSH', 'SHIPPING', 'vi-VN',
+ 'Giao hàng chưa thành công',
+ 'Đơn hàng {{orderId}} giao thất bại lần {{attemptCount}}: {{reason}}.',
+ '["orderId","reason","attemptCount"]'::jsonb, 1, TRUE),
+('shipping_delivery_failed_in_en',
+ 'shipping.delivery-failed', 'IN_APP', 'SHIPPING', 'en-US',
+ 'Delivery attempt failed',
+ 'Order {{orderId}} delivery attempt {{attemptCount}} failed: {{reason}}. We will retry delivery or contact you for support.',
+ '["orderId","reason","attemptCount"]'::jsonb, 1, TRUE),
+('shipping_delivery_failed_push_en',
+ 'shipping.delivery-failed', 'PUSH', 'SHIPPING', 'en-US',
+ 'Delivery attempt failed',
+ 'Order {{orderId}} delivery attempt {{attemptCount}} failed: {{reason}}.',
+ '["orderId","reason","attemptCount"]'::jsonb, 1, TRUE)
+ON CONFLICT (event_type, channel, locale) DO NOTHING;
+
+INSERT INTO notification_templates (
+    template_id, event_type, channel, category, locale, subject, content,
+    placeholders, version, is_active
+) VALUES
+('shipping_returned_in_vi',
+ 'shipping.returned', 'IN_APP', 'SHIPPING', 'vi-VN',
+ 'Đơn hàng đã được hoàn về',
+ 'Đơn hàng {{orderId}} đã được hoàn về: {{reason}}. Vui lòng kiểm tra và xử lý return/refund.',
+ '["orderId","shipmentId","reason"]'::jsonb, 1, TRUE),
+('shipping_returned_push_vi',
+ 'shipping.returned', 'PUSH', 'SHIPPING', 'vi-VN',
+ 'Đơn hàng đã được hoàn về',
+ 'Đơn hàng {{orderId}} đã được hoàn về: {{reason}}.',
+ '["orderId","shipmentId","reason"]'::jsonb, 1, TRUE),
+('shipping_returned_in_en',
+ 'shipping.returned', 'IN_APP', 'SHIPPING', 'en-US',
+ 'Order returned',
+ 'Order {{orderId}} was returned: {{reason}}. Please review and process the return/refund.',
+ '["orderId","shipmentId","reason"]'::jsonb, 1, TRUE),
+('shipping_returned_push_en',
+ 'shipping.returned', 'PUSH', 'SHIPPING', 'en-US',
+ 'Order returned',
+ 'Order {{orderId}} was returned: {{reason}}.',
+ '["orderId","shipmentId","reason"]'::jsonb, 1, TRUE)
+ON CONFLICT (event_type, channel, locale) DO NOTHING;
+
+
+CREATE INDEX IF NOT EXISTS idx_notifications_dedupe
+    ON notifications(user_id, dedupe_key, channel, status);

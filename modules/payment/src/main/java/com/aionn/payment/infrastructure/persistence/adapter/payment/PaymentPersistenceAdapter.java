@@ -6,8 +6,10 @@ import com.aionn.payment.infrastructure.persistence.entity.PaymentEntity;
 import com.aionn.payment.infrastructure.persistence.mapper.PaymentDomainMapper;
 import com.aionn.payment.infrastructure.persistence.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,7 +23,10 @@ public class PaymentPersistenceAdapter implements PaymentPersistencePort {
     @Override
     public Payment save(Payment payment) {
         PaymentEntity existing = jpa.findById(payment.getPaymentId()).orElse(null);
-        return mapper.toDomain(jpa.save(mapper.toEntity(payment, existing)));
+        // Flush eagerly so unique/locking violations (for example a concurrent
+        // idempotency-key insert) surface at the call site and can be handled
+        // inside the service rather than after the transaction commits.
+        return mapper.toDomain(jpa.saveAndFlush(mapper.toEntity(payment, existing)));
     }
 
     @Override
@@ -42,6 +47,20 @@ public class PaymentPersistenceAdapter implements PaymentPersistencePort {
     @Override
     public List<Payment> findByOrderId(String orderId) {
         return jpa.findByOrderId(orderId).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public List<Payment> searchAdmin(String status, String gateway, String search,
+            Instant from, Instant to, int page, int size) {
+        return jpa.searchAdmin(status, gateway, search, from, to,
+                PageRequest.of(Math.max(0, page), Math.max(1, size))).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countAdmin(String status, String gateway, String search, Instant from, Instant to) {
+        return jpa.countAdmin(status, gateway, search, from, to);
     }
 }
 

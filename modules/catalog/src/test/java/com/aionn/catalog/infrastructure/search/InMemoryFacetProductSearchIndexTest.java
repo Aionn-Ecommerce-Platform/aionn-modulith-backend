@@ -1,5 +1,8 @@
 package com.aionn.catalog.infrastructure.search;
 
+import com.aionn.catalog.domain.valueobject.ProductStatus;
+import java.util.HashMap;
+
 import com.aionn.catalog.application.dto.search.ProductSearchCriteria;
 import com.aionn.catalog.application.dto.search.ProductSearchDocument;
 import com.aionn.catalog.application.port.out.search.ProductSearchIndex;
@@ -21,8 +24,15 @@ class InMemoryFacetProductSearchIndexTest {
         private static ProductSearchDocument doc(String id, String brandId, List<String> categories,
                         BigDecimal priceFrom, Map<String, String> attrs, long sold, double rating, String status) {
                 return new ProductSearchDocument(id, "m-1", "Widget " + id, "desc " + id, brandId, categories,
-                                List.of(), List.of("tag"), List.of(), attrs, priceFrom, priceFrom, "VND", status,
-                                Instant.now(), rating, sold);
+                                List.of(), List.of("tag"), List.of(), attrs, priceFrom, priceFrom, "VND", false,
+                                status, Instant.now(), rating, sold, null);
+        }
+
+        private static ProductSearchDocument docWithProvince(String id, String provinceCode) {
+                return new ProductSearchDocument(id, "m-1", "Widget " + id, null, null, List.of(),
+                                List.of(), List.of(), List.of(), Map.of(), new BigDecimal("100"),
+                                new BigDecimal("100"), "VND", false, "PUBLISHED", Instant.now(), 0.0, 0L,
+                                provinceCode);
         }
 
         private static ProductSearchCriteria criteria(List<String> categoryIds, List<String> brandIds,
@@ -168,9 +178,19 @@ class InMemoryFacetProductSearchIndexTest {
         }
 
         @Test
+        void searchFiltersByProvinceCode() {
+                index.index(docWithProvince("p4", "HN"));
+                ProductSearchCriteria c = new ProductSearchCriteria(null, null, null, List.of(), List.of(),
+                                null, null, Map.of(), ProductSearchCriteria.Sort.RELEVANCE, 0, 20,
+                                null, null, List.of(), List.of("HN"));
+
+                assertThat(index.search(c).get().productIds()).containsExactly("p4");
+        }
+
+        @Test
         void searchHonoursExplicitStatus() {
                 ProductSearchCriteria c = new ProductSearchCriteria(null, null,
-                                com.aionn.catalog.domain.valueobject.ProductStatus.HIDDEN, List.of(), List.of(),
+                                ProductStatus.HIDDEN, List.of(), List.of(),
                                 null, null, Map.of(), ProductSearchCriteria.Sort.RELEVANCE, 0, 20);
 
                 assertThat(index.search(c).get().productIds()).containsExactly("p3");
@@ -217,7 +237,7 @@ class InMemoryFacetProductSearchIndexTest {
 
         @Test
         void searchIgnoresAttributeFilterWithEmptyValues() {
-                java.util.Map<String, List<String>> attrs = new java.util.HashMap<>();
+                Map<String, List<String>> attrs = new HashMap<>();
                 attrs.put("color", List.of());
 
                 Optional<ProductSearchIndex.SearchHits> hits = index.search(

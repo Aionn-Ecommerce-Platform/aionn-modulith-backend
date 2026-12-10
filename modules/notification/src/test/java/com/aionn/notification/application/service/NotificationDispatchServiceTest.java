@@ -1,7 +1,9 @@
 package com.aionn.notification.application.service;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationDefaultsPolicy;
 import com.aionn.notification.application.port.out.NotificationPersistencePort;
+import com.aionn.notification.application.port.out.NotificationRealtimePort;
 import com.aionn.notification.application.port.out.NotificationSubscriptionPersistencePort;
 import com.aionn.notification.application.port.out.NotificationTemplatePersistencePort;
 import com.aionn.notification.domain.exception.NotificationException;
@@ -29,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -48,17 +51,29 @@ class NotificationDispatchServiceTest {
     private static final String EVENT = "identity.password-changed";
 
     @Mock
-    private NotificationPersistencePort notificationRepository;
+    private NotificationPersistencePort notificationPersistencePort;
     @Mock
-    private NotificationTemplatePersistencePort templateRepository;
+    private NotificationTemplatePersistencePort notificationTemplatePersistencePort;
     @Mock
-    private NotificationSubscriptionPersistencePort subscriptionRepository;
+    private NotificationSubscriptionPersistencePort notificationSubscriptionPersistencePort;
+    @Mock
+    private NotificationRealtimePort realtimePort;
     @Mock
     private EventPublisher eventPublisher;
+    @Mock
+    private NotificationDefaultsPolicy defaultsPolicy;
+    @Mock
+    private com.aionn.contracts.port.notification.NotificationPreferenceQueryPort notificationPreferenceQueryPort;
 
     private NotificationDispatchService service() {
-        return new NotificationDispatchService(notificationRepository, templateRepository,
-                subscriptionRepository, eventPublisher, CLOCK);
+        when(defaultsPolicy.defaultLocale()).thenReturn("vi-VN");
+        when(defaultsPolicy.englishLocale()).thenReturn("en-US");
+        when(notificationPreferenceQueryPort.find(anyString()))
+                .thenReturn(com.aionn.contracts.port.notification.NotificationPreferenceQueryPort
+                        .NotificationPreferenceSnapshot.defaults());
+        return new NotificationDispatchService(notificationPersistencePort, notificationTemplatePersistencePort,
+                notificationSubscriptionPersistencePort, realtimePort, eventPublisher, defaultsPolicy,
+                notificationPreferenceQueryPort, CLOCK);
     }
 
     private static NotificationTemplate template(NotificationChannel channel) {
@@ -72,7 +87,7 @@ class NotificationDispatchServiceTest {
     }
 
     private void echoSave() {
-        when(notificationRepository.save(any(Notification.class)))
+        when(notificationPersistencePort.save(any(Notification.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -84,9 +99,9 @@ class NotificationDispatchServiceTest {
 
     @Test
     void prepareByEventCreatesOnePendingNotificationPerEnabledChannel() {
-        when(subscriptionRepository.findByUserId("user-1"))
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
                 .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
-        when(templateRepository.findByEventChannelLocale(eq(EVENT), any(), anyString()))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), any(), anyString()))
                 .thenAnswer(invocation -> Optional.of(template(invocation.getArgument(1))));
         echoSave();
 
@@ -100,23 +115,36 @@ class NotificationDispatchServiceTest {
     }
 
     @Test
+    void publishesOnlyInAppNotificationsToRealtime() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), any(), anyString()))
+                .thenAnswer(invocation -> Optional.of(template(invocation.getArgument(1))));
+        echoSave();
+
+        Notification created = service().prepareByEvent(byEvent(List.of(NotificationChannel.IN_APP))).get(0);
+
+        verify(realtimePort).publishCreated("user-1", created.getNotiId(), NOW);
+    }
+
+    @Test
     void prepareByEventCreatesDefaultSubscriptionWhenMissing() {
-        when(subscriptionRepository.findByUserId("user-1")).thenReturn(Optional.empty());
-        when(subscriptionRepository.save(any(NotificationSubscription.class)))
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1")).thenReturn(Optional.empty());
+        when(notificationSubscriptionPersistencePort.save(any(NotificationSubscription.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(templateRepository.findByEventChannelLocale(eq(EVENT), any(), anyString()))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), any(), anyString()))
                 .thenAnswer(invocation -> Optional.of(template(invocation.getArgument(1))));
         echoSave();
 
         assertThat(service().prepareByEvent(byEvent(List.of(NotificationChannel.EMAIL)))).hasSize(1);
-        verify(subscriptionRepository).save(any(NotificationSubscription.class));
+        verify(notificationSubscriptionPersistencePort).save(any(NotificationSubscription.class));
     }
 
     @Test
     void prepareByEventFansOutToEveryChannelWhenNoneRequested() {
-        when(subscriptionRepository.findByUserId("user-1"))
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
                 .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
-        when(templateRepository.findByEventChannelLocale(eq(EVENT), any(), anyString()))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), any(), anyString()))
                 .thenAnswer(invocation -> Optional.of(template(invocation.getArgument(1))));
         echoSave();
 
@@ -126,20 +154,20 @@ class NotificationDispatchServiceTest {
 
     @Test
     void prepareByEventSkipsChannelsWithoutTemplate() {
-        when(subscriptionRepository.findByUserId("user-1"))
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
                 .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
-        when(templateRepository.findByEventChannelLocale(eq(EVENT), any(), anyString()))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), any(), anyString()))
                 .thenReturn(Optional.empty());
 
         assertThat(service().prepareByEvent(byEvent(List.of(NotificationChannel.EMAIL)))).isEmpty();
-        verify(notificationRepository, never()).save(any());
+        verify(notificationPersistencePort, never()).save(any());
     }
 
     @Test
     void prepareByEventSkipsChannelsDisabledBySubscription() {
         NotificationSubscription subscription = NotificationSubscription.createDefault("user-1", CLOCK);
         subscription.update(NotificationCategory.PROMOTION, NotificationChannel.EMAIL, false, CLOCK);
-        when(subscriptionRepository.findByUserId("user-1")).thenReturn(Optional.of(subscription));
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1")).thenReturn(Optional.of(subscription));
 
         List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
                 "user-1", EVENT, NotificationCategory.PROMOTION,
@@ -150,11 +178,11 @@ class NotificationDispatchServiceTest {
 
     @Test
     void prepareByEventFallsBackToDefaultLocale() {
-        when(subscriptionRepository.findByUserId("user-1"))
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
                 .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
-        when(templateRepository.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "fr-FR"))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "fr-FR"))
                 .thenReturn(Optional.empty());
-        when(templateRepository.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN"))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN"))
                 .thenReturn(Optional.of(template(NotificationChannel.EMAIL)));
         echoSave();
 
@@ -169,9 +197,9 @@ class NotificationDispatchServiceTest {
     void resolvesTheEnglishLocaleFromTheRequestContextWhenNoneIsRequested() {
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         try {
-            when(subscriptionRepository.findByUserId("user-1"))
+            when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
                     .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
-            when(templateRepository.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "en-US"))
+            when(notificationTemplatePersistencePort.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "en-US"))
                     .thenReturn(Optional.of(template(NotificationChannel.EMAIL)));
             echoSave();
 
@@ -180,7 +208,7 @@ class NotificationDispatchServiceTest {
                     List.of(NotificationChannel.EMAIL), null, null, Map.of("name", "Tran")));
 
             assertThat(prepared).hasSize(1);
-            verify(templateRepository).findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "en-US");
+            verify(notificationTemplatePersistencePort).findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "en-US");
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }
@@ -190,9 +218,9 @@ class NotificationDispatchServiceTest {
     void fallsBackToTheDefaultLocaleForANonEnglishRequestContext() {
         LocaleContextHolder.setLocale(Locale.forLanguageTag("vi"));
         try {
-            when(subscriptionRepository.findByUserId("user-1"))
+            when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
                     .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
-            when(templateRepository.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN"))
+            when(notificationTemplatePersistencePort.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN"))
                     .thenReturn(Optional.of(template(NotificationChannel.EMAIL)));
             echoSave();
 
@@ -201,15 +229,49 @@ class NotificationDispatchServiceTest {
                     List.of(NotificationChannel.EMAIL), null, null, Map.of("name", "Tran")));
 
             assertThat(prepared).hasSize(1);
-            verify(templateRepository).findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN");
+            verify(notificationTemplatePersistencePort).findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN");
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }
     }
 
     @Test
+    void usesVietnameseDefaultWhenThereIsNoRequestContext() {
+        LocaleContextHolder.resetLocaleContext();
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN"))
+                .thenReturn(Optional.of(template(NotificationChannel.EMAIL)));
+        echoSave();
+
+        List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.SECURITY,
+                List.of(NotificationChannel.EMAIL), null, null, Map.of("name", "Tran")));
+
+        assertThat(prepared).hasSize(1);
+        verify(notificationTemplatePersistencePort).findByEventChannelLocale(EVENT, NotificationChannel.EMAIL, "vi-VN");
+    }
+
+    @Test
+    void prepareByEventSkipsCategoryDisabledInAccountSettings() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        NotificationDispatchService svc = service();
+        when(notificationPreferenceQueryPort.find("user-1"))
+                .thenReturn(new com.aionn.contracts.port.notification.NotificationPreferenceQueryPort
+                        .NotificationPreferenceSnapshot(true, false, true, true));
+
+        List<Notification> prepared = svc.prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.PROMOTION,
+                List.of(NotificationChannel.IN_APP), "vi-VN", null, Map.of("name", "Tran")));
+
+        assertThat(prepared).isEmpty();
+        verify(notificationPersistencePort, never()).save(any());
+    }
+
+    @Test
     void prepareDirectUsesExplicitChannel() {
-        when(templateRepository.findByEventChannelLocale(EVENT, NotificationChannel.SMS, "vi-VN"))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(EVENT, NotificationChannel.SMS, "vi-VN"))
                 .thenReturn(Optional.of(template(NotificationChannel.SMS)));
         echoSave();
 
@@ -223,7 +285,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void prepareDirectThrowsWhenTemplateMissing() {
-        when(templateRepository.findByEventChannelLocale(anyString(), any(), anyString()))
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(anyString(), any(), anyString()))
                 .thenReturn(Optional.empty());
 
         NotificationDispatchService service = service();
@@ -237,7 +299,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void recordSentMovesNotificationToSent() {
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
         echoSave();
 
         Notification saved = service().recordSent(new NotificationCommands.RecordSent("noti-1"));
@@ -249,7 +311,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void recordFailedIncrementsRetryCount() {
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
         echoSave();
 
         Notification saved = service().recordFailed(
@@ -263,7 +325,7 @@ class NotificationDispatchServiceTest {
     @Test
     void recordFailedMarksFailedAfterMaxRetries() {
         Notification notification = pending("noti-1");
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(notification));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(notification));
         echoSave();
 
         NotificationDispatchService service = service();
@@ -277,7 +339,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void recordDeliveryUnknownFailsTheNotificationWithoutRepublishing() {
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
         echoSave();
 
         Notification saved = service().recordDeliveryUnknown("noti-1", "gateway timeout");
@@ -292,7 +354,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void recordDeliveryUnknownThrowsWhenNotificationMissing() {
-        when(notificationRepository.findById("nope")).thenReturn(Optional.empty());
+        when(notificationPersistencePort.findById("nope")).thenReturn(Optional.empty());
 
         NotificationDispatchService service = service();
 
@@ -302,7 +364,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void recordSentThrowsWhenNotificationMissing() {
-        when(notificationRepository.findById("nope")).thenReturn(Optional.empty());
+        when(notificationPersistencePort.findById("nope")).thenReturn(Optional.empty());
 
         NotificationDispatchService service = service();
         NotificationCommands.RecordSent command = new NotificationCommands.RecordSent("nope");
@@ -313,7 +375,7 @@ class NotificationDispatchServiceTest {
 
     @Test
     void markReadRequiresOwnership() {
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
 
         NotificationDispatchService service = service();
         NotificationCommands.MarkRead command = new NotificationCommands.MarkRead("intruder", "noti-1");
@@ -326,7 +388,7 @@ class NotificationDispatchServiceTest {
     void markReadMovesNotificationToRead() {
         Notification notification = pending("noti-1");
         notification.markSent(CLOCK);
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(notification));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(notification));
         echoSave();
 
         Notification saved = service().markRead(new NotificationCommands.MarkRead("user-1", "noti-1"));
@@ -339,7 +401,7 @@ class NotificationDispatchServiceTest {
     void deleteSoftDeletesNotification() {
         Notification notification = pending("noti-1");
         notification.markSent(CLOCK);
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(notification));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(notification));
         echoSave();
 
         Notification saved = service().delete(new NotificationCommands.MarkDeleted("user-1", "noti-1"));
@@ -350,14 +412,14 @@ class NotificationDispatchServiceTest {
 
     @Test
     void getReturnsOwnedNotification() {
-        when(notificationRepository.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
+        when(notificationPersistencePort.findById("noti-1")).thenReturn(Optional.of(pending("noti-1")));
 
         assertThat(service().get("user-1", "noti-1").getNotiId()).isEqualTo("noti-1");
     }
 
     @Test
     void listMineDelegatesToRepository() {
-        when(notificationRepository.findByUser("user-1", 20))
+        when(notificationPersistencePort.findByUser("user-1", 20))
                 .thenReturn(List.of(pending("noti-1"), pending("noti-2")));
 
         assertThat(service().listMine("user-1", 20)).hasSize(2);
@@ -365,8 +427,120 @@ class NotificationDispatchServiceTest {
 
     @Test
     void findRetryableDelegatesToRepository() {
-        when(notificationRepository.findRetryable(50)).thenReturn(List.of(pending("noti-1")));
+        when(notificationPersistencePort.findRetryable(50)).thenReturn(List.of(pending("noti-1")));
 
         assertThat(service().findRetryable(50)).hasSize(1);
+    }
+
+    @Test
+    void prepareByEventRendersShippingNotificationsWithANullContext() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), eq(NotificationChannel.EMAIL), anyString()))
+                .thenReturn(Optional.of(NotificationTemplate.create("tpl-email", EVENT,
+                        NotificationChannel.EMAIL, NotificationCategory.SHIPPING, "vi-VN",
+                        "Subject", "Hello", CLOCK)));
+        echoSave();
+
+        List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.SHIPPING,
+                List.of(NotificationChannel.EMAIL), "vi-VN", null, null));
+
+        assertThat(prepared).hasSize(1);
+        assertThat(prepared.get(0).getContent()).isEqualTo("Hello");
+    }
+
+    @Test
+    void prepareByEventHandlesChatAndSystemCategories() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), eq(NotificationChannel.IN_APP), anyString()))
+                .thenReturn(Optional.of(template(NotificationChannel.IN_APP)));
+        echoSave();
+
+        List<Notification> chat = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.CHAT, List.of(NotificationChannel.IN_APP),
+                "vi-VN", null, Map.of("name", "Tran")));
+        List<Notification> system = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.SYSTEM, List.of(NotificationChannel.IN_APP),
+                "vi-VN", null, Map.of("name", "Tran")));
+
+        assertThat(chat).hasSize(1);
+        assertThat(system).hasSize(1);
+    }
+
+    @Test
+    void prepareByEventAccumulatesChatNotificationPerConversation() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        NotificationTemplate chatTemplate = NotificationTemplate.create("tpl-chat", EVENT,
+                NotificationChannel.IN_APP, NotificationCategory.CHAT, "vi-VN",
+                "{{name}} vừa gửi tin nhắn", "{{message}}", CLOCK);
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(
+                eq(EVENT), eq(NotificationChannel.IN_APP), anyString()))
+                .thenReturn(Optional.of(chatTemplate));
+        Notification existing = Notification.create("noti-chat", "user-1", "tpl-chat",
+                NotificationChannel.IN_APP, NotificationCategory.CHAT,
+                "old subject", "old message", null, "chat:conv-1", CLOCK);
+        existing.markSent(CLOCK);
+        existing.markRead(CLOCK);
+        when(notificationPersistencePort.findReusableChat("user-1", "chat:conv-1"))
+                .thenReturn(Optional.of(existing));
+        echoSave();
+
+        List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.CHAT, List.of(NotificationChannel.IN_APP),
+                "vi-VN", null, Map.of(
+                        "name", "Buyer 001",
+                        "message", "hello again",
+                        "conversationId", "conv-1")));
+
+        assertThat(prepared).isEmpty();
+        assertThat(existing.getContent()).isEqualTo("hello again");
+        assertThat(existing.getStatus()).isEqualTo(NotificationStatus.SENT);
+        assertThat(existing.getReadAt()).isNull();
+        verify(notificationPersistencePort).save(existing);
+        verify(realtimePort).publishCreated("user-1", "noti-chat", existing.getCreatedAt());
+    }
+
+    @Test
+    void prepareByEventStoresConversationDedupeKeyForNewChatNotification() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        NotificationTemplate chatTemplate = NotificationTemplate.create("tpl-chat", EVENT,
+                NotificationChannel.IN_APP, NotificationCategory.CHAT, "vi-VN",
+                "{{name}} vừa gửi tin nhắn", "{{message}}", CLOCK);
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(
+                eq(EVENT), eq(NotificationChannel.IN_APP), anyString()))
+                .thenReturn(Optional.of(chatTemplate));
+        when(notificationPersistencePort.findReusableChat("user-1", "chat:conv-1"))
+                .thenReturn(Optional.empty());
+        echoSave();
+
+        List<Notification> prepared = service().prepareByEvent(new NotificationCommands.SendByEvent(
+                "user-1", EVENT, NotificationCategory.CHAT, List.of(NotificationChannel.IN_APP),
+                "vi-VN", null, Map.of(
+                        "name", "Buyer 001",
+                        "message", "hello",
+                        "conversationId", "conv-1")));
+
+        assertThat(prepared).hasSize(1);
+        assertThat(prepared.get(0).getDedupeKey()).isEqualTo("chat:conv-1");
+        assertThat(prepared.get(0).getContent()).isEqualTo("hello");
+    }
+
+    @Test
+    void pageMineReturnsPagedNotificationsAndUnreadCount() {
+        NotificationDispatchService dispatch = service();
+        when(notificationPersistencePort.findByUser("user-1", 0, 10))
+                .thenReturn(List.of());
+        when(notificationPersistencePort.countByUser("user-1")).thenReturn(0L);
+        when(notificationPersistencePort.countUnreadByUser("user-1")).thenReturn(4L);
+
+        var page = dispatch.pageMine("user-1", 0, 10);
+
+        assertEquals(0L, page.totalElements());
+        assertEquals(List.of(), page.content());
+        assertEquals(4L, dispatch.unreadCount("user-1"));
     }
 }

@@ -5,9 +5,13 @@ import com.aionn.identity.application.dto.admin.result.UserListResult;
 import com.aionn.identity.application.dto.common.PageResult;
 import com.aionn.identity.application.mapper.AdminResultMapper;
 import com.aionn.identity.application.port.out.admin.AdminUserPersistencePort;
+import com.aionn.identity.application.port.out.auth.AuthSessionPersistencePort;
+import com.aionn.identity.application.port.out.auth.RefreshTokenStorePort;
 import com.aionn.identity.domain.exception.IdentityErrorCode;
 import com.aionn.identity.domain.exception.IdentityException;
+import com.aionn.identity.domain.model.AuthSession;
 import com.aionn.identity.domain.model.IdentityUser;
+import com.aionn.identity.domain.valueobject.AuthSessionStatus;
 import com.aionn.identity.domain.valueobject.UserRole;
 import com.aionn.identity.domain.valueobject.UserStatus;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
@@ -17,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -27,12 +32,14 @@ import java.util.stream.Collectors;
 public class AdminUserService {
 
     private final AdminUserPersistencePort adminUserPersistencePort;
+    private final AuthSessionPersistencePort authSessionPersistencePort;
+    private final RefreshTokenStorePort refreshTokenStore;
     private final AdminResultMapper adminResultMapper;
 
     public Set<String> updateRoles(String userId, Set<UserRole> roles) {
         log.info("Updating roles for user: {}", userId);
         IdentityUser user = getUser(userId);
-        user.setRoles(requireRoles(roles));
+        user.setRoles(requireCompatibleRoles(requireRoles(roles)));
         IdentityUser saved = adminUserPersistencePort.save(user);
         return toRoleNames(saved);
     }
@@ -52,41 +59,89 @@ public class AdminUserService {
         return toRoleNames(saved);
     }
 
-    public String updateStatus(String userId, UserStatus status) {
+    public String updateStatus(String adminId, String userId, UserStatus status) {
         log.info("Updating status for user: {} to {}", userId, status);
+        if (UserStatus.DELETED.equals(status)) {
+            throw new IdentityException(IdentityErrorCode.INVALID_USER_STATUS,
+                    "Use the account deletion flow to delete an account");
+        }
         IdentityUser user = getUser(userId);
+        if (Objects.equals(adminId, userId)) {
+            throw new IdentityException(IdentityErrorCode.ACCESS_DENIED,
+                    "You cannot change your own account status");
+        }
+        requireSystemAdminForStaffTarget(adminId, user);
+        if (UserStatus.DELETED.equals(user.getStatus())) {
+            throw new IdentityException(IdentityErrorCode.INVALID_USER_STATUS,
+                    "Deleted accounts cannot be restored");
+        }
         user.updateStatus(requireStatus(status));
         IdentityUser saved = adminUserPersistencePort.save(user);
+        if (!UserStatus.ACTIVE.equals(status)) {
+            revokeAllSessions(userId);
+        }
         return saved.getStatus().name();
     }
 
-    public void unlockAccount(String userId) {
+    private void revokeAllSessions(String userId) {
+        List<AuthSession> sessions = authSessionPersistencePort.findByUserId(userId);
+        for (AuthSession session : sessions) {
+            if (AuthSessionStatus.ACTIVE.equals(session.getStatus())) {
+                session.revoke();
+                refreshTokenStore.revokeBySessionId(session.getSessionId());
+            }
+        }
+        authSessionPersistencePort.saveAll(sessions);
+    }
+
+    public void unlockAccount(String adminId, String userId) {
         log.info("Unlocking account for user: {}", userId);
         IdentityUser user = getUser(userId);
+        requireSystemAdminForStaffTarget(adminId, user);
         user.unlock();
         adminUserPersistencePort.save(user);
     }
 
-    @Transactional(readOnly = true)
-    public UserListResult listUsers(UserStatus status, UserRole role, int page, int size) {
-        OffsetPagination pagination = OffsetPagination.safe(page, size);
+    /**
+     * Staff accounts are privileged: a CS admin may manage buyers/merchants but
+     * only a system admin may change another staff account.
+     */
+    private void requireSystemAdminForStaffTarget(String adminId, IdentityUser target) {
+        boolean targetIsStaff = target.getRoles().contains(UserRole.CS_ADMIN)
+                || target.getRoles().contains(UserRole.SYSTEM_ADMIN);
+        if (!targetIsStaff) {
+            return;
+        }
+        if (adminId == null) {
+            throw new IdentityException(IdentityErrorCode.ACCESS_DENIED);
+        }
+        IdentityUser admin = getUser(adminId);
+        if (!admin.getRoles().contains(UserRole.SYSTEM_ADMIN)) {
+            throw new IdentityException(IdentityErrorCode.ACCESS_DENIED,
+                    "Only a system admin can manage staff accounts");
+        }
+    }
 
-        log.debug("Listing users status={}, role={}, page={}, size={}", status, role,
-                pagination.page(), pagination.size());
+    @Transactional(readOnly = true)
+    public UserListResult listUsers(UserStatus status, UserRole role, String search, int page, int size) {
+        OffsetPagination pagination = OffsetPagination.safe(page, size);
+        String normalizedSearch = normalizeSearch(search);
+
+        log.debug("Listing users status={}, role={}, search={}, page={}, size={}", status, role,
+                normalizedSearch, pagination.page(), pagination.size());
 
         PageResult<IdentityUser> userPage = adminUserPersistencePort.findUsersWithFilters(
-                status, role, pagination);
+                status, role, normalizedSearch, pagination);
 
         var users = userPage.content().stream()
                 .map(user -> new UserListResult.UserSummary(
                         user.getUserId(),
                         user.getEmail(),
                         user.getDisplayName(),
-                        user.getStatus() != null ? user.getStatus().name() : null,
+                        user.getStatus(),
                         user.getRoles().stream()
-                                .map(Enum::name)
                                 .sorted()
-                                .collect(Collectors.joining(","))))
+                                .toList()))
                 .toList();
 
         return adminResultMapper.toUserListResult(users, pagination.page(), pagination.size(),
@@ -119,6 +174,29 @@ public class AdminUserService {
                     "Roles must not contain null values");
         }
         return roles;
+    }
+
+    private static Set<UserRole> requireCompatibleRoles(Set<UserRole> roles) {
+        boolean csAdmin = roles.contains(UserRole.CS_ADMIN);
+        boolean systemAdmin = roles.contains(UserRole.SYSTEM_ADMIN);
+        boolean customerRole = roles.contains(UserRole.BUYER) || roles.contains(UserRole.MERCHANT);
+        if ((csAdmin || systemAdmin) && customerRole) {
+            throw new IdentityException(IdentityErrorCode.INVALID_USER_ROLE,
+                    "Staff roles cannot be combined with BUYER or MERCHANT");
+        }
+        if (csAdmin && systemAdmin) {
+            throw new IdentityException(IdentityErrorCode.INVALID_USER_ROLE,
+                    "CS_ADMIN and SYSTEM_ADMIN cannot be combined");
+        }
+        return roles;
+    }
+
+    private static String normalizeSearch(String search) {
+        if (search == null) {
+            return null;
+        }
+        String trimmed = search.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static UserStatus requireStatus(UserStatus status) {

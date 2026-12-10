@@ -1,5 +1,7 @@
 package com.aionn.ordering.infrastructure.scheduling;
 
+import org.springframework.dao.OptimisticLockingFailureException;
+
 import com.aionn.ordering.application.port.out.OrderPersistencePort;
 import com.aionn.ordering.infrastructure.config.OrderingProperties;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +22,7 @@ import java.util.List;
 @ConditionalOnProperty(prefix = "ordering.auto-cancel", name = "enabled", havingValue = "true")
 public class OrderAutoCancelScheduler {
 
-    private final OrderPersistencePort orderRepository;
+    private final OrderPersistencePort orderPersistencePort;
     private final OrderAutoCancelWorker worker;
     private final OrderingProperties properties;
     private final Clock clock;
@@ -32,13 +34,13 @@ public class OrderAutoCancelScheduler {
             int timeoutMinutes = properties.autoCancel().timeoutMinutes();
             int batchSize = properties.autoCancel().batchSize();
             Instant cutoff = clock.instant().minus(Duration.ofMinutes(timeoutMinutes));
-            List<String> pendingIds = orderRepository.findPendingOrderIdsOlderThan(cutoff, batchSize);
+            List<String> pendingIds = orderPersistencePort.findPendingOrderIdsOlderThan(cutoff, batchSize);
             int cancelled = 0;
             for (String orderId : pendingIds) {
                 try {
                     worker.cancelOneExpired(orderId);
                     cancelled++;
-                } catch (org.springframework.dao.OptimisticLockingFailureException ex) {
+                } catch (OptimisticLockingFailureException ex) {
                     log.debug("Skip auto-cancel for {}: concurrent state change", orderId);
                 } catch (RuntimeException ex) {
                     log.warn("Skip auto-cancel for {}: {}", orderId, ex.getMessage());

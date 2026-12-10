@@ -1,8 +1,14 @@
 package com.aionn.inventory.application.service;
 
+import com.aionn.inventory.application.dto.common.PageResult;
+import com.aionn.inventory.domain.valueobject.WarehouseStatus;
+import com.aionn.sharedkernel.domain.vo.OffsetPagination;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
+
 import com.aionn.inventory.application.dto.inventory.command.*;
 import com.aionn.inventory.application.port.out.InventoryItemPersistencePort;
-import com.aionn.inventory.application.port.out.SafetyStockNotifier;
 import com.aionn.inventory.application.port.out.StockAdjustmentPersistencePort;
 import com.aionn.inventory.application.port.out.WarehousePersistencePort;
 import com.aionn.inventory.domain.exception.InventoryErrorCode;
@@ -12,7 +18,7 @@ import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.domain.valueobject.AdjustmentType;
 import com.aionn.inventory.domain.valueobject.InventoryItemKey;
 import com.aionn.sharedkernel.application.port.EventPublisher;
-import com.aionn.sharedkernel.integration.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -21,7 +27,6 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,7 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class InventoryItemServiceTest {
@@ -43,12 +50,10 @@ class InventoryItemServiceTest {
         @Mock
         EventPublisher eventPublisher;
         @Mock
-        SafetyStockNotifier safetyStockNotifier;
-        @Mock
         MerchantQueryPort merchantQueryPort;
 
         @Spy
-        private Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+        private Clock clock = FIXED;
 
         @InjectMocks
         InventoryItemService service;
@@ -68,8 +73,8 @@ class InventoryItemServiceTest {
 
         @Test
         void initializeRejectsWhenInventoryAlreadyExists() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                InventoryItem existing = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 5, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
+                InventoryItem existing = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 5, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.findByKey(new InventoryItemKey("SKU_1", "WH_1")))
@@ -86,7 +91,7 @@ class InventoryItemServiceTest {
 
         @Test
         void initializeSavesItemAndPublishesEvents() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.findByKey(new InventoryItemKey("SKU_1", "WH_1")))
@@ -101,8 +106,8 @@ class InventoryItemServiceTest {
 
         @Test
         void manualAdjustmentRejectsOutboundType() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.lockByKey(new InventoryItemKey("SKU_1", "WH_1")))
@@ -117,7 +122,7 @@ class InventoryItemServiceTest {
 
         @Test
         void emergencyLockMarksItemLockedAndPublishesEvents() {
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
                 item.pullEvents();
                 when(itemRepository.lockByKey(new InventoryItemKey("SKU_1", "WH_1")))
                                 .thenReturn(Optional.of(item));
@@ -132,8 +137,8 @@ class InventoryItemServiceTest {
 
         @Test
         void configureSafetyStockNotifiesBreachWhenAvailableUnderThreshold() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 5, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 5, FIXED);
                 item.pullEvents();
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
@@ -144,15 +149,14 @@ class InventoryItemServiceTest {
                 service.configureSafetyStock(new ConfigureSafetyStockCommand(
                                 "owner-1", "SKU_1", "WH_1", 10));
 
-                verify(safetyStockNotifier).notifySafetyStockBreach(
-                                "M_1", "SKU_1", "WH_1", 5, 10);
+                verify(eventPublisher).publish(anyCollection());
         }
 
         @Test
         void initializeRejectsWhenWarehouseInactive() {
                 Warehouse warehouse = mock(Warehouse.class);
                 when(warehouse.getStatus())
-                                .thenReturn(com.aionn.inventory.domain.valueobject.WarehouseStatus.SUSPENDED);
+                                .thenReturn(WarehouseStatus.SUSPENDED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
 
@@ -165,12 +169,12 @@ class InventoryItemServiceTest {
 
         @Test
         void initializeHandlesDataIntegrityViolationException() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.findByKey(any())).thenReturn(Optional.empty());
                 when(itemRepository.save(any()))
-                                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"));
+                                .thenThrow(new DataIntegrityViolationException("duplicate"));
 
                 assertThatThrownBy(() -> service.initialize(new InitializeStockCommand(
                                 "owner-1", "SKU_1", "WH_1", 10)))
@@ -181,23 +185,23 @@ class InventoryItemServiceTest {
 
         @Test
         void trackBatchAndExpiryUpdatesSuccessfully() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.lockByKey(any())).thenReturn(Optional.of(item));
                 when(itemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
                 service.trackBatchAndExpiry(new TrackBatchAndExpiryCommand(
-                                "owner-1", "SKU_1", "WH_1", "BATCH_1", java.time.LocalDate.parse("2027-01-01")));
+                                "owner-1", "SKU_1", "WH_1", "BATCH_1", LocalDate.parse("2027-01-01")));
 
                 verify(itemRepository).save(item);
         }
 
         @Test
         void manualAdjustmentAppliesDecreaseAndSaves() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 20, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 20, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.lockByKey(any())).thenReturn(Optional.of(item));
@@ -212,7 +216,7 @@ class InventoryItemServiceTest {
 
         @Test
         void emergencyUnlockUnlocksItemSuccessfully() {
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
                 item.emergencyLock("admin-1", "audit", clock);
                 when(itemRepository.lockByKey(any())).thenReturn(Optional.of(item));
                 when(itemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -224,8 +228,8 @@ class InventoryItemServiceTest {
 
         @Test
         void auditInventoryReconcilesStockLevel() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
                 when(itemRepository.lockByKey(any())).thenReturn(Optional.of(item));
@@ -238,7 +242,7 @@ class InventoryItemServiceTest {
 
         @Test
         void getReturnsInventoryItemWhenFound() {
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
                 when(itemRepository.findByKey(any())).thenReturn(Optional.of(item));
 
                 InventoryItem result = service.get("SKU_1", "WH_1");
@@ -258,8 +262,8 @@ class InventoryItemServiceTest {
 
         @Test
         void listBySkuReturnsItems() {
-                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-                when(itemRepository.findBySku("SKU_1")).thenReturn(java.util.List.of(item));
+                InventoryItem item = InventoryItem.initialize(new InventoryItemKey("SKU_1", "WH_1"), 10, FIXED);
+                when(itemRepository.findBySku("SKU_1")).thenReturn(List.of(item));
 
                 service.listBySku("SKU_1");
 
@@ -268,18 +272,17 @@ class InventoryItemServiceTest {
 
         @Test
         void listByWarehouseReturnsPaginatedPageResult() {
-                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                Warehouse warehouse = Warehouse.create("WH_1", "M_1", "addr", 1, FIXED);
                 when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("M_1"));
                 when(warehouseRepository.findById("WH_1")).thenReturn(Optional.of(warehouse));
 
-                com.aionn.inventory.application.dto.common.PageResult<InventoryItem> page =
-                                new com.aionn.inventory.application.dto.common.PageResult<>(
-                                                java.util.List.of(), 0, 10, 0, 0);
-                when(itemRepository.findByWarehouse(eq("WH_1"), any())).thenReturn(page);
+                PageResult<InventoryItem> page = new PageResult<>(
+                                List.of(), 0, 10, 0, 0);
+                when(itemRepository.findByWarehouse(eq("WH_1"), isNull(), isNull(), any())).thenReturn(page);
 
-                service.listByWarehouse("owner-1", "WH_1",
-                                com.aionn.sharedkernel.domain.vo.OffsetPagination.of(0, 10));
+                service.listByWarehouse("owner-1", "WH_1", null, null,
+                                OffsetPagination.of(0, 10));
 
-                verify(itemRepository).findByWarehouse(eq("WH_1"), any());
+                verify(itemRepository).findByWarehouse(eq("WH_1"), isNull(), isNull(), any());
         }
 }

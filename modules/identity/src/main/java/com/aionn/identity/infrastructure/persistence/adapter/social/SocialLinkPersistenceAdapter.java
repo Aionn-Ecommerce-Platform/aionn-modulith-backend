@@ -11,6 +11,7 @@ import com.aionn.identity.infrastructure.persistence.repository.user.UserReposit
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -31,6 +32,13 @@ public class SocialLinkPersistenceAdapter implements SocialLinkPersistencePort {
     public Optional<SocialLink> findByUserIdAndProvider(String userId, AuthProvider provider) {
         return socialAccountRepository.findByUser_UserIdAndProvider(userId, provider.name())
                 .map(socialLinkDomainMapper::toDomain);
+    }
+
+    @Override
+    public List<SocialLink> findAllByUserId(String userId) {
+        return socialAccountRepository.findAllByUser_UserId(userId).stream()
+                .map(socialLinkDomainMapper::toDomain)
+                .toList();
     }
 
     @Override

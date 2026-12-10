@@ -1,5 +1,7 @@
 package com.aionn.identity.adapter.rest.controller;
 
+import org.hamcrest.Matchers;
+
 import com.aionn.identity.adapter.rest.dto.admin.request.UpdateRolesRequest;
 import com.aionn.identity.adapter.rest.dto.admin.request.UpdateUserStatusRequest;
 import com.aionn.identity.adapter.rest.dto.admin.response.UserDetailResponse;
@@ -9,6 +11,8 @@ import com.aionn.identity.adapter.rest.dto.admin.response.UserSummaryResponse;
 import com.aionn.identity.adapter.rest.exception.IdentityExceptionHandler;
 import com.aionn.identity.adapter.rest.mapper.admin.AdminUserDtoMapper;
 import com.aionn.identity.adapter.rest.mapper.security.SecurityDtoMapper;
+import com.aionn.identity.adapter.rest.support.MockAuthenticationArgumentResolver;
+import com.aionn.identity.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.identity.application.dto.admin.command.RemoveUserRolesCommand;
 import com.aionn.identity.application.dto.admin.command.UpdateUserRolesCommand;
 import com.aionn.identity.application.dto.admin.command.UpdateUserStatusCommand;
@@ -28,16 +32,20 @@ import com.aionn.identity.application.port.in.admin.UpdateUserStatusInputPort;
 import com.aionn.identity.application.port.in.security.UnlockAccountInputPort;
 import com.aionn.identity.domain.valueobject.UserRole;
 import com.aionn.identity.domain.valueobject.UserStatus;
-import com.aionn.sharedkernel.adapter.web.response.PageMetadata;
-import com.aionn.sharedkernel.adapter.web.support.clientip.ClientIpArgumentResolver;
-import com.aionn.sharedkernel.infrastructure.web.ClientIpResolver;
+import com.aionn.platform.web.response.PageMetadata;
+import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
+import com.aionn.platform.infrastructure.web.ClientIpResolver;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -85,28 +93,45 @@ class AdminUserControllerWebTest {
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new IdentityExceptionHandler())
+                                .addInterceptors(new MockSecurityInterceptor())
                                 .setMessageConverters(new JacksonJsonHttpMessageConverter(
                                                 JacksonMapperFactory.create()))
-                                .setCustomArgumentResolvers(new ClientIpArgumentResolver(new ClientIpResolver()))
+                                .setCustomArgumentResolvers(
+                                                new ClientIpArgumentResolver(new ClientIpResolver()),
+                                                new MockAuthenticationArgumentResolver())
                                 .build();
+
+                SecurityContextHolder.getContext().setAuthentication(
+                                new UsernamePasswordAuthenticationToken(
+                                                "admin-1", "n/a",
+                                                List.of(new SimpleGrantedAuthority("ROLE_SYSTEM_ADMIN"))));
+        }
+
+        @AfterEach
+        void tearDown() {
+                SecurityContextHolder.clearContext();
         }
 
         @Test
         void listUsersWithoutFiltersReturnsPagedUsers() throws Exception {
                 UserListResult.UserSummary u1 = new UserListResult.UserSummary(
-                                "user-1", "alice@example.com", "alice_smith", "ACTIVE", "BUYER");
+                                "user-1", "alice@example.com", "alice_smith", UserStatus.ACTIVE,
+                                List.of(UserRole.BUYER, UserRole.MERCHANT));
                 UserListResult.UserSummary u2 = new UserListResult.UserSummary(
-                                "user-2", "bob@example.com", "bob_jones", "ACTIVE", "MERCHANT");
+                                "user-2", "bob@example.com", "bob_jones", UserStatus.ACTIVE,
+                                List.of(UserRole.MERCHANT));
                 UserListResult result = new UserListResult(List.of(u1, u2), 0, 20, 2L);
 
                 UserSummaryResponse r1 = new UserSummaryResponse(
-                                "user-1", "alice@example.com", "alice_smith", UserStatus.ACTIVE, UserRole.BUYER);
+                                "user-1", "alice@example.com", "alice_smith", UserStatus.ACTIVE,
+                                List.of(UserRole.BUYER, UserRole.MERCHANT));
                 UserSummaryResponse r2 = new UserSummaryResponse(
-                                "user-2", "bob@example.com", "bob_jones", UserStatus.ACTIVE, UserRole.MERCHANT);
+                                "user-2", "bob@example.com", "bob_jones", UserStatus.ACTIVE,
+                                List.of(UserRole.MERCHANT));
                 PageMetadata page = new PageMetadata(0, 20, 2L, 1);
 
-                ListUsersQuery query = new ListUsersQuery(null, null, 0, 20);
-                when(adminUserDtoMapper.toListUsersQuery(null, null, 0, 20)).thenReturn(query);
+                ListUsersQuery query = new ListUsersQuery(null, null, null, 0, 20);
+                when(adminUserDtoMapper.toListUsersQuery(null, null, null, 0, 20)).thenReturn(query);
                 when(listUsersQueryPort.execute(query)).thenReturn(result);
                 when(adminUserDtoMapper.toUserSummaryResponses(result)).thenReturn(List.of(r1, r2));
                 when(adminUserDtoMapper.toUserListPaging(result)).thenReturn(page);
@@ -115,6 +140,8 @@ class AdminUserControllerWebTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.data").isArray())
                                 .andExpect(jsonPath("$.data[0].userId").value("user-1"))
+                                .andExpect(jsonPath("$.data[0].roles[0]").value("BUYER"))
+                                .andExpect(jsonPath("$.data[0].roles[1]").value("MERCHANT"))
                                 .andExpect(jsonPath("$.data[1].displayName").value("bob_jones"))
                                 .andExpect(jsonPath("$.paging.totalElements").value(2));
 
@@ -122,11 +149,13 @@ class AdminUserControllerWebTest {
         }
 
         @Test
-        void listUsersWithStatusAndRoleFiltersForwardsToService() throws Exception {
+        void listUsersWithFiltersForwardsToService() throws Exception {
                 UserListResult result = new UserListResult(List.of(), 0, 20, 0L);
-                ListUsersQuery query = new ListUsersQuery(UserStatus.SUSPENDED, UserRole.MERCHANT, 0, 20);
+                ListUsersQuery query = new ListUsersQuery(
+                                UserStatus.SUSPENDED, UserRole.MERCHANT, "alice", 0, 20);
 
-                when(adminUserDtoMapper.toListUsersQuery(UserStatus.SUSPENDED, UserRole.MERCHANT, 0, 20))
+                when(adminUserDtoMapper.toListUsersQuery(
+                                UserStatus.SUSPENDED, UserRole.MERCHANT, "alice", 0, 20))
                                 .thenReturn(query);
                 when(listUsersQueryPort.execute(query)).thenReturn(result);
                 when(adminUserDtoMapper.toUserSummaryResponses(result)).thenReturn(List.of());
@@ -134,12 +163,14 @@ class AdminUserControllerWebTest {
 
                 mockMvc.perform(get("/api/v1/admin/users")
                                 .param("status", "SUSPENDED")
-                                .param("role", "MERCHANT"))
+                                .param("role", "MERCHANT")
+                                .param("search", "alice"))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.data").isArray())
                                 .andExpect(jsonPath("$.paging.totalElements").value(0));
 
-                verify(adminUserDtoMapper).toListUsersQuery(UserStatus.SUSPENDED, UserRole.MERCHANT, 0, 20);
+                verify(adminUserDtoMapper).toListUsersQuery(
+                                UserStatus.SUSPENDED, UserRole.MERCHANT, "alice", 0, 20);
         }
 
         @Test
@@ -196,7 +227,7 @@ class AdminUserControllerWebTest {
                                                 """))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.data.roles",
-                                                org.hamcrest.Matchers.containsInAnyOrder("MERCHANT", "BUYER")))
+                                                Matchers.containsInAnyOrder("MERCHANT", "BUYER")))
                                 .andExpect(jsonPath("$.message").value("Roles updated"));
 
                 verify(updateUserRolesInputPort).execute(command);
@@ -243,9 +274,11 @@ class AdminUserControllerWebTest {
         void updateStatusChangesUserStatus() throws Exception {
                 UserStatusResult result = new UserStatusResult("SUSPENDED");
                 UserStatusResponse response = new UserStatusResponse(UserStatus.SUSPENDED);
-                UpdateUserStatusCommand command = new UpdateUserStatusCommand("user-1", UserStatus.SUSPENDED);
+                UpdateUserStatusCommand command = new UpdateUserStatusCommand(
+                                "admin-1", "user-1", UserStatus.SUSPENDED);
 
-                when(adminUserDtoMapper.toUpdateStatusCommand(eq("user-1"), any(UpdateUserStatusRequest.class)))
+                when(adminUserDtoMapper.toUpdateStatusCommand(
+                                eq("admin-1"), eq("user-1"), any(UpdateUserStatusRequest.class)))
                                 .thenReturn(command);
                 when(updateUserStatusInputPort.execute(command)).thenReturn(result);
                 when(adminUserDtoMapper.toStatusResponse(result)).thenReturn(response);
@@ -276,8 +309,8 @@ class AdminUserControllerWebTest {
 
         @Test
         void unlockAccountUnlocksLockedUser() throws Exception {
-                when(securityDtoMapper.toUnlockAccountCommand("user-1"))
-                                .thenReturn(new UnlockAccountCommand("user-1"));
+                when(securityDtoMapper.toUnlockAccountCommand("admin-1", "user-1"))
+                                .thenReturn(new UnlockAccountCommand("admin-1", "user-1"));
                 doNothing().when(unlockAccountInputPort).execute(any(UnlockAccountCommand.class));
 
                 mockMvc.perform(post("/api/v1/admin/users/unlock")

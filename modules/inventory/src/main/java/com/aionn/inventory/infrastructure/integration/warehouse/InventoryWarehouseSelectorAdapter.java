@@ -4,7 +4,7 @@ import com.aionn.inventory.application.port.out.InventoryItemPersistencePort;
 import com.aionn.inventory.application.port.out.WarehousePersistencePort;
 import com.aionn.inventory.domain.model.InventoryItem;
 import com.aionn.inventory.domain.model.Warehouse;
-import com.aionn.sharedkernel.integration.port.inventory.WarehouseSelectorPort;
+import com.aionn.contracts.port.inventory.WarehouseSelectorPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -15,27 +15,33 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class InventoryWarehouseSelectorAdapter implements WarehouseSelectorPort {
 
-    private final WarehousePersistencePort warehouseRepository;
-    private final InventoryItemPersistencePort inventoryItemRepository;
+    private final WarehousePersistencePort warehousePersistencePort;
+    private final InventoryItemPersistencePort inventoryItemPersistencePort;
 
     @Override
     public Optional<String> selectWarehouseForSku(String merchantId, String skuId) {
         if (merchantId == null || merchantId.isBlank() || skuId == null || skuId.isBlank()) {
             return Optional.empty();
         }
-        List<Warehouse> warehouses = warehouseRepository.findByMerchantOrderByPriority(merchantId);
+        List<Warehouse> warehouses = warehousePersistencePort.findByMerchantOrderByPriority(merchantId).stream()
+                .filter(w -> w.getStatus().canFulfill())
+                .toList();
         if (warehouses.isEmpty()) {
             return Optional.empty();
         }
         List<String> warehouseIds = warehouses.stream().map(Warehouse::getWarehouseId).toList();
-        List<InventoryItem> items = inventoryItemRepository.findBySkuAcrossWarehouses(skuId, warehouseIds);
+        List<InventoryItem> items = inventoryItemPersistencePort.findBySkuAcrossWarehouses(skuId, warehouseIds);
         for (Warehouse w : warehouses) {
             for (InventoryItem item : items) {
-                if (item.getKey().warehouseId().equals(w.getWarehouseId()) && item.getAvailableQty() > 0) {
+                if (item.getKey().warehouseId().equals(w.getWarehouseId())
+                        && !item.isLocked()
+                        && item.getAvailableQty() > 0) {
                     return Optional.of(w.getWarehouseId());
                 }
             }
         }
-        return Optional.of(warehouses.get(0).getWarehouseId());
+        // No warehouse has stock — return empty so the caller reports
+        // out-of-stock rather than reserving against a guaranteed-empty one.
+        return Optional.empty();
     }
 }

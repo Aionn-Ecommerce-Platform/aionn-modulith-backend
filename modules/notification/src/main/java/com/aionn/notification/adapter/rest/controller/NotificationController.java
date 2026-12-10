@@ -1,6 +1,7 @@
 package com.aionn.notification.adapter.rest.controller;
 
-import com.aionn.notification.adapter.rest.dto.notification.SendNotificationRequest;
+import com.aionn.notification.adapter.rest.dto.notification.request.SendCustomNotificationRequest;
+import com.aionn.notification.adapter.rest.dto.notification.request.SendNotificationRequest;
 import com.aionn.notification.adapter.rest.dto.notification.response.NotificationResponse;
 import com.aionn.notification.adapter.rest.mapper.notification.NotificationDtoMapper;
 import com.aionn.notification.adapter.rest.support.session.CurrentUserId;
@@ -8,8 +9,12 @@ import com.aionn.notification.application.port.in.notification.DeleteNotificatio
 import com.aionn.notification.application.port.in.notification.GetMyNotificationInputPort;
 import com.aionn.notification.application.port.in.notification.ListMyNotificationsInputPort;
 import com.aionn.notification.application.port.in.notification.MarkNotificationReadInputPort;
+import com.aionn.notification.application.port.in.notification.GetUnreadNotificationCountQueryPort;
+import com.aionn.notification.application.port.in.notification.SendCustomNotificationInputPort;
 import com.aionn.notification.application.port.in.notification.SendNotificationByEventInputPort;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
+import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
+import com.aionn.notification.application.dto.notification.result.NotificationPageResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -36,14 +41,16 @@ import java.util.List;
 public class NotificationController {
 
         private final SendNotificationByEventInputPort sendNotificationByEventInputPort;
+        private final SendCustomNotificationInputPort sendCustomNotificationInputPort;
         private final MarkNotificationReadInputPort markNotificationReadInputPort;
         private final DeleteNotificationInputPort deleteNotificationInputPort;
         private final GetMyNotificationInputPort getMyNotificationInputPort;
         private final ListMyNotificationsInputPort listMyNotificationsInputPort;
+        private final GetUnreadNotificationCountQueryPort getUnreadNotificationCountQueryPort;
         private final NotificationDtoMapper dtoMapper;
 
         @PostMapping("/dispatch")
-        @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+        @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
         @Operation(summary = "Send by event", description = "System or administrator-triggered notification")
         public ResponseEntity<ApiResponse<List<NotificationResponse>>> dispatch(
                         @Valid @RequestBody SendNotificationRequest request) {
@@ -51,6 +58,17 @@ public class NotificationController {
                                 dtoMapper.toResponses(sendNotificationByEventInputPort.execute(
                                                 dtoMapper.toSendByEventCommand(request))),
                                 "Notifications dispatched"));
+        }
+
+        @PostMapping("/dispatch/custom")
+        @PreAuthorize("hasAuthority('ROLE_SYSTEM_ADMIN')")
+        @Operation(summary = "Send custom notification", description = "Administrator-authored notification without a template")
+        public ResponseEntity<ApiResponse<List<NotificationResponse>>> dispatchCustom(
+                        @Valid @RequestBody SendCustomNotificationRequest request) {
+                return ResponseEntity.ok(ApiResponse.success(
+                                dtoMapper.toResponses(sendCustomNotificationInputPort.execute(
+                                                dtoMapper.toSendCustomCommand(request))),
+                                "Custom notification dispatched"));
         }
 
         @PostMapping("/{notiId}/read")
@@ -93,9 +111,21 @@ public class NotificationController {
         @Operation(summary = "List my notifications")
         public ResponseEntity<ApiResponse<List<NotificationResponse>>> listMine(
                         @CurrentUserId String userId,
-                        @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit) {
-                return ResponseEntity.ok(ApiResponse.success(
-                                dtoMapper.toResponses(listMyNotificationsInputPort.execute(userId, limit)),
+                        @RequestParam(defaultValue = "0") @Min(0) int page,
+                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
+                NotificationPageResult result = listMyNotificationsInputPort.executePaged(userId, page, limit);
+                return ResponseEntity.ok(ApiResponse.successWithPaging(
+                                dtoMapper.toResponses(result.content()),
+                                PageMetadata.of(page, limit, result.totalElements()),
                                 "Notifications fetched"));
+        }
+
+        @GetMapping("/unread-count")
+        @PreAuthorize("isAuthenticated()")
+        @Operation(summary = "Count my unread notifications")
+        public ResponseEntity<ApiResponse<Long>> unreadCount(@CurrentUserId String userId) {
+                return ResponseEntity.ok(ApiResponse.success(
+                                getUnreadNotificationCountQueryPort.execute(userId),
+                                "Unread count fetched"));
         }
 }

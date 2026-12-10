@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SpringRegistrationPolicyTest {
 
-    private RegistrationProperties properties(boolean twilioEnabled) {
+    private RegistrationProperties properties(boolean exposeOtp) {
         return new RegistrationProperties(
                 6,
                 90,
@@ -18,37 +18,38 @@ class SpringRegistrationPolicyTest {
                 45,
                 60L,
                 "+1",
-                new RateLimit(4, 400, 2, 120),
+                new RateLimit(4, 400, 2, 120, 10, 300, 5, 300),
                 new Captcha("google", "", "", ""),
-                new Twilio(twilioEnabled, "", "", ""));
+                new Twilio(false, "", "", ""),
+                exposeOtp);
     }
 
     @Test
     void mapsScalarAndNestedValues() {
         SpringRegistrationPolicy policy = new SpringRegistrationPolicy(properties(false));
 
-        assertThat(policy.getMaxVerifyAttempts()).isEqualTo(6);
-        assertThat(policy.getResendCooldownSeconds()).isEqualTo(90);
-        assertThat(policy.getOtpExpirySeconds()).isEqualTo(240);
-        assertThat(policy.getLockTimeoutSeconds()).isEqualTo(45);
-        assertThat(policy.getSessionExpiresDays()).isEqualTo(60L);
-        assertThat(policy.getDefaultCountryCallingCode()).isEqualTo("+1");
-        assertThat(policy.getIpRateLimitMaxAttempts()).isEqualTo(4);
-        assertThat(policy.getIpRateLimitWindowSeconds()).isEqualTo(400);
-        assertThat(policy.getPhoneRateLimitMaxAttempts()).isEqualTo(2);
-        assertThat(policy.getPhoneRateLimitWindowSeconds()).isEqualTo(120);
+        assertThat(policy.maxVerifyAttempts()).isEqualTo(6);
+        assertThat(policy.resendCooldownSeconds()).isEqualTo(90);
+        assertThat(policy.otpExpirySeconds()).isEqualTo(240);
+        assertThat(policy.lockTimeoutSeconds()).isEqualTo(45);
+        assertThat(policy.sessionExpiresDays()).isEqualTo(60L);
+        assertThat(policy.defaultCountryCallingCode()).isEqualTo("+1");
+        assertThat(policy.ipRateLimitMaxAttempts()).isEqualTo(4);
+        assertThat(policy.ipRateLimitWindowSeconds()).isEqualTo(400);
+        assertThat(policy.phoneRateLimitMaxAttempts()).isEqualTo(2);
+        assertThat(policy.phoneRateLimitWindowSeconds()).isEqualTo(120);
     }
 
     @Test
-    void exposesOtpWhenTwilioDisabled() {
-        SpringRegistrationPolicy policy = new SpringRegistrationPolicy(properties(false));
+    void exposesOtpOnlyWhenExplicitlyEnabled() {
+        SpringRegistrationPolicy policy = new SpringRegistrationPolicy(properties(true));
 
         assertThat(policy.isExposeOtpInResponse()).isTrue();
     }
 
     @Test
-    void hidesOtpWhenTwilioEnabled() {
-        SpringRegistrationPolicy policy = new SpringRegistrationPolicy(properties(true));
+    void hidesOtpByDefault() {
+        SpringRegistrationPolicy policy = new SpringRegistrationPolicy(properties(false));
 
         assertThat(policy.isExposeOtpInResponse()).isFalse();
     }

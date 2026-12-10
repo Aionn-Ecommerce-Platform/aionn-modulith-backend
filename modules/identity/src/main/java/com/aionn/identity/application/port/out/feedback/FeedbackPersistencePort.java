@@ -2,6 +2,7 @@ package com.aionn.identity.application.port.out.feedback;
 
 import com.aionn.identity.application.dto.common.PageResult;
 import com.aionn.identity.domain.model.Feedback;
+import com.aionn.identity.domain.valueobject.FeedbackCategory;
 import com.aionn.identity.domain.valueobject.FeedbackStatus;
 
 import java.util.List;
@@ -15,5 +16,11 @@ public interface FeedbackPersistencePort {
 
     List<Feedback> findByUserId(String userId);
 
-    PageResult<Feedback> findAdminPage(FeedbackStatus status, int page, int size);
+    PageResult<Feedback> findAdminPage(FeedbackStatus status, FeedbackCategory category, String search,
+            java.time.Instant from, java.time.Instant to, int page, int size);
+
+    default PageResult<Feedback> findAdminPage(FeedbackStatus status, FeedbackCategory category, String search,
+            int page, int size) {
+        return findAdminPage(status, category, search, null, null, page, size);
+    }
 }

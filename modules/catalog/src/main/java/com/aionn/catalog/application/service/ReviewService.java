@@ -23,7 +23,7 @@ import com.aionn.catalog.domain.model.ProductVariant;
 import com.aionn.catalog.domain.valueobject.ReviewStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
-import com.aionn.sharedkernel.integration.port.ordering.OrderQueryPort;
+import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,30 +39,50 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReviewService {
 
-    private final ProductReviewPersistencePort reviewRepository;
-    private final ProductPersistencePort productRepository;
-    private final MerchantPersistencePort merchantRepository;
+    private final ProductReviewPersistencePort productReviewPersistencePort;
+    private final ProductPersistencePort productPersistencePort;
+    private final MerchantPersistencePort merchantPersistencePort;
     private final OrderQueryPort orderQueryPort;
     private final EventPublisher eventPublisher;
     private final Clock clock;
 
     public ProductReview submit(SubmitReviewCommand command) {
-        if (reviewRepository.existsByUserIdAndProductId(command.userId(), command.productId())) {
-            throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
-        }
-        Product product = productRepository.findById(command.productId())
+        Product product = productPersistencePort.findById(command.productId())
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         List<String> skuIds = product.variants().stream().map(ProductVariant::skuId).toList();
-        String orderId = orderQueryPort.findCompletedOrderIdForSkus(command.userId(), skuIds);
-        if (orderId == null) {
-            throw new CatalogException(CatalogErrorCode.REVIEW_NOT_PURCHASED);
+        boolean hasOrderId = command.orderId() != null && !command.orderId().isBlank();
+        boolean hasSkuId = command.skuId() != null && !command.skuId().isBlank();
+        if (hasOrderId != hasSkuId) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "orderId and skuId must be provided together");
+        }
+        OrderQueryPort.ReviewablePurchase purchase;
+        if (hasOrderId) {
+            if (!skuIds.contains(command.skuId())) {
+                throw new CatalogException(CatalogErrorCode.REVIEW_NOT_PURCHASED);
+            }
+            purchase = orderQueryPort.findReviewablePurchase(
+                            command.userId(), command.orderId(), command.skuId())
+                    .orElseThrow(() -> new CatalogException(CatalogErrorCode.REVIEW_NOT_PURCHASED));
+        } else {
+            purchase = orderQueryPort.findLatestReviewablePurchase(command.userId(), skuIds)
+                    .orElseThrow(() -> new CatalogException(CatalogErrorCode.REVIEW_NOT_PURCHASED));
+        }
+        if (productReviewPersistencePort.existsByUserIdAndProductId(
+                command.userId(), command.productId())) {
+            throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
+        }
+        if (productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
+                command.userId(), purchase.orderId(), purchase.skuId())) {
+            throw new CatalogException(CatalogErrorCode.REVIEW_ALREADY_EXISTS);
         }
         ProductReview review = ProductReview.create(
                 new ProductReview.ReviewDraft(
-                        IdGenerator.ulid(), command.productId(), command.userId(), orderId,
+                        IdGenerator.ulid(), command.productId(), command.userId(),
+                        purchase.orderId(), purchase.skuId(),
                         command.rating(), command.title(), command.content(), command.imageUrls()),
                 clock);
-        ProductReview saved = reviewRepository.save(review);
+        ProductReview saved = productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
         return saved;
     }
@@ -73,7 +93,7 @@ public class ReviewService {
             throw new CatalogException(CatalogErrorCode.REVIEW_FORBIDDEN, "User does not own this review");
         }
         review.update(command.rating(), command.title(), command.content(), command.imageUrls(), clock);
-        ProductReview saved = reviewRepository.save(review);
+        ProductReview saved = productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
         return saved;
     }
@@ -84,7 +104,7 @@ public class ReviewService {
             throw new CatalogException(CatalogErrorCode.REVIEW_FORBIDDEN, "User does not own this review");
         }
         review.withdraw(command.userId(), clock);
-        reviewRepository.save(review);
+        productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
     }
 
@@ -92,7 +112,7 @@ public class ReviewService {
         ProductReview review = required(command.reviewId());
         ensureMerchantOwnsProduct(command.ownerId(), review.getProductId());
         review.reply(command.content(), clock);
-        ProductReview saved = reviewRepository.save(review);
+        ProductReview saved = productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
         return saved;
     }
@@ -101,7 +121,7 @@ public class ReviewService {
         ProductReview review = required(command.reviewId());
         Merchant merchant = ensureMerchantOwnsProduct(command.ownerId(), review.getProductId());
         review.report(merchant.getMerchantId(), command.reason(), clock);
-        ProductReview saved = reviewRepository.save(review);
+        ProductReview saved = productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
         return saved;
     }
@@ -109,7 +129,7 @@ public class ReviewService {
     public ProductReview hide(HideReviewCommand command) {
         ProductReview review = required(command.reviewId());
         review.hide(clock);
-        ProductReview saved = reviewRepository.save(review);
+        ProductReview saved = productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
         return saved;
     }
@@ -117,93 +137,125 @@ public class ReviewService {
     public void adminDelete(AdminDeleteReviewCommand command) {
         ProductReview review = required(command.reviewId());
         review.adminDelete(command.adminId(), clock);
-        reviewRepository.save(review);
+        productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
     }
 
     public ProductReview restore(RestoreReviewCommand command) {
         ProductReview review = required(command.reviewId());
         review.restore(command.adminId(), clock);
-        ProductReview saved = reviewRepository.save(review);
+        ProductReview saved = productReviewPersistencePort.save(review);
         eventPublisher.publish(review.pullEvents());
         return saved;
     }
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getByProduct(String productId, OffsetPagination pagination) {
-        List<ProductReview> content = reviewRepository
+        List<ProductReview> content = productReviewPersistencePort
                 .findByProductIdAndStatus(productId, ReviewStatus.VISIBLE, pagination);
-        long total = reviewRepository.countByProductIdAndStatus(productId, ReviewStatus.VISIBLE);
+        long total = productReviewPersistencePort.countByProductIdAndStatus(productId, ReviewStatus.VISIBLE);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getMyReviews(String userId, OffsetPagination pagination) {
-        List<ProductReview> content = reviewRepository.findByUserId(userId, pagination);
-        long total = reviewRepository.countByUserId(userId);
+        List<ProductReview> content = productReviewPersistencePort.findByUserId(userId, pagination);
+        long total = productReviewPersistencePort.countByUserId(userId);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getAdminProductReviews(String productId, OffsetPagination pagination) {
-        productRepository.findById(productId)
+        productPersistencePort.findById(productId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-        List<ProductReview> content = reviewRepository.findByProductId(productId, pagination);
+        List<ProductReview> content = productReviewPersistencePort.findByProductId(productId, pagination);
         return new PageResult<>(content, pagination.page(), pagination.size(),
-                reviewRepository.countByProductId(productId));
+                productReviewPersistencePort.countByProductId(productId));
     }
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getMerchantReviews(
-            String ownerId, Boolean replied, OffsetPagination pagination) {
-        Merchant merchant = merchantRepository.findByOwnerId(ownerId)
+            String ownerId, Boolean replied, String search, OffsetPagination pagination) {
+        Merchant merchant = merchantPersistencePort.findByOwnerId(ownerId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.MERCHANT_NOT_FOUND));
-        List<ProductReview> content = reviewRepository.findByMerchantId(
-                merchant.getMerchantId(), replied, pagination);
-        long total = reviewRepository.countByMerchantId(merchant.getMerchantId(), replied);
+        List<ProductReview> content = productReviewPersistencePort.findByMerchantId(
+                merchant.getMerchantId(), replied, search, pagination);
+        long total = productReviewPersistencePort.countByMerchantId(merchant.getMerchantId(), replied, search);
+        return new PageResult<>(content, pagination.page(), pagination.size(), total);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<ProductReview> getAdminReviews(
+            String search, ReviewStatus status, Integer rating, java.time.Instant from,
+            java.time.Instant to, OffsetPagination pagination) {
+        List<ProductReview> content = productReviewPersistencePort.searchAdminReviews(
+                search, status, rating, from, to, pagination);
+        long total = productReviewPersistencePort.countAdminReviews(search, status, rating, from, to);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 
     @Transactional(readOnly = true)
     public PageResult<ProductReview> getReportedReviews(OffsetPagination pagination) {
-        List<ProductReview> content = reviewRepository.findByStatus(ReviewStatus.REPORTED, pagination);
-        long total = reviewRepository.countByStatus(ReviewStatus.REPORTED);
+        List<ProductReview> content = productReviewPersistencePort.findByStatus(ReviewStatus.REPORTED, pagination);
+        long total = productReviewPersistencePort.countByStatus(ReviewStatus.REPORTED);
         return new PageResult<>(content, pagination.page(), pagination.size(), total);
     }
 
     @Transactional(readOnly = true)
     public RatingSummary getProductRatingSummary(String productId) {
-        productRepository.findById(productId)
+        productPersistencePort.findById(productId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-        double avg = reviewRepository.getAverageRating(productId);
-        long total = reviewRepository.countByProductIdAndStatus(productId, ReviewStatus.VISIBLE);
-        return new RatingSummary(productId, avg, total, reviewRepository.getRatingDistribution(productId));
+        double avg = productReviewPersistencePort.getAverageRating(productId);
+        long total = productReviewPersistencePort.countByProductIdAndStatus(productId, ReviewStatus.VISIBLE);
+        return new RatingSummary(productId, avg, total, productReviewPersistencePort.getRatingDistribution(productId));
     }
 
     @Transactional(readOnly = true)
-    public ReviewEligibilityResult checkEligibility(String userId, String productId) {
-        if (reviewRepository.existsByUserIdAndProductId(userId, productId)) {
-            return new ReviewEligibilityResult(false, "ALREADY_REVIEWED");
-        }
-        Product product = productRepository.findById(productId)
+    public ReviewEligibilityResult checkEligibility(String userId, String productId,
+            String orderId, String skuId) {
+        Product product = productPersistencePort.findById(productId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.PRODUCT_NOT_FOUND));
         List<String> skuIds = product.variants().stream().map(ProductVariant::skuId).toList();
-        String orderId = orderQueryPort.findCompletedOrderIdForSkus(userId, skuIds);
-        if (orderId == null) {
-            return new ReviewEligibilityResult(false, "NOT_PURCHASED");
+        boolean hasOrderId = orderId != null && !orderId.isBlank();
+        boolean hasSkuId = skuId != null && !skuId.isBlank();
+        if (hasOrderId != hasSkuId) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "orderId and skuId must be provided together");
         }
-        return new ReviewEligibilityResult(true, null);
+        OrderQueryPort.ReviewablePurchase purchase;
+        if (hasOrderId) {
+            if (!skuIds.contains(skuId)) {
+                return new ReviewEligibilityResult(false, "NOT_PURCHASED", null, null);
+            }
+            purchase = orderQueryPort.findReviewablePurchase(userId, orderId, skuId).orElse(null);
+        } else {
+            purchase = orderQueryPort.findLatestReviewablePurchase(userId, skuIds).orElse(null);
+        }
+        if (purchase == null) {
+            return new ReviewEligibilityResult(false, "NOT_PURCHASED", null, null);
+        }
+        if (productReviewPersistencePort.existsByUserIdAndProductId(userId, productId)) {
+            return new ReviewEligibilityResult(
+                    false, "ALREADY_REVIEWED", purchase.orderId(), purchase.skuId());
+        }
+        if (productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
+                userId, purchase.orderId(), purchase.skuId())) {
+            return new ReviewEligibilityResult(
+                    false, "ALREADY_REVIEWED", purchase.orderId(), purchase.skuId());
+        }
+        return new ReviewEligibilityResult(
+                true, null, purchase.orderId(), purchase.skuId());
     }
 
     private ProductReview required(String reviewId) {
-        return reviewRepository.findById(reviewId)
+        return productReviewPersistencePort.findById(reviewId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.REVIEW_NOT_FOUND));
     }
 
     private Merchant ensureMerchantOwnsProduct(String ownerId, String productId) {
-        Product product = productRepository.findById(productId)
+        Product product = productPersistencePort.findById(productId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.PRODUCT_NOT_FOUND));
-        Merchant merchant = merchantRepository.findByOwnerId(ownerId)
+        Merchant merchant = merchantPersistencePort.findByOwnerId(ownerId)
                 .orElseThrow(() -> new CatalogException(CatalogErrorCode.MERCHANT_NOT_FOUND));
         if (!product.getMerchantId().equals(merchant.getMerchantId())) {
             throw new CatalogException(CatalogErrorCode.REVIEW_FORBIDDEN,

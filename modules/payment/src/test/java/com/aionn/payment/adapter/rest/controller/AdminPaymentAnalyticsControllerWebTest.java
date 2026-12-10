@@ -12,7 +12,7 @@ import com.aionn.payment.adapter.rest.mapper.analytics.PaymentAnalyticsDtoMapper
 import com.aionn.payment.application.dto.analytics.query.GetAdminPaymentAnalyticsQuery;
 import com.aionn.payment.application.dto.analytics.result.AdminPaymentAnalyticsResult;
 import com.aionn.payment.application.port.in.analytics.GetAdminPaymentAnalyticsInputPort;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -53,6 +53,8 @@ class AdminPaymentAnalyticsControllerWebTest {
                 from, to, "USD", BigDecimal.TEN, 1, 4, 0.25,
                 BigDecimal.valueOf(100), 2, List.of(), List.of(), List.of());
         when(analyticsInputPort.execute(any(GetAdminPaymentAnalyticsQuery.class))).thenReturn(result);
+        when(dtoMapper.toAnalyticsQuery(from, to, "USD"))
+                .thenReturn(new GetAdminPaymentAnalyticsQuery(from, to, "USD"));
         when(dtoMapper.toResponse(result)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/payments/admin/analytics")

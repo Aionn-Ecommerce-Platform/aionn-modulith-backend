@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -72,13 +72,13 @@ class AdminKycControllerWebTest {
     private static KycResult sampleResult(String status) {
         Instant now = Instant.now();
         return new KycResult("kyc-1", "user-1", "ID_CARD", null, status,
-                "sumsub", null, "basic-kyc-level", null, null, null, null, null, now, null);
+                "shufti", null, null, null, null, null, null, now, null, null, null);
     }
 
     private static KycResponse sampleResponse(String status) {
         Instant now = Instant.now();
         return new KycResponse("kyc-1", "user-1", "ID_CARD", null, status,
-                "sumsub", null, "basic-kyc-level", null, null, null, null, null, now, null);
+                "shufti", null, null, null, null, null, null, now, null, null, null);
     }
 
     @Test
@@ -104,7 +104,7 @@ class AdminKycControllerWebTest {
         KycResult r = sampleResult("SUBMITTED");
         KycResponse resp = sampleResponse("SUBMITTED");
 
-        when(listAdminKycQueryPort.execute(KycStatus.SUBMITTED, 50)).thenReturn(List.of(r));
+        when(listAdminKycQueryPort.execute(KycStatus.SUBMITTED, null, 50)).thenReturn(List.of(r));
         when(kycDtoMapper.toResponses(List.of(r))).thenReturn(List.of(resp));
 
         mockMvc.perform(get("/api/v1/admin/kyc")

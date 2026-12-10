@@ -19,6 +19,7 @@ public interface AuthSessionDomainMapper {
     @Mapping(target = "user", source = "userEntity")
     @Mapping(target = "status", source = "domain.status")
     @Mapping(target = "createdAt", source = "domain.createdAt")
+    @Mapping(target = "version", ignore = true)
     AuthSessionEntity toEntity(AuthSession domain, UserEntity userEntity);
 
     // Update-in-place mapper preserves the managed entity's version and

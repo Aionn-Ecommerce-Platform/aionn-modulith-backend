@@ -52,8 +52,19 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public PageResult<Feedback> adminList(FeedbackStatus status, int page, int size) {
-        return feedbackPersistencePort.findAdminPage(status, page, size);
+    public PageResult<Feedback> adminList(FeedbackStatus status, FeedbackCategory category,
+            String search, java.time.Instant from, java.time.Instant to, int page, int size) {
+        String trimmed = trimToNull(search);
+        if (from == null && to == null) {
+            return feedbackPersistencePort.findAdminPage(status, category, trimmed, page, size);
+        }
+        return feedbackPersistencePort.findAdminPage(status, category, trimmed, from, to, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Feedback> adminList(FeedbackStatus status, FeedbackCategory category,
+            String search, int page, int size) {
+        return adminList(status, category, search, null, null, page, size);
     }
 
     @Transactional(readOnly = true)
@@ -64,13 +75,21 @@ public class FeedbackService {
     public Feedback adminReply(String feedbackId, String adminId, String reply,
             FeedbackStatus newStatus) {
         Feedback feedback = requireFeedback(feedbackId);
-        feedback.reply(adminId, reply, newStatus, nowUtc());
+        try {
+            feedback.reply(adminId, reply, newStatus, nowUtc());
+        } catch (IllegalStateException ex) {
+            throw new IdentityException(IdentityErrorCode.INVALID_FEEDBACK_STATUS_TRANSITION, ex.getMessage());
+        }
         return feedbackPersistencePort.save(feedback);
     }
 
     public Feedback adminChangeStatus(String feedbackId, String adminId, FeedbackStatus newStatus) {
         Feedback feedback = requireFeedback(feedbackId);
-        feedback.changeStatus(adminId, newStatus, nowUtc());
+        try {
+            feedback.changeStatus(adminId, newStatus, nowUtc());
+        } catch (IllegalStateException ex) {
+            throw new IdentityException(IdentityErrorCode.INVALID_FEEDBACK_STATUS_TRANSITION, ex.getMessage());
+        }
         return feedbackPersistencePort.save(feedback);
     }
 

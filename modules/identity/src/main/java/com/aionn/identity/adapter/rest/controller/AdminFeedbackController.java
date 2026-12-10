@@ -1,5 +1,7 @@
 package com.aionn.identity.adapter.rest.controller;
 
+import com.aionn.identity.application.policy.AdminValidationConstants;
+
 import com.aionn.identity.adapter.rest.dto.feedback.request.AdminChangeFeedbackStatusRequest;
 import com.aionn.identity.adapter.rest.dto.feedback.request.AdminReplyFeedbackRequest;
 import com.aionn.identity.adapter.rest.dto.feedback.response.FeedbackAnalyticsResponse;
@@ -12,8 +14,9 @@ import com.aionn.identity.application.port.in.feedback.GetFeedbackAnalyticsQuery
 import com.aionn.identity.application.port.in.feedback.GetAdminFeedbackQueryPort;
 import com.aionn.identity.application.port.in.feedback.ListAdminFeedbackQueryPort;
 import com.aionn.identity.application.port.in.feedback.ReplyFeedbackInputPort;
+import com.aionn.identity.domain.valueobject.FeedbackCategory;
 import com.aionn.identity.domain.valueobject.FeedbackStatus;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
+import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -67,12 +70,23 @@ public class AdminFeedbackController {
 
     @GetMapping
     @Operation(summary = "List feedbacks (admin)",
-            description = "List feedbacks paginated, optionally filtered by status")
+            description = "List feedbacks paginated, optionally filtered by status, category and a search over subject, content, contact email, user id/name/email")
     public ResponseEntity<ApiResponse<List<FeedbackResponse>>> list(
             @RequestParam(required = false) FeedbackStatus status,
+            @RequestParam(required = false) FeedbackCategory category,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        PageResult<FeedbackResult> result = listAdminFeedbackQueryPort.execute(status, page, size);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(AdminValidationConstants.ADMIN_PAGE_MAX_SIZE) int size) {
+        java.time.Instant fromInstant = from == null ? null
+                : from.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        java.time.Instant toInstant = to == null ? null
+                : to.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        PageResult<FeedbackResult> result = (fromInstant == null && toInstant == null)
+                ? listAdminFeedbackQueryPort.execute(status, category, search, page, size)
+                : listAdminFeedbackQueryPort.execute(
+                        status, category, search, fromInstant, toInstant, page, size);
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 feedbackDtoMapper.toResponses(result.content()),
                 feedbackDtoMapper.toPageMetadata(result),

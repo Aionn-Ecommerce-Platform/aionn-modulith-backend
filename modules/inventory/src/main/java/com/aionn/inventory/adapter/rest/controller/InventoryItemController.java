@@ -8,14 +8,15 @@ import com.aionn.inventory.adapter.rest.dto.inventory.request.ManualAdjustmentRe
 import com.aionn.inventory.adapter.rest.dto.inventory.request.TrackBatchAndExpiryRequest;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.LowStockAlertResponse;
 import com.aionn.inventory.adapter.rest.dto.inventory.response.InventoryItemResponse;
+import com.aionn.inventory.adapter.rest.dto.inventory.response.InventoryStatsResponse;
+import com.aionn.inventory.adapter.rest.dto.inventory.response.PublicInventoryItemResponse;
 import com.aionn.inventory.adapter.rest.mapper.inventory.InventoryItemDtoMapper;
 import com.aionn.inventory.adapter.rest.support.session.CurrentAdminId;
 import com.aionn.inventory.application.dto.common.PageResult;
-import com.aionn.inventory.application.dto.inventory.command.EmergencyUnlockCommand;
 import com.aionn.inventory.application.dto.inventory.result.InventoryItemResult;
 import com.aionn.inventory.application.port.in.inventory.*;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
-import com.aionn.sharedkernel.adapter.web.response.PageMetadata;
+import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.response.PageMetadata;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -45,9 +46,12 @@ public class InventoryItemController {
     private final TrackBatchAndExpiryInputPort trackBatchAndExpiryInputPort;
     private final ListInventoryItemsBySkuInputPort listInventoryItemsBySkuInputPort;
     private final ListInventoryItemsByWarehouseInputPort listInventoryItemsByWarehouseInputPort;
+    private final GetInventoryWarehouseStatsInputPort getInventoryWarehouseStatsInputPort;
+    private final GetAdminInventoryStatsInputPort getAdminInventoryStatsInputPort;
     private final GetInventoryItemInputPort getInventoryItemInputPort;
     private final GetMerchantLowStockInputPort getMerchantLowStockInputPort;
     private final ListAdminLowStockInputPort listAdminLowStockInputPort;
+    private final ListAdminInventoryInputPort listAdminInventoryInputPort;
 
     private final InventoryItemDtoMapper dtoMapper;
 
@@ -72,6 +76,23 @@ public class InventoryItemController {
                 dtoMapper.toResponses(result.content()),
                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                 "Low-stock inventory fetched"));
+    }
+
+    @GetMapping("/admin")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "Paginated inventory across all merchants")
+    public ResponseEntity<ApiResponse<List<InventoryItemResponse>>> adminList(
+            @RequestParam(required = false) String merchantId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String stockStatus,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        PageResult<InventoryItemResult> result = listAdminInventoryInputPort.execute(
+                merchantId, search, stockStatus, OffsetPagination.of(page, size));
+        return ResponseEntity.ok(ApiResponse.successWithPaging(
+                dtoMapper.toResponses(result.content()),
+                PageMetadata.of(result.page(), result.size(), result.totalElements()),
+                "Inventory fetched"));
     }
 
     @PostMapping
@@ -144,7 +165,7 @@ public class InventoryItemController {
             @CurrentAdminId String adminId,
             @PathVariable String skuId,
             @PathVariable String warehouseId) {
-        InventoryItemResult result = emergencyUnlockInputPort.execute(new EmergencyUnlockCommand(
+        InventoryItemResult result = emergencyUnlockInputPort.execute(dtoMapper.toEmergencyUnlockCommand(
                 adminId, skuId, warehouseId));
         return ResponseEntity.ok(ApiResponse.success(dtoMapper.toResponse(result), "Inventory item unlocked"));
     }
@@ -164,7 +185,17 @@ public class InventoryItemController {
 
     @GetMapping
     @Operation(summary = "List inventory items by SKU", description = "Public read for product detail stock summary")
-    public ResponseEntity<ApiResponse<List<InventoryItemResponse>>> listBySku(
+    public ResponseEntity<ApiResponse<List<PublicInventoryItemResponse>>> listBySku(
+            @RequestParam("skuId") String skuId) {
+        return ResponseEntity.ok(
+                ApiResponse.success(dtoMapper.toPublicResponses(listInventoryItemsBySkuInputPort.execute(skuId)),
+                        "Inventory items fetched"));
+    }
+
+    @GetMapping("/admin/by-sku")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "List full inventory rows by SKU (admin)")
+    public ResponseEntity<ApiResponse<List<InventoryItemResponse>>> adminListBySku(
             @RequestParam("skuId") String skuId) {
         return ResponseEntity.ok(
                 ApiResponse.success(dtoMapper.toResponses(listInventoryItemsBySkuInputPort.execute(skuId)),
@@ -179,24 +210,53 @@ public class InventoryItemController {
     public ResponseEntity<ApiResponse<List<InventoryItemResponse>>> listByWarehouse(
             Authentication authentication,
             @PathVariable String warehouseId,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String stockStatus,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
         PageResult<InventoryItemResult> result = listInventoryItemsByWarehouseInputPort.execute(
-                authentication.getName(), warehouseId, OffsetPagination.of(page, size));
+                authentication.getName(), warehouseId, search, stockStatus,
+                OffsetPagination.of(page, size));
         return ResponseEntity.ok(ApiResponse.successWithPaging(
                 dtoMapper.toResponses(result.content()),
                 PageMetadata.of(result.page(), result.size(), result.totalElements()),
                 "Inventory items fetched"));
     }
 
+    @GetMapping("/by-warehouse/{warehouseId}/stats")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Inventory totals for a warehouse",
+            description = "SKU count, physical/available/reserved quantities and alert counts.")
+    public ResponseEntity<ApiResponse<InventoryStatsResponse>> warehouseStats(
+            Authentication authentication,
+            @PathVariable String warehouseId) {
+        var stats = getInventoryWarehouseStatsInputPort.execute(authentication.getName(), warehouseId);
+        return ResponseEntity.ok(ApiResponse.success(
+                dtoMapper.toStatsResponse(stats),
+                "Inventory stats fetched"));
+    }
+
+    @GetMapping("/admin/stats")
+    @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
+    @Operation(summary = "Inventory totals across all warehouses")
+    public ResponseEntity<ApiResponse<InventoryStatsResponse>> adminStats() {
+        var stats = getAdminInventoryStatsInputPort.execute();
+        return ResponseEntity.ok(ApiResponse.success(
+                dtoMapper.toStatsResponse(stats),
+                "Inventory stats fetched"));
+    }
+
     @GetMapping("/{skuId}/{warehouseId}")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Get inventory item")
+    @Operation(summary = "Get inventory item",
+            description = "Returns a single warehouse's stock; only the warehouse owner may read it.")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> get(
+            Authentication authentication,
             @PathVariable String skuId,
             @PathVariable String warehouseId) {
         return ResponseEntity.ok(ApiResponse.success(
-                dtoMapper.toResponse(getInventoryItemInputPort.execute(skuId, warehouseId)),
+                dtoMapper.toResponse(getInventoryItemInputPort.execute(
+                        authentication.getName(), skuId, warehouseId)),
                 "Inventory item fetched"));
     }
 }

@@ -1,12 +1,19 @@
 package com.aionn.identity.infrastructure.scheduling;
 
 import com.aionn.identity.application.port.out.auth.RefreshTokenStorePort;
+import com.aionn.identity.application.port.out.integration.IdentityIntegrationEventPublisherPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+/**
+ * Runs daily at 03:23 server time. Processes pending account deletions whose grace period
+ * has elapsed, draining batches until one is short. ShedLock prevents overlapping runs
+ * between instances; refresh-token revocation and deletion events happen after each batch
+ * commits so consumers never observe a rolled-back deletion.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -14,6 +21,7 @@ public class AccountDeletionScheduler {
 
     private final AccountDeletionProcessor processor;
     private final RefreshTokenStorePort refreshTokenStore;
+    private final IdentityIntegrationEventPublisherPort integrationEventPublisher;
 
     @Scheduled(cron = "0 23 3 * * *")
     @SchedulerLock(name = "identity-account-deletion", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
@@ -24,7 +32,8 @@ public class AccountDeletionScheduler {
             result = processor.completeDueRequests();
             completed += result.completedAccounts();
             result.revokedSessionIds().forEach(this::revokeRefreshTokensSafely);
-        } while (result.completedAccounts() == AccountDeletionProcessor.BATCH_SIZE);
+            result.deletedUserIds().forEach(this::announceDeletionSafely);
+        } while (result.completedAccounts() == processor.batchSize());
         if (completed > 0) {
             log.info("Completed {} account deletion requests", completed);
         }
@@ -35,6 +44,14 @@ public class AccountDeletionScheduler {
             refreshTokenStore.revokeBySessionId(sessionId);
         } catch (RuntimeException ex) {
             log.warn("Failed to remove refresh tokens for a revoked account session", ex);
+        }
+    }
+
+    private void announceDeletionSafely(String userId) {
+        try {
+            integrationEventPublisher.publishAccountDeleted(userId);
+        } catch (RuntimeException ex) {
+            log.error("Failed to publish account deletion event for a completed request", ex);
         }
     }
 }

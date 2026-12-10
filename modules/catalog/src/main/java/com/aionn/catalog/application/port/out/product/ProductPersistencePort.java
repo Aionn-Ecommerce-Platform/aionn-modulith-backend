@@ -20,11 +20,41 @@ public interface ProductPersistencePort {
 
     List<Product> listByMerchant(String merchantId, OffsetPagination pagination);
 
+    List<Product> searchByMerchant(
+            String merchantId,
+            String search,
+            ProductStatus status,
+            List<String> categoryIds,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String sort,
+            OffsetPagination pagination);
+
+    long countSearchByMerchant(
+            String merchantId,
+            String search,
+            ProductStatus status,
+            List<String> categoryIds,
+            BigDecimal minPrice,
+            BigDecimal maxPrice);
+
+    long countVariantsByMerchant(String merchantId);
+
+    long sumSoldCountByMerchant(String merchantId);
+
     long countByMerchant(String merchantId);
+
+    long countByMerchantAndStatus(String merchantId, ProductStatus status);
+
+    long countByMerchantExcludingStatus(String merchantId, ProductStatus status);
 
     List<Product> listByStatus(ProductStatus status, OffsetPagination pagination);
 
     long countByStatus(ProductStatus status);
+
+    List<Product> listByStatus(ProductStatus status, String search, OffsetPagination pagination);
+
+    long countByStatus(ProductStatus status, String search);
 
     List<Product> findAllBySkuIds(Collection<String> skuIds);
 
@@ -44,6 +74,14 @@ public interface ProductPersistencePort {
 
     List<Product> searchPublished(String query, int limit, int offset);
 
+    /**
+     * Free-text + price-range search over published products. The price window is
+     * pushed into the query so LIMIT/OFFSET paginates an already-filtered set —
+     * required for cursor paging to be correct. A product matches when its
+     * cheapest variant falls within [priceMin, priceMax]; null bounds = unbounded.
+     */
+    List<Product> searchPublished(String query, BigDecimal priceMin, BigDecimal priceMax, int limit, int offset);
+
     long countSearchPublished(String query);
 
     List<Product> findByIdsPreserveOrder(List<String> productIds);
@@ -60,9 +98,12 @@ public interface ProductPersistencePort {
             BigDecimal priceMax,
             Map<String, List<String>> attributes,
             FallbackSort sort,
-            Double ratingMin) {
+            Double ratingMin,
+            Boolean onSale,
+            List<String> provinceCodes) {
         public FallbackFilter {
             attributes = attributes == null ? Map.of() : Map.copyOf(attributes);
+            provinceCodes = provinceCodes == null ? List.of() : List.copyOf(provinceCodes);
             sort = sort == null ? FallbackSort.RELEVANCE : sort;
         }
     }

@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class ProductReviewPersistenceAdapterTest {
@@ -39,7 +40,7 @@ class ProductReviewPersistenceAdapterTest {
     @InjectMocks private ProductReviewPersistenceAdapter adapter;
 
     private ProductReview domainReview() {
-        return ProductReview.create(REVIEW_ID, PRODUCT_ID, USER_ID, "order-1", 5, "t", "c", List.of(), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        return ProductReview.create(REVIEW_ID, PRODUCT_ID, USER_ID, "order-1", "sku-1", 5, "t", "c", List.of(), FIXED);
     }
 
     @Test void saveMapsThroughEntityAndBack() {
@@ -49,10 +50,10 @@ class ProductReviewPersistenceAdapterTest {
         assertThat(adapter.save(domain)).isSameAs(domain);
     }
 
-    @Test void duplicateUserProductConstraintBecomesStableDomainError() {
+    @Test void duplicateUserOrderSkuConstraintBecomesStableDomainError() {
         ProductReview domain = domainReview(); ProductReviewEntity entity = new ProductReviewEntity();
         when(mapper.toEntity(domain)).thenReturn(entity);
-        when(jpa.save(entity)).thenThrow(new DataIntegrityViolationException("uq_reviews_user_product"));
+        when(jpa.save(entity)).thenThrow(new DataIntegrityViolationException("uq_reviews_user_order_sku"));
         assertThatThrownBy(() -> adapter.save(domain)).isInstanceOf(CatalogException.class)
                 .extracting("errorCode").isEqualTo(CatalogErrorCode.REVIEW_ALREADY_EXISTS.getCode());
     }
@@ -76,10 +77,6 @@ class ProductReviewPersistenceAdapterTest {
         when(jpa.findById("missing")).thenReturn(Optional.empty()); assertThat(adapter.findById("missing")).isEmpty();
     }
 
-    @Test void existsByUserIdAndProductIdDelegates() {
-        when(jpa.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(true);
-        assertThat(adapter.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).isTrue();
-    }
 
     @Test void findByProductIdAndStatusMapsResults() {
         ProductReviewEntity entity = new ProductReviewEntity(); ProductReview review = domainReview();
@@ -128,5 +125,20 @@ class ProductReviewPersistenceAdapterTest {
         assertThat(distribution).hasSize(5); assertThat(distribution.get(5)).isEqualTo(3L);
         assertThat(distribution.get(4)).isEqualTo(2L); assertThat(distribution.get(3)).isZero();
         assertThat(distribution.get(2)).isZero(); assertThat(distribution.get(1)).isZero();
+    }
+
+    @Test
+    void getRatingStatsByProductIdsBuildsStatsMap() {
+        when(jpa.getRatingStatsByProductIds(List.of(PRODUCT_ID))).thenReturn(List.<Object[]>of(
+                new Object[] { PRODUCT_ID, Double.valueOf(4.5), Long.valueOf(8) }));
+        var stats = adapter.getRatingStatsByProductIds(List.of(PRODUCT_ID));
+        assertThat(stats).hasSize(1);
+        assertThat(stats.get(PRODUCT_ID).averageRating()).isEqualTo(4.5);
+        assertThat(stats.get(PRODUCT_ID).reviewCount()).isEqualTo(8L);
+    }
+
+    @Test
+    void getRatingStatsByProductIdsReturnsEmptyForEmptyList() {
+        assertThat(adapter.getRatingStatsByProductIds(List.of())).isEmpty();
     }
 }

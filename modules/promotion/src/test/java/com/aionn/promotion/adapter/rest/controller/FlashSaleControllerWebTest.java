@@ -1,7 +1,10 @@
 package com.aionn.promotion.adapter.rest.controller;
 
+import com.aionn.promotion.adapter.rest.mapper.flashsale.FlashSaleDtoMapper;
+
+import org.mapstruct.factory.Mappers;
+
 import com.aionn.promotion.adapter.rest.exception.PromotionExceptionHandler;
-import com.aionn.promotion.adapter.rest.mapper.flashsale.FlashSaleDtoMapperImpl;
 import com.aionn.promotion.adapter.rest.support.session.CurrentAdminIdArgumentResolver;
 import com.aionn.promotion.adapter.rest.support.session.CurrentUserIdArgumentResolver;
 import com.aionn.promotion.application.dto.flashsale.command.FlashSaleCommands;
@@ -22,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -74,7 +77,7 @@ class FlashSaleControllerWebTest {
                 registerFlashSaleInputPort, approveFlashSaleInputPort, rejectFlashSaleInputPort,
                 cancelFlashSaleInputPort, listMyFlashSaleRegistrationsInputPort,
                 listFlashSaleRegistrationsByStatusInputPort, getFlashSaleRegistrationInputPort,
-                listActiveFlashSalesInputPort, new FlashSaleDtoMapperImpl());
+                listActiveFlashSalesInputPort, Mappers.getMapper(FlashSaleDtoMapper.class));
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new PromotionExceptionHandler())
@@ -192,7 +195,7 @@ class FlashSaleControllerWebTest {
 
     @Test
     void listMineUsesDefaultLimit() throws Exception {
-        when(listMyFlashSaleRegistrationsInputPort.execute("owner-1", null, 100))
+        when(listMyFlashSaleRegistrationsInputPort.execute("owner-1", null, null, 100))
                 .thenReturn(List.of(sample("reg-1", "PENDING")));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations/mine"))
@@ -203,7 +206,7 @@ class FlashSaleControllerWebTest {
     @Test
     void listMinePassesStatusFilter() throws Exception {
         when(listMyFlashSaleRegistrationsInputPort.execute("owner-1",
-                FlashSaleRegistrationStatus.APPROVED, 5))
+                FlashSaleRegistrationStatus.APPROVED, null, 5))
                 .thenReturn(List.of(sample("reg-1", "APPROVED")));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations/mine")
@@ -222,13 +225,26 @@ class FlashSaleControllerWebTest {
     @Test
     void listByStatusReturnsRegistrations() throws Exception {
         when(listFlashSaleRegistrationsByStatusInputPort.execute(
-                FlashSaleRegistrationStatus.PENDING, 100))
+                FlashSaleRegistrationStatus.PENDING, null, 100))
                 .thenReturn(List.of(sample("reg-1", "PENDING"), sample("reg-2", "PENDING")));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations")
                 .param("status", "PENDING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[1].registrationId").value("reg-2"));
+    }
+
+    @Test
+    void listByStatusPassesSearchParam() throws Exception {
+        when(listFlashSaleRegistrationsByStatusInputPort.execute(
+                FlashSaleRegistrationStatus.PENDING, "sku-1", 100))
+                .thenReturn(List.of(sample("reg-1", "PENDING")));
+
+        mockMvc.perform(get("/api/v1/promotions/flash-sales/registrations")
+                .param("status", "PENDING")
+                .param("search", "sku-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].registrationId").value("reg-1"));
     }
 
     @Test
@@ -261,15 +277,31 @@ class FlashSaleControllerWebTest {
 
     @Test
     void activeReturnsStorefrontPayload() throws Exception {
-        when(listActiveFlashSalesInputPort.execute(5)).thenReturn(List.of(
+        when(listActiveFlashSalesInputPort.execute(5, null, null)).thenReturn(List.of(
                 new ActiveFlashSaleResult("camp-1", "Flash Friday", NOW, NOW.plusSeconds(3600),
                         List.of(new ActiveFlashSaleResult.Item("reg-1", "prod-1", "sku-1", "mer-1",
-                                new BigDecimal("80000"), "VND", 10, 2)))));
+                                new BigDecimal("80000"), "VND", 10, 2)),
+                        0, 10, 1, 2, 10, new BigDecimal("80000"), new BigDecimal("80000"))));
 
         mockMvc.perform(get("/api/v1/promotions/flash-sales/active"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].campaignId").value("camp-1"))
                 .andExpect(jsonPath("$.data[0].items[0].skuId").value("sku-1"))
-                .andExpect(jsonPath("$.data[0].items[0].soldCount").value(2));
+                .andExpect(jsonPath("$.data[0].items[0].soldCount").value(2))
+                .andExpect(jsonPath("$.data[0].totalItems").value(1));
+    }
+
+    @Test
+    void slotsReturnsStorefrontPayload() throws Exception {
+        when(listActiveFlashSalesInputPort.executeSlots(10)).thenReturn(List.of(
+                new ActiveFlashSaleResult("camp-1", "Flash Friday", NOW, NOW.plusSeconds(3600),
+                        List.of(new ActiveFlashSaleResult.Item("reg-1", "prod-1", "sku-1", "mer-1",
+                                new BigDecimal("80000"), "VND", 10, 2)),
+                        0, 10, 1, 2, 10, new BigDecimal("80000"), new BigDecimal("80000"))));
+
+        mockMvc.perform(get("/api/v1/promotions/flash-sales/slots"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].campaignId").value("camp-1"))
+                .andExpect(jsonPath("$.data[0].items[0].skuId").value("sku-1"));
     }
 }

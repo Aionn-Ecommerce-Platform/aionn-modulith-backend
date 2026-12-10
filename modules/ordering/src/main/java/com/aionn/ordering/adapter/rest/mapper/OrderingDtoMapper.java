@@ -2,8 +2,11 @@ package com.aionn.ordering.adapter.rest.mapper;
 
 import com.aionn.ordering.adapter.rest.dto.request.*;
 import com.aionn.ordering.adapter.rest.dto.response.CartResponse;
+import com.aionn.ordering.adapter.rest.dto.response.OrderGroupResponse;
 import com.aionn.ordering.adapter.rest.dto.response.OrderResponse;
 import com.aionn.ordering.adapter.rest.dto.response.OrderReturnResponse;
+import com.aionn.ordering.adapter.rest.dto.response.ReturnItemResponse;
+import com.aionn.ordering.application.port.out.OrderReturnItemPersistencePort;
 import com.aionn.ordering.adapter.rest.dto.response.MerchantOrderAnalyticsResponse;
 import com.aionn.ordering.adapter.rest.dto.response.PlatformOrderAnalyticsResponse;
 import com.aionn.ordering.adapter.rest.dto.response.TopProductResponse;
@@ -11,6 +14,7 @@ import com.aionn.ordering.adapter.rest.dto.response.ReturnAnalyticsResponse;
 import com.aionn.ordering.application.dto.cart.command.*;
 import com.aionn.ordering.application.dto.cart.result.CartResult;
 import com.aionn.ordering.application.dto.order.command.*;
+import com.aionn.ordering.application.dto.order.result.OrderGroupResult;
 import com.aionn.ordering.application.dto.order.result.OrderResult;
 import com.aionn.ordering.application.dto.order.result.MerchantOrderAnalyticsResult;
 import com.aionn.ordering.application.dto.order.result.PlatformOrderAnalyticsResult;
@@ -55,7 +59,10 @@ public interface OrderingDtoMapper {
         PlaceOrderCommand mapped = toPlaceOrderCommand(userId, request);
         return new PlaceOrderCommand(mapped.userId(), mapped.addressId(), mapped.paymentMethodId(),
                 mapped.currency(), mapped.shippingAddressSnapshot(), mapped.selectedSkuIds(),
-                mapped.gateway(), idempotencyKey);
+                mapped.gateway(), idempotencyKey, mapped.note(), mapped.shippingService(),
+                mapped.platformVoucherCode(), mapped.shopVoucherCode(), mapped.shippingVoucherCode(),
+                mapped.shopVoucherCodes(), mapped.notesByMerchant(),
+                mapped.shippingServicesByMerchant());
     }
 
     default ConfirmPreparationCommand toConfirmPreparationCommand(String orderId, String ownerId) {
@@ -69,13 +76,27 @@ public interface OrderingDtoMapper {
     ChangeShippingInfoCommand toChangeShippingInfoCommand(String orderId, String userId,
             ChangeShippingInfoRequest request);
 
+    default ChangeShippingAddressCommand toChangeShippingAddressCommand(
+            String orderId, String merchantId, ChangeShippingInfoRequest request) {
+        return new ChangeShippingAddressCommand(orderId, merchantId, request.newAddress());
+    }
+
     ConfirmShippedCommand toConfirmShippedCommand(String orderId, ConfirmShippedRequest request);
+
+    AdminCancelOrderCommand toAdminCancelOrderCommand(String orderId, String adminId, CancelOrderRequest request);
+
+    ConfirmShippedCommand toAdminConfirmShippedCommand(String orderId, String adminId,
+            ConfirmShippedRequest request);
+
+    ConfirmDeliveredCommand toAdminConfirmDeliveredCommand(String orderId, String adminId,
+            AdminOrderOverrideRequest request);
 
     default ConfirmDeliveredCommand toConfirmDeliveredCommand(String orderId) {
         return new ConfirmDeliveredCommand(orderId);
     }
 
     // Order Return mappings
+    @Mapping(target = "evidenceUrl", expression = "java(request.evidenceUrls() != null && !request.evidenceUrls().isEmpty() ? String.join(\"\\n\", request.evidenceUrls()) : request.evidenceUrl())")
     RequestReturnCommand toRequestReturnCommand(String orderId, String userId, RequestReturnRequest request);
 
     ApproveReturnCommand toApproveReturnCommand(String returnId, String ownerId, ApproveReturnRequest request);
@@ -90,7 +111,16 @@ public interface OrderingDtoMapper {
 
     OrderResponse toResponse(OrderResult result);
 
+    default OrderGroupResponse toResponse(OrderGroupResult result) {
+        return new OrderGroupResponse(result.groupId(),
+                result.orders().stream().map(this::toResponse).toList());
+    }
+
     OrderReturnResponse toResponse(ReturnResult result);
+
+    ReturnItemResponse toResponse(OrderReturnItemPersistencePort.Item item);
+
+    List<ReturnItemResponse> toReturnItemResponses(List<OrderReturnItemPersistencePort.Item> items);
 
     MerchantOrderAnalyticsResponse toResponse(MerchantOrderAnalyticsResult result);
 

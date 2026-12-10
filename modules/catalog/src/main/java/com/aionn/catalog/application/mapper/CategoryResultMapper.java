@@ -16,19 +16,35 @@ public class CategoryResultMapper {
         }
 
         Locale locale = LocaleContextHolder.getLocale();
-        String fullTag = locale.toLanguageTag();
-        String language = locale.getLanguage();
+        String fullTag = normalize(locale.toLanguageTag());
+        String language = normalize(locale.getLanguage());
         String name = category.getName();
 
         Category.Translation trans = category.translations().stream()
-                .filter(t -> t.locale().equalsIgnoreCase(fullTag))
+                .filter(t -> t.locale() != null && normalize(t.locale()).equals(fullTag))
                 .findFirst()
-                .or(() -> category.translations().stream()
-                        .filter(t -> t.locale().equalsIgnoreCase(language))
-                        .findFirst())
                 .orElse(null);
+        if (trans == null) {
+            Category.Translation languageMatch = category.translations().stream()
+                    .filter(t -> t.locale() != null && normalize(t.locale()).equals(language))
+                    .findFirst()
+                    .orElse(null);
+            Category.Translation regionalMatch = category.translations().stream()
+                    .filter(t -> t.locale() != null
+                            && normalize(t.locale()).startsWith(language + "-"))
+                    .findFirst()
+                    .orElse(null);
+            trans = languageMatch != null ? languageMatch : regionalMatch;
+        }
         if (trans != null) {
             name = trans.name();
+        }
+
+        java.util.Map<String, String> translations = new java.util.LinkedHashMap<>();
+        for (Category.Translation translation : category.translations()) {
+            if (translation.locale() != null && translation.name() != null) {
+                translations.put(translation.locale(), translation.name());
+            }
         }
 
         return new CategoryResult(
@@ -39,7 +55,8 @@ public class CategoryResultMapper {
                 category.getIconUrl(),
                 category.isActive(),
                 category.getCreatedAt(),
-                category.getUpdatedAt());
+                category.getUpdatedAt(),
+                translations);
     }
 
     public List<CategoryResult> toResults(List<Category> categories) {
@@ -49,5 +66,9 @@ public class CategoryResultMapper {
         return categories.stream()
                 .map(this::toResult)
                 .toList();
+    }
+
+    private static String normalize(String locale) {
+        return locale.replace('_', '-').toLowerCase(Locale.ROOT);
     }
 }

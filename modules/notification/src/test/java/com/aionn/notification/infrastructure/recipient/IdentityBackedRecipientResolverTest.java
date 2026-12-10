@@ -5,7 +5,7 @@ import com.aionn.notification.domain.exception.NotificationErrorCode;
 import com.aionn.notification.domain.exception.NotificationException;
 import com.aionn.notification.domain.model.DeviceToken;
 import com.aionn.notification.domain.valueobject.NotificationChannel;
-import com.aionn.sharedkernel.integration.port.identity.RecipientResolverPort;
+import com.aionn.contracts.port.identity.RecipientResolverPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,7 +29,7 @@ class IdentityBackedRecipientResolverTest {
     @Mock
     private RecipientResolverPort identityResolver;
     @Mock
-    private DeviceTokenPersistencePort deviceTokenRepository;
+    private DeviceTokenPersistencePort deviceTokenPersistencePort;
 
     @InjectMocks
     private IdentityBackedRecipientResolver resolver;
@@ -61,7 +61,7 @@ class IdentityBackedRecipientResolverTest {
 
     @Test
     void pushUsesFirstActiveDeviceToken() {
-        when(deviceTokenRepository.findActiveByUserId("user-1"))
+        when(deviceTokenPersistencePort.findActiveByUserId("user-1"))
                 .thenReturn(List.of(token("tok-1", "fcm-1"), token("tok-2", "fcm-2")));
 
         assertThat(resolver.resolve("user-1", NotificationChannel.PUSH)).isEqualTo("fcm-1");
@@ -69,11 +69,20 @@ class IdentityBackedRecipientResolverTest {
 
     @Test
     void pushThrowsWhenNoActiveDeviceToken() {
-        when(deviceTokenRepository.findActiveByUserId("user-1")).thenReturn(List.of());
+        when(deviceTokenPersistencePort.findActiveByUserId("user-1")).thenReturn(List.of());
 
         assertThatThrownBy(() -> resolver.resolve("user-1", NotificationChannel.PUSH))
                 .isInstanceOf(NotificationException.class)
                 .hasFieldOrPropertyWithValue("errorCode",
                         NotificationErrorCode.DEVICE_TOKEN_NOT_FOUND.getCode());
+    }
+
+    @Test
+    void resolveAllReturnsEveryActivePushToken() {
+        when(deviceTokenPersistencePort.findActiveByUserId("user-1"))
+                .thenReturn(List.of(token("tok-1", "fcm-1"), token("tok-2", "fcm-2")));
+
+        assertThat(resolver.resolveAll("user-1", NotificationChannel.PUSH))
+                .containsExactly("fcm-1", "fcm-2");
     }
 }

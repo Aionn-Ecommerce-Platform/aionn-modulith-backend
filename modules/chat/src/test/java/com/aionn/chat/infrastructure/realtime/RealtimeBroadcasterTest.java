@@ -1,6 +1,7 @@
 package com.aionn.chat.infrastructure.realtime;
 
 import com.aionn.chat.application.dto.message.result.MessageResult;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -9,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +29,8 @@ class RealtimeBroadcasterTest {
 
     @Mock
     private SimpMessagingTemplate messagingTemplate;
+    @Mock
+    private MerchantQueryPort merchantQueryPort;
 
     private static MessageResult message() {
         return new MessageResult("msg-1", "conv-1", "buyer-1", "BUYER", "TEXT", "Hello",
@@ -35,7 +39,7 @@ class RealtimeBroadcasterTest {
 
     @Test
     void stompSendsOneUserQueueFramePerRecipient() {
-        new StompRealtimeBroadcaster(messagingTemplate)
+        new StompRealtimeBroadcaster(messagingTemplate, merchantQueryPort)
                 .broadcastMessage(message(), List.of("mer-1", "cs-1"));
 
         verify(messagingTemplate).convertAndSendToUser("mer-1", "/queue/messages", message());
@@ -44,14 +48,14 @@ class RealtimeBroadcasterTest {
 
     @Test
     void stompSendsNothingWhenNoRecipients() {
-        new StompRealtimeBroadcaster(messagingTemplate).broadcastMessage(message(), List.of());
+        new StompRealtimeBroadcaster(messagingTemplate, merchantQueryPort).broadcastMessage(message(), List.of());
 
         verifyNoInteractions(messagingTemplate);
     }
 
     @Test
     void stompPublishesReadReceiptOnConversationTopic() {
-        new StompRealtimeBroadcaster(messagingTemplate)
+        new StompRealtimeBroadcaster(messagingTemplate, merchantQueryPort)
                 .broadcastConversationRead("conv-1", "buyer-1", NOW);
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
@@ -64,7 +68,7 @@ class RealtimeBroadcasterTest {
 
     @Test
     void stompPublishesTypingOnConversationTopic() {
-        new StompRealtimeBroadcaster(messagingTemplate)
+        new StompRealtimeBroadcaster(messagingTemplate, merchantQueryPort)
                 .broadcastTypingChange("conv-1", "buyer-1", true);
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
@@ -76,7 +80,7 @@ class RealtimeBroadcasterTest {
 
     @Test
     void stompPublishesRecallOnConversationTopic() {
-        new StompRealtimeBroadcaster(messagingTemplate)
+        new StompRealtimeBroadcaster(messagingTemplate, merchantQueryPort)
                 .broadcastMessageRecalled("conv-1", "msg-1");
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
@@ -98,8 +102,16 @@ class RealtimeBroadcasterTest {
         }).doesNotThrowAnyException();
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> asMap(Object payload) {
-        return (Map<String, Object>) payload;
+        if (!(payload instanceof Map<?, ?> values)) {
+            throw new AssertionError("Expected map payload");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        values.forEach((key, value) -> {
+            if (key instanceof String name) {
+                result.put(name, value);
+            }
+        });
+        return result;
     }
 }

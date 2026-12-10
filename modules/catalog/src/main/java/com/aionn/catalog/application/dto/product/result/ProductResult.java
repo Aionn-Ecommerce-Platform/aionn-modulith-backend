@@ -15,11 +15,80 @@ public record ProductResult(
         List<String> tags,
         Map<String, String> attributes,
         List<Variant> variants,
-        String aiDescription,
+        String description,
         String status,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        long soldCount,
+        boolean isBestSeller,
+        Double rating,
+        Long reviewCount,
+        String slug,
+        String provinceCode,
+        String provinceName) {
 
-    public record Variant(String skuId, Map<String, String> attributeValues, BigDecimal price, String currency) {
+    public ProductResult(
+            String productId,
+            String merchantId,
+            String name,
+            String brandId,
+            List<String> categoryIds,
+            List<String> imageList,
+            List<String> tags,
+            Map<String, String> attributes,
+            List<Variant> variants,
+            String description,
+            String status,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(productId, merchantId, name, brandId, categoryIds, imageList, tags,
+                attributes, variants, description, status, createdAt, updatedAt, 0L, false, 0.0, 0L, null,
+                null, null);
+    }
+
+    public ProductResult(
+            String productId,
+            String merchantId,
+            String name,
+            String brandId,
+            List<String> categoryIds,
+            List<String> imageList,
+            List<String> tags,
+            Map<String, String> attributes,
+            List<Variant> variants,
+            String description,
+            String status,
+            Instant createdAt,
+            Instant updatedAt,
+            long soldCount) {
+        this(productId, merchantId, name, brandId, categoryIds, imageList, tags,
+                attributes, variants, description, status, createdAt, updatedAt, soldCount, false, 0.0, 0L, null,
+                null, null);
+    }
+
+    public ProductResult(
+            String productId,
+            String merchantId,
+            String name,
+            String brandId,
+            List<String> categoryIds,
+            List<String> imageList,
+            List<String> tags,
+            Map<String, String> attributes,
+            List<Variant> variants,
+            String description,
+            String status,
+            Instant createdAt,
+            Instant updatedAt,
+            long soldCount,
+            boolean isBestSeller) {
+        this(productId, merchantId, name, brandId, categoryIds, imageList, tags,
+                attributes, variants, description, status, createdAt, updatedAt, soldCount, isBestSeller, 0.0, 0L, null,
+                null, null);
+    }
+
+    public record Variant(String skuId, Map<String, String> attributeValues, BigDecimal price,
+            BigDecimal originalPrice, String currency, Integer weightGram, BigDecimal lengthCm,
+            BigDecimal widthCm, BigDecimal heightCm) {
     }
 }

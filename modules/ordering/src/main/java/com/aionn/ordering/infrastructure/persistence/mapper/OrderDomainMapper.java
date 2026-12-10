@@ -23,7 +23,13 @@ public class OrderDomainMapper {
                     item.getQty(),
                     Money.of(item.getUnitPrice(), e.getCurrency()),
                     item.getWarehouseId(),
-                    item.getReservationId()));
+                    item.getReservationId(),
+                    item.getProductName(),
+                    item.getImageUrl(),
+                    item.getVariantLabel(),
+                    item.getOriginalUnitPrice() == null
+                            ? null
+                            : Money.of(item.getOriginalUnitPrice(), e.getCurrency())));
         }
         boolean hasAddress = e.getAddressId() != null
                 || e.getAddressFullName() != null
@@ -40,8 +46,9 @@ public class OrderDomainMapper {
                         e.getAddressCountryCode());
         Money shippingFee = e.getShippingFee() == null ? null : Money.of(e.getShippingFee(), e.getCurrency());
         Money total = e.getTotalAmount() == null ? null : Money.of(e.getTotalAmount(), e.getCurrency());
-        return new Order(
+        Order order = new Order(
                 e.getOrderId(),
+                e.getOrderSn(),
                 e.getParentOrderId(),
                 e.getUserId(),
                 e.getMerchantId(),
@@ -59,17 +66,22 @@ public class OrderDomainMapper {
                 e.getUpdatedAt(),
                 e.getCompletedAt(),
                 e.getCancelledAt());
+        order.attachNote(e.getNote());
+        order.attachShippingService(e.getShippingService());
+        return order;
     }
 
     public OrderEntity toEntity(Order order, OrderEntity existing) {
         OrderEntity entity = existing != null ? existing
                 : OrderEntity.builder()
                         .orderId(order.getOrderId())
+                        .orderSn(order.getOrderSn())
                         .userId(order.getUserId())
                         .merchantId(order.getMerchantId())
                         .proposalId(order.getProposalId())
                         .currency(order.getCurrency())
                         .build();
+        entity.setOrderSn(order.getOrderSn());
         entity.setParentOrderId(order.getParentOrderId());
         entity.setPaymentMethodId(order.getPaymentMethodId());
         entity.setPaymentId(order.getPaymentId());
@@ -77,6 +89,8 @@ public class OrderDomainMapper {
         entity.setShippingFee(order.getShippingFee() == null ? null : order.getShippingFee().amount());
         entity.setStatus(order.getStatus().name());
         entity.setReasonCode(order.getReasonCode());
+        entity.setNote(order.getNote());
+        entity.setShippingService(order.getShippingService());
         entity.setCompletedAt(order.getCompletedAt());
         entity.setCancelledAt(order.getCancelledAt());
 
@@ -99,8 +113,14 @@ public class OrderDomainMapper {
                     .order(entity)
                     .qty(item.qty())
                     .unitPrice(item.unitPrice().amount())
+                    .originalUnitPrice(item.originalUnitPrice() == null
+                            ? null
+                            : item.originalUnitPrice().amount())
                     .warehouseId(item.warehouseId())
                     .reservationId(item.reservationId())
+                    .productName(item.productName())
+                    .imageUrl(item.imageUrl())
+                    .variantLabel(item.variantLabel())
                     .build();
             entity.getItems().add(itemEntity);
         }

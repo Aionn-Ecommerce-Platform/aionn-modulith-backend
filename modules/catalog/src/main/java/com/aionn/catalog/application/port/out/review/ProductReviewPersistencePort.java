@@ -14,6 +14,8 @@ public interface ProductReviewPersistencePort {
 
     Optional<ProductReview> findById(String reviewId);
 
+    boolean existsByUserIdAndOrderIdAndSkuId(String userId, String orderId, String skuId);
+
     boolean existsByUserIdAndProductId(String userId, String productId);
 
     List<ProductReview> findByProductIdAndStatus(String productId, ReviewStatus status, OffsetPagination pagination);
@@ -28,15 +30,30 @@ public interface ProductReviewPersistencePort {
 
     long countByUserId(String userId);
 
-    List<ProductReview> findByMerchantId(String merchantId, Boolean replied, OffsetPagination pagination);
+    List<ProductReview> findByMerchantId(String merchantId, Boolean replied, String search,
+            OffsetPagination pagination);
 
-    long countByMerchantId(String merchantId, Boolean replied);
+    long countByMerchantId(String merchantId, Boolean replied, String search);
 
     List<ProductReview> findByStatus(ReviewStatus status, OffsetPagination pagination);
 
     long countByStatus(ReviewStatus status);
 
+    List<ProductReview> searchAdminReviews(String search, ReviewStatus status, Integer rating,
+            java.time.Instant from, java.time.Instant to, OffsetPagination pagination);
+
+    long countAdminReviews(String search, ReviewStatus status, Integer rating,
+            java.time.Instant from, java.time.Instant to);
+
     double getAverageRating(String productId);
 
     Map<Integer, Long> getRatingDistribution(String productId);
+
+    record RatingStats(double averageRating, long reviewCount) {}
+
+    Map<String, RatingStats> getRatingStatsByProductIds(List<String> productIds);
+
+    record MerchantRatingStats(double averageRating, long reviewCount) {}
+
+    MerchantRatingStats getMerchantRatingStats(String merchantId);
 }

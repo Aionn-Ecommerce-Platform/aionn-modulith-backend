@@ -1,5 +1,8 @@
 package com.aionn.catalog.application.service;
 
+import com.aionn.catalog.domain.model.ProductVariant;
+import java.time.ZoneOffset;
+
 import com.aionn.catalog.application.dto.common.PageResult;
 import com.aionn.catalog.application.dto.review.command.AdminDeleteReviewCommand;
 import com.aionn.catalog.application.dto.review.command.DeleteReviewCommand;
@@ -23,7 +26,7 @@ import com.aionn.catalog.domain.valueobject.ReviewStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.domain.vo.Money;
 import com.aionn.sharedkernel.domain.vo.OffsetPagination;
-import com.aionn.sharedkernel.integration.port.ordering.OrderQueryPort;
+import com.aionn.contracts.port.ordering.OrderQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -44,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class ReviewServiceTest {
@@ -51,49 +55,54 @@ class ReviewServiceTest {
     private static final String REVIEW_ID = "01HZREV0000000000000000001";
     private static final String PRODUCT_ID = "01HZPRD0000000000000000001";
     private static final String MERCHANT_ID = "01HZMER0000000000000000001";
+    private static final ProductVariant.ParcelDimensions TEST_PARCEL = new ProductVariant.ParcelDimensions(500, BigDecimal.valueOf(15), BigDecimal.valueOf(10), BigDecimal.valueOf(5));
     private static final String USER_ID = "user-1";
     private static final String OWNER_ID = "owner-1";
     private static final String ADMIN_ID = "admin-1";
     private static final String ORDER_ID = "order-1";
 
     @Mock
-    private ProductReviewPersistencePort reviewRepository;
+    private ProductReviewPersistencePort productReviewPersistencePort;
     @Mock
-    private ProductPersistencePort productRepository;
+    private ProductPersistencePort productPersistencePort;
     @Mock
-    private MerchantPersistencePort merchantRepository;
+    private MerchantPersistencePort merchantPersistencePort;
     @Mock
     private OrderQueryPort orderQueryPort;
     @Mock
     private EventPublisher eventPublisher;
 
     @Spy
-    private Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC);
+    private Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 
     @InjectMocks
     private ReviewService reviewService;
 
     private Product productWithSku(String skuId) {
-        Product p = Product.create(PRODUCT_ID, MERCHANT_ID, "Widget", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        p.categorize(List.of("cat-1"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        p.defineVariant(skuId, Map.of("color", "red"), Money.of(new BigDecimal("10"), "VND"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Product p = Product.create(PRODUCT_ID, MERCHANT_ID, "Widget", FIXED);
+        p.categorize(List.of("cat-1"), FIXED);
+        p.defineVariant(skuId, Map.of("color", "red"), Money.of(new BigDecimal("10"), "VND"), TEST_PARCEL, FIXED);
         p.pullEvents();
         return p;
     }
 
     private ProductReview makeReview() {
-        ProductReview review = ProductReview.create(REVIEW_ID, PRODUCT_ID, USER_ID, ORDER_ID,
-                5, "t", "c", List.of(), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        ProductReview review = ProductReview.create(REVIEW_ID, PRODUCT_ID, USER_ID, ORDER_ID, "sku-1",
+                5, "t", "c", List.of(), FIXED);
         review.pullEvents();
         return review;
     }
 
     @Test
     void submitRejectsWhenUserAlreadyReviewed() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(true);
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(orderQueryPort.findReviewablePurchase(USER_ID, ORDER_ID, "sku-1"))
+                .thenReturn(Optional.of(reviewablePurchase()));
+        when(productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
+                USER_ID, ORDER_ID, "sku-1")).thenReturn(true);
 
         assertThatThrownBy(() -> reviewService.submit(new SubmitReviewCommand(
-                USER_ID, PRODUCT_ID, 5, "t", "c", List.of())))
+                USER_ID, PRODUCT_ID, ORDER_ID, "sku-1", 5, "t", "c", List.of())))
                 .isInstanceOf(CatalogException.class)
                 .extracting("errorCode")
                 .isEqualTo(CatalogErrorCode.REVIEW_ALREADY_EXISTS.getCode());
@@ -101,11 +110,10 @@ class ReviewServiceTest {
 
     @Test
     void submitRejectsWhenProductNotFound() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(false);
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> reviewService.submit(new SubmitReviewCommand(
-                USER_ID, PRODUCT_ID, 5, "t", "c", List.of())))
+                USER_ID, PRODUCT_ID, ORDER_ID, "sku-1", 5, "t", "c", List.of())))
                 .isInstanceOf(CatalogException.class)
                 .extracting("errorCode")
                 .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND.getCode());
@@ -113,34 +121,58 @@ class ReviewServiceTest {
 
     @Test
     void submitRejectsWhenUserNotPurchased() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(false);
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
-        when(orderQueryPort.findCompletedOrderIdForSkus(USER_ID, List.of("sku-1"))).thenReturn(null);
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(orderQueryPort.findLatestReviewablePurchase(USER_ID, List.of("sku-1")))
+                .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> reviewService.submit(new SubmitReviewCommand(
-                USER_ID, PRODUCT_ID, 5, "t", "c", List.of())))
+                USER_ID, PRODUCT_ID, null, null, 5, "t", "c", List.of())))
                 .isInstanceOf(CatalogException.class)
                 .extracting("errorCode")
                 .isEqualTo(CatalogErrorCode.REVIEW_NOT_PURCHASED.getCode());
     }
 
     @Test
+    void submitRejectsPartialPurchaseSelector() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+
+        assertThatThrownBy(() -> reviewService.submit(new SubmitReviewCommand(
+                USER_ID, PRODUCT_ID, ORDER_ID, null, 5, "t", "c", List.of())))
+                .isInstanceOf(CatalogException.class)
+                .extracting("errorCode")
+                .isEqualTo(CatalogErrorCode.INVALID_ARGUMENT.getCode());
+
+        assertThatThrownBy(() -> reviewService.submit(new SubmitReviewCommand(
+                USER_ID, PRODUCT_ID, null, "sku-1", 5, "t", "c", List.of())))
+                .isInstanceOf(CatalogException.class)
+                .extracting("errorCode")
+                .isEqualTo(CatalogErrorCode.INVALID_ARGUMENT.getCode());
+    }
+
+    @Test
     void submitPersistsWhenEligible() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(false);
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
-        when(orderQueryPort.findCompletedOrderIdForSkus(USER_ID, List.of("sku-1"))).thenReturn(ORDER_ID);
-        when(reviewRepository.save(any(ProductReview.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(orderQueryPort.findLatestReviewablePurchase(USER_ID, List.of("sku-1")))
+                .thenReturn(Optional.of(reviewablePurchase()));
+        when(productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
+                USER_ID, ORDER_ID, "sku-1")).thenReturn(false);
+        when(productReviewPersistencePort.save(any(ProductReview.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        reviewService.submit(new SubmitReviewCommand(USER_ID, PRODUCT_ID, 5, "t", "c", List.of()));
+        reviewService.submit(new SubmitReviewCommand(
+                USER_ID, PRODUCT_ID, null, null, 5, "t", "c", List.of()));
 
-        verify(reviewRepository).save(any(ProductReview.class));
+        verify(productReviewPersistencePort).save(any(ProductReview.class));
         verify(eventPublisher).publish(anyCollection());
+    }
+
+    private static OrderQueryPort.ReviewablePurchase reviewablePurchase() {
+        return new OrderQueryPort.ReviewablePurchase(ORDER_ID, "sku-1", FIXED.instant());
     }
 
     @Test
     void updateRejectsWhenNotOwner() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
 
         assertThatThrownBy(() -> reviewService.update(new UpdateReviewCommand(
                 "other-user", REVIEW_ID, 4, "t2", "c2", List.of())))
@@ -152,22 +184,22 @@ class ReviewServiceTest {
     @Test
     void deleteMarksDeletedWhenOwner() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
 
         reviewService.delete(new DeleteReviewCommand(USER_ID, REVIEW_ID));
 
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.DELETED);
-        verify(reviewRepository).save(review);
+        verify(productReviewPersistencePort).save(review);
     }
 
     @Test
     void merchantReplyRequiresOwnership() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
         Product product = productWithSku("sku-1");
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
-        when(merchantRepository.findByOwnerId("stranger")).thenReturn(Optional.of(
-                Merchant.register("other-mer", "stranger", "X", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC))));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+        when(merchantPersistencePort.findByOwnerId("stranger")).thenReturn(Optional.of(
+                Merchant.register("other-mer", "stranger", "X", FIXED)));
 
         assertThatThrownBy(() -> reviewService.merchantReply(
                 new MerchantReplyCommand("stranger", REVIEW_ID, "hi")))
@@ -179,12 +211,12 @@ class ReviewServiceTest {
     @Test
     void reportSetsReviewStatusReported() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
         Product product = productWithSku("sku-1");
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(merchantRepository.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
-        when(reviewRepository.save(review)).thenReturn(review);
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", FIXED);
+        when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
+        when(productReviewPersistencePort.save(review)).thenReturn(review);
 
         reviewService.report(new ReportReviewCommand(OWNER_ID, REVIEW_ID, "abuse"));
 
@@ -194,8 +226,8 @@ class ReviewServiceTest {
     @Test
     void hideChangesStatusToHidden() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
-        when(reviewRepository.save(review)).thenReturn(review);
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.save(review)).thenReturn(review);
 
         reviewService.hide(new HideReviewCommand(ADMIN_ID, REVIEW_ID));
 
@@ -205,18 +237,18 @@ class ReviewServiceTest {
     @Test
     void adminDeleteSoftDeletes() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
 
         reviewService.adminDelete(new AdminDeleteReviewCommand(ADMIN_ID, REVIEW_ID));
 
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.DELETED);
-        verify(reviewRepository).save(review);
+        verify(productReviewPersistencePort).save(review);
     }
 
     @Test
     void restoreRequiresReviewInReportedStatus() {
         ProductReview review = makeReview();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
 
         assertThatThrownBy(() -> reviewService.restore(new RestoreReviewCommand(ADMIN_ID, REVIEW_ID)))
                 .isInstanceOf(CatalogException.class)
@@ -227,10 +259,10 @@ class ReviewServiceTest {
     @Test
     void restoreClearsReportedFields() {
         ProductReview review = makeReview();
-        review.report(MERCHANT_ID, "abuse", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        review.report(MERCHANT_ID, "abuse", FIXED);
         review.pullEvents();
-        when(reviewRepository.findById(REVIEW_ID)).thenReturn(Optional.of(review));
-        when(reviewRepository.save(review)).thenReturn(review);
+        when(productReviewPersistencePort.findById(REVIEW_ID)).thenReturn(Optional.of(review));
+        when(productReviewPersistencePort.save(review)).thenReturn(review);
 
         reviewService.restore(new RestoreReviewCommand(ADMIN_ID, REVIEW_ID));
 
@@ -240,9 +272,9 @@ class ReviewServiceTest {
     @Test
     void getByProductReturnsPage() {
         ProductReview review = makeReview();
-        when(reviewRepository.findByProductIdAndStatus(PRODUCT_ID, ReviewStatus.VISIBLE, OffsetPagination.of(0, 20)))
+        when(productReviewPersistencePort.findByProductIdAndStatus(PRODUCT_ID, ReviewStatus.VISIBLE, OffsetPagination.of(0, 20)))
                 .thenReturn(List.of(review));
-        when(reviewRepository.countByProductIdAndStatus(PRODUCT_ID, ReviewStatus.VISIBLE)).thenReturn(1L);
+        when(productReviewPersistencePort.countByProductIdAndStatus(PRODUCT_ID, ReviewStatus.VISIBLE)).thenReturn(1L);
 
         PageResult<ProductReview> page = reviewService.getByProduct(PRODUCT_ID, OffsetPagination.of(0, 20));
 
@@ -254,9 +286,9 @@ class ReviewServiceTest {
     @Test
     void getMyReviewsReturnsPage() {
         ProductReview review = makeReview();
-        when(reviewRepository.findByUserId(USER_ID, OffsetPagination.of(0, 20)))
+        when(productReviewPersistencePort.findByUserId(USER_ID, OffsetPagination.of(0, 20)))
                 .thenReturn(List.of(review));
-        when(reviewRepository.countByUserId(USER_ID)).thenReturn(1L);
+        when(productReviewPersistencePort.countByUserId(USER_ID)).thenReturn(1L);
 
         PageResult<ProductReview> page = reviewService.getMyReviews(USER_ID, OffsetPagination.of(0, 20));
 
@@ -267,14 +299,14 @@ class ReviewServiceTest {
     @Test
     void getMerchantReviewsUsesAuthenticatedOwnersMerchantAndReplyFilter() {
         ProductReview review = makeReview();
-        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", new BigDecimal("0.05"), clock);
-        when(merchantRepository.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
-        when(reviewRepository.findByMerchantId(MERCHANT_ID, false, OffsetPagination.of(1, 10)))
+        Merchant merchant = Merchant.register(MERCHANT_ID, OWNER_ID, "Acme", clock);
+        when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.of(merchant));
+        when(productReviewPersistencePort.findByMerchantId(MERCHANT_ID, false, null, OffsetPagination.of(1, 10)))
                 .thenReturn(List.of(review));
-        when(reviewRepository.countByMerchantId(MERCHANT_ID, false)).thenReturn(11L);
+        when(productReviewPersistencePort.countByMerchantId(MERCHANT_ID, false, null)).thenReturn(11L);
 
         PageResult<ProductReview> page = reviewService.getMerchantReviews(
-                OWNER_ID, false, OffsetPagination.of(1, 10));
+                OWNER_ID, false, null, OffsetPagination.of(1, 10));
 
         assertThat(page.content()).containsExactly(review);
         assertThat(page.page()).isEqualTo(1);
@@ -283,10 +315,10 @@ class ReviewServiceTest {
 
     @Test
     void getMerchantReviewsRejectsOwnerWithoutMerchant() {
-        when(merchantRepository.findByOwnerId(OWNER_ID)).thenReturn(Optional.empty());
+        when(merchantPersistencePort.findByOwnerId(OWNER_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> reviewService.getMerchantReviews(
-                OWNER_ID, null, OffsetPagination.of(0, 20)))
+                OWNER_ID, null, null, OffsetPagination.of(0, 20)))
                 .isInstanceOf(CatalogException.class)
                 .extracting("errorCode")
                 .isEqualTo(CatalogErrorCode.MERCHANT_NOT_FOUND.getCode());
@@ -295,10 +327,10 @@ class ReviewServiceTest {
     @Test
     void getAdminProductReviewsReturnsEveryStatus() {
         ProductReview review = makeReview();
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
-        when(reviewRepository.findByProductId(PRODUCT_ID, OffsetPagination.of(0, 20)))
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(productReviewPersistencePort.findByProductId(PRODUCT_ID, OffsetPagination.of(0, 20)))
                 .thenReturn(List.of(review));
-        when(reviewRepository.countByProductId(PRODUCT_ID)).thenReturn(1L);
+        when(productReviewPersistencePort.countByProductId(PRODUCT_ID)).thenReturn(1L);
 
         PageResult<ProductReview> page = reviewService.getAdminProductReviews(
                 PRODUCT_ID, OffsetPagination.of(0, 20));
@@ -309,7 +341,7 @@ class ReviewServiceTest {
 
     @Test
     void getAdminProductReviewsRejectsUnknownProduct() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> reviewService.getAdminProductReviews(
                 PRODUCT_ID, OffsetPagination.of(0, 20)))
@@ -321,11 +353,11 @@ class ReviewServiceTest {
     @Test
     void getReportedReturnsPage() {
         ProductReview review = makeReview();
-        review.report(MERCHANT_ID, "abuse", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        review.report(MERCHANT_ID, "abuse", FIXED);
         review.pullEvents();
-        when(reviewRepository.findByStatus(ReviewStatus.REPORTED, OffsetPagination.of(0, 20)))
+        when(productReviewPersistencePort.findByStatus(ReviewStatus.REPORTED, OffsetPagination.of(0, 20)))
                 .thenReturn(List.of(review));
-        when(reviewRepository.countByStatus(ReviewStatus.REPORTED)).thenReturn(1L);
+        when(productReviewPersistencePort.countByStatus(ReviewStatus.REPORTED)).thenReturn(1L);
 
         PageResult<ProductReview> page = reviewService.getReportedReviews(OffsetPagination.of(0, 20));
 
@@ -335,10 +367,10 @@ class ReviewServiceTest {
 
     @Test
     void ratingSummaryReturnsAggregates() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
-        when(reviewRepository.getAverageRating(PRODUCT_ID)).thenReturn(4.5);
-        when(reviewRepository.countByProductIdAndStatus(PRODUCT_ID, ReviewStatus.VISIBLE)).thenReturn(2L);
-        when(reviewRepository.getRatingDistribution(PRODUCT_ID))
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(productReviewPersistencePort.getAverageRating(PRODUCT_ID)).thenReturn(4.5);
+        when(productReviewPersistencePort.countByProductIdAndStatus(PRODUCT_ID, ReviewStatus.VISIBLE)).thenReturn(2L);
+        when(productReviewPersistencePort.getRatingDistribution(PRODUCT_ID))
                 .thenReturn(Map.of(5, 1L, 4, 1L, 3, 0L, 2, 0L, 1, 0L));
 
         RatingSummary summary = reviewService.getProductRatingSummary(PRODUCT_ID);
@@ -349,22 +381,45 @@ class ReviewServiceTest {
     }
 
     @Test
-    void checkEligibilityReturnsAlreadyReviewed() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(true);
+    void checkEligibilityRejectsPartialPurchaseSelector() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
 
-        ReviewEligibilityResult r = reviewService.checkEligibility(USER_ID, PRODUCT_ID);
+        assertThatThrownBy(() -> reviewService.checkEligibility(USER_ID, PRODUCT_ID, ORDER_ID, null))
+                .isInstanceOf(CatalogException.class)
+                .extracting("errorCode")
+                .isEqualTo(CatalogErrorCode.INVALID_ARGUMENT.getCode());
+
+        assertThatThrownBy(() -> reviewService.checkEligibility(USER_ID, PRODUCT_ID, null, "sku-1"))
+                .isInstanceOf(CatalogException.class)
+                .extracting("errorCode")
+                .isEqualTo(CatalogErrorCode.INVALID_ARGUMENT.getCode());
+    }
+
+    @Test
+    void checkEligibilityReturnsAlreadyReviewed() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(orderQueryPort.findLatestReviewablePurchase(USER_ID, List.of("sku-1")))
+                .thenReturn(Optional.of(reviewablePurchase()));
+        when(productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
+                USER_ID, ORDER_ID, "sku-1")).thenReturn(true);
+
+        ReviewEligibilityResult r = reviewService.checkEligibility(
+                USER_ID, PRODUCT_ID, null, null);
 
         assertThat(r.canReview()).isFalse();
         assertThat(r.reason()).isEqualTo("ALREADY_REVIEWED");
+        assertThat(r.orderId()).isEqualTo(ORDER_ID);
+        assertThat(r.skuId()).isEqualTo("sku-1");
     }
 
     @Test
     void checkEligibilityReturnsNotPurchased() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(false);
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
-        when(orderQueryPort.findCompletedOrderIdForSkus(USER_ID, List.of("sku-1"))).thenReturn(null);
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(orderQueryPort.findLatestReviewablePurchase(USER_ID, List.of("sku-1")))
+                .thenReturn(Optional.empty());
 
-        ReviewEligibilityResult r = reviewService.checkEligibility(USER_ID, PRODUCT_ID);
+        ReviewEligibilityResult r = reviewService.checkEligibility(
+                USER_ID, PRODUCT_ID, null, null);
 
         assertThat(r.canReview()).isFalse();
         assertThat(r.reason()).isEqualTo("NOT_PURCHASED");
@@ -372,19 +427,24 @@ class ReviewServiceTest {
 
     @Test
     void checkEligibilityReturnsTrueWhenPurchased() {
-        when(reviewRepository.existsByUserIdAndProductId(USER_ID, PRODUCT_ID)).thenReturn(false);
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
-        when(orderQueryPort.findCompletedOrderIdForSkus(USER_ID, List.of("sku-1"))).thenReturn(ORDER_ID);
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(productWithSku("sku-1")));
+        when(orderQueryPort.findLatestReviewablePurchase(USER_ID, List.of("sku-1")))
+                .thenReturn(Optional.of(reviewablePurchase()));
+        when(productReviewPersistencePort.existsByUserIdAndOrderIdAndSkuId(
+                USER_ID, ORDER_ID, "sku-1")).thenReturn(false);
 
-        ReviewEligibilityResult r = reviewService.checkEligibility(USER_ID, PRODUCT_ID);
+        ReviewEligibilityResult r = reviewService.checkEligibility(
+                USER_ID, PRODUCT_ID, null, null);
 
         assertThat(r.canReview()).isTrue();
         assertThat(r.reason()).isNull();
+        assertThat(r.orderId()).isEqualTo(ORDER_ID);
+        assertThat(r.skuId()).isEqualTo("sku-1");
     }
 
     @Test
     void reviewNotFoundThrowsCorrectError() {
-        when(reviewRepository.findById("missing")).thenReturn(Optional.empty());
+        when(productReviewPersistencePort.findById("missing")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> reviewService.hide(new HideReviewCommand(ADMIN_ID, "missing")))
                 .isInstanceOf(CatalogException.class)

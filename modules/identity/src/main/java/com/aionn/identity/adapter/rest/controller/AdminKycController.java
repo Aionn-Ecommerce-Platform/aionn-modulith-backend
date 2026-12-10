@@ -1,5 +1,7 @@
 package com.aionn.identity.adapter.rest.controller;
 
+import com.aionn.identity.application.policy.AdminValidationConstants;
+
 import com.aionn.identity.adapter.rest.dto.kyc.request.AdminApproveKycRequest;
 import com.aionn.identity.adapter.rest.dto.kyc.request.AdminMarkInReviewKycRequest;
 import com.aionn.identity.adapter.rest.dto.kyc.request.AdminRejectKycRequest;
@@ -14,7 +16,7 @@ import com.aionn.identity.application.port.in.kyc.ListAdminKycQueryPort;
 import com.aionn.identity.application.port.in.kyc.MarkKycInReviewInputPort;
 import com.aionn.identity.application.port.in.kyc.RejectKycInputPort;
 import com.aionn.identity.domain.valueobject.KycStatus;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
+import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -68,11 +70,12 @@ public class AdminKycController {
 
     @GetMapping
     @Operation(summary = "List KYC profiles by status (admin)",
-            description = "List KYC profiles in a given status, ordered by submitted date desc")
+            description = "List KYC profiles in a given status, optionally filtered by id, user or document type, ordered by submitted date desc")
     public ResponseEntity<ApiResponse<List<KycResponse>>> listByStatus(
             @RequestParam(defaultValue = "SUBMITTED") KycStatus status,
-            @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit) {
-        var result = listAdminKycQueryPort.execute(status, limit);
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(AdminValidationConstants.ADMIN_KYC_LIST_MAX_LIMIT) int limit) {
+        var result = listAdminKycQueryPort.execute(status, search, limit);
         return ResponseEntity.ok(ApiResponse.success(
                 kycDtoMapper.toResponses(result), "KYC profiles fetched"));
     }

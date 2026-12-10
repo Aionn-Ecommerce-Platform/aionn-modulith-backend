@@ -3,12 +3,12 @@ package com.aionn.ordering.infrastructure.integration.order;
 import com.aionn.ordering.application.port.out.integration.OrderingIntegrationEventPublisherPort;
 import com.aionn.ordering.domain.model.Order;
 import com.aionn.ordering.domain.model.OrderItem;
-import com.aionn.sharedkernel.integration.event.ordering.OrderApprovedIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.ordering.OrderCancelledIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.ordering.OrderCompletedIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.ordering.OrderPlacedIntegrationEvent;
-import com.aionn.sharedkernel.integration.event.ordering.OrderShippedIntegrationEvent;
-import com.aionn.sharedkernel.integration.publisher.IntegrationEventPublisher;
+import com.aionn.contracts.event.ordering.OrderApprovedIntegrationEvent;
+import com.aionn.contracts.event.ordering.OrderCancelledIntegrationEvent;
+import com.aionn.contracts.event.ordering.OrderCompletedIntegrationEvent;
+import com.aionn.contracts.event.ordering.OrderPlacedIntegrationEvent;
+import com.aionn.contracts.event.ordering.OrderShippedIntegrationEvent;
+import com.aionn.contracts.publisher.IntegrationEventPublisher;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,6 +74,7 @@ public class OrderingIntegrationEventPublisher implements OrderingIntegrationEve
             case USER_CANCELLED -> OrderCancelledIntegrationEvent.CancellationType.USER_CANCELLED;
             case AUTO_CANCELLED -> OrderCancelledIntegrationEvent.CancellationType.AUTO_CANCELLED;
             case MERCHANT_REJECTED -> OrderCancelledIntegrationEvent.CancellationType.MERCHANT_REJECTED;
+            case ADMIN_CANCELLED -> OrderCancelledIntegrationEvent.CancellationType.ADMIN_CANCELLED;
         };
     }
 }

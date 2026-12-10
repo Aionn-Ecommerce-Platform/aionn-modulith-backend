@@ -1,5 +1,6 @@
 package com.aionn.identity.application.service;
 
+import com.aionn.identity.domain.valueobject.FeedbackCategory;
 
 import java.time.Clock;
 import com.aionn.identity.application.dto.common.PageResult;
@@ -98,9 +99,9 @@ class FeedbackServiceTest {
     @Test
     void adminListDelegatesToPort() {
         PageResult<Feedback> page = new PageResult<>(List.of(sampleFeedback()), 0, 20, 1);
-        when(feedbackPersistencePort.findAdminPage(FeedbackStatus.OPEN, 0, 20)).thenReturn(page);
+        when(feedbackPersistencePort.findAdminPage(FeedbackStatus.OPEN, null, null, 0, 20)).thenReturn(page);
 
-        PageResult<Feedback> result = feedbackService.adminList(FeedbackStatus.OPEN, 0, 20);
+        PageResult<Feedback> result = feedbackService.adminList(FeedbackStatus.OPEN, null, null, 0, 20);
 
         assertThat(result).isSameAs(page);
     }
@@ -152,7 +153,7 @@ class FeedbackServiceTest {
 
     private static Feedback sampleFeedback() {
         return Feedback.createNew(FEEDBACK_ID, USER_ID,
-                com.aionn.identity.domain.valueobject.FeedbackCategory.GENERAL,
+                FeedbackCategory.GENERAL,
                 "subject", "content", 5, null, null);
     }
 }

@@ -46,6 +46,8 @@ public class OpenSearchProductSearchIndex implements ProductSearchIndex {
     private static final String FIELD_PRICE_FROM = "priceFrom";
     private static final String FIELD_BRAND_ID = "brandId";
     private static final String FIELD_CATEGORY_IDS = "categoryIds";
+    private static final String FIELD_COLLECTION_IDS = "collectionIds";
+    private static final String FIELD_PROVINCE_CODE = "provinceCode";
 
     private final OpenSearchClient client;
     private final CatalogSearchProperties searchProperties;
@@ -115,7 +117,7 @@ public class OpenSearchProductSearchIndex implements ProductSearchIndex {
                 if (criteria.hasText()) {
                     b.must(m -> m.multiMatch(mm -> mm
                             .query(criteria.q())
-                            .fields("name^3", "aiDescription", "tags")
+                            .fields("name^3", "description", "tags")
                             .fuzziness("AUTO")));
                 }
                 return b;
@@ -153,6 +155,12 @@ public class OpenSearchProductSearchIndex implements ProductSearchIndex {
         if (!criteria.categoryIds().isEmpty()) {
             filters.add(termsFilter(FIELD_CATEGORY_IDS, criteria.categoryIds()));
         }
+        if (!criteria.collectionIds().isEmpty()) {
+            filters.add(termsFilter(FIELD_COLLECTION_IDS, criteria.collectionIds()));
+        }
+        if (!criteria.provinceCodes().isEmpty()) {
+            filters.add(termsFilter(FIELD_PROVINCE_CODE, criteria.provinceCodes()));
+        }
         if (criteria.priceMin() != null || criteria.priceMax() != null) {
             filters.add(Query.of(q -> q.range(r -> {
                 r.field(FIELD_PRICE_FROM);
@@ -167,6 +175,9 @@ public class OpenSearchProductSearchIndex implements ProductSearchIndex {
         }
         if (criteria.ratingMin() != null) {
             filters.add(Query.of(q -> q.range(r -> r.field("rating").gte(JsonData.of(criteria.ratingMin())))));
+        }
+        if (Boolean.TRUE.equals(criteria.onSale())) {
+            filters.add(Query.of(q -> q.term(t -> t.field("hasDiscount").value(FieldValue.of(true)))));
         }
         criteria.attributes().forEach((key, values) -> {
             if (values != null && !values.isEmpty()) {
@@ -208,11 +219,15 @@ public class OpenSearchProductSearchIndex implements ProductSearchIndex {
             case NEWEST -> reqBuilder.sort(s -> s.field(f -> f.field("updatedAt").order(SortOrder.Desc)));
             case BEST_SELLER -> reqBuilder.sort(s -> s.field(f -> f.field("soldCount").order(SortOrder.Desc)));
             case RELEVANCE -> {
-                if (!criteria.hasText()) {
-                    reqBuilder.sort(s -> s.field(f -> f.field("updatedAt").order(SortOrder.Desc)));
+                if (criteria.hasText()) {
+                    reqBuilder.sort(s -> s.field(f -> f.field("_score").order(SortOrder.Desc)));
+                } else {
+                    reqBuilder.sort(s -> s.field(f -> f.field("rating").order(SortOrder.Desc)));
+                    reqBuilder.sort(s -> s.field(f -> f.field("soldCount").order(SortOrder.Desc)));
                 }
             }
         }
+        reqBuilder.sort(s -> s.field(f -> f.field("productId").order(SortOrder.Asc)));
     }
 
     private static SearchHits toSearchHits(SearchResponse<ProductSearchDocument> response,

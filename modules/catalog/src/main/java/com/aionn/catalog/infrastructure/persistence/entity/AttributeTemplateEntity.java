@@ -36,7 +36,7 @@ public class AttributeTemplateEntity {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "attributes", columnDefinition = "jsonb", nullable = false)
-    private Map<String, Boolean> attributes;
+    private Map<String, Object> attributes;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

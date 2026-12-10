@@ -19,7 +19,7 @@ import com.aionn.identity.application.dto.admin.result.UserRolesResult;
 import com.aionn.identity.application.dto.admin.result.UserStatusResult;
 import com.aionn.identity.domain.valueobject.UserRole;
 import com.aionn.identity.domain.valueobject.UserStatus;
-import com.aionn.sharedkernel.adapter.web.response.PageMetadata;
+import com.aionn.platform.web.response.PageMetadata;
 import org.mapstruct.Mapper;
 
 import java.util.List;
@@ -31,9 +31,12 @@ public interface AdminUserDtoMapper {
 
     RemoveUserRolesCommand toRemoveRolesCommand(String userId, UpdateRolesRequest request);
 
-    UpdateUserStatusCommand toUpdateStatusCommand(String userId, UpdateUserStatusRequest request);
+    UpdateUserStatusCommand toUpdateStatusCommand(String adminId, String userId, UpdateUserStatusRequest request);
 
-    ListUsersQuery toListUsersQuery(UserStatus status, UserRole role, int page, int size);
+    default ListUsersQuery toListUsersQuery(UserStatus status, UserRole role, String search,
+            int page, int size) {
+        return new ListUsersQuery(status, role, search, page, size);
+    }
 
     default GetUserQuery toGetUserQuery(String userId) {
         return new GetUserQuery(userId);

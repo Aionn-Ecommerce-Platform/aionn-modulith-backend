@@ -4,7 +4,9 @@ plugins {
 }
 
 dependencies {
-    implementation project(':shared-kernel')
+    implementation project(':shared:kernel')
+    implementation project(':shared:contracts')
+    implementation project(':shared:infrastructure')
     implementation project(':modules:identity')
     implementation project(':modules:catalog')
     implementation project(':modules:inventory')
@@ -13,16 +15,18 @@ dependencies {
     implementation project(':modules:shipping')
     implementation project(':modules:notification')
     implementation project(':modules:promotion')
+    implementation project(':modules:recommendation')
     implementation project(':modules:chat')
+    implementation project(':modules:ucp-commerce-api')
 
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'org.springframework:spring-aop'
     implementation 'org.aspectj:aspectjweaver'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'io.github.cdimascio:dotenv-java:3.1.0'
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-database-postgresql'
     implementation 'org.springframework.boot:spring-boot-flyway'
@@ -33,6 +37,9 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.3.0'
     testImplementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.7.0'
-    testImplementation(testFixtures(project(':shared-kernel')))
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('bootRun') {
+    jvmArgs = ['-Xms256m', '-Xmx768m', '-XX:MaxMetaspaceSize=256m', '-XX:+UseSerialGC']
 }

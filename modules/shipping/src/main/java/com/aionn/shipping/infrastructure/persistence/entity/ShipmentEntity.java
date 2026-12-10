@@ -1,5 +1,7 @@
 package com.aionn.shipping.infrastructure.persistence.entity;
 
+import jakarta.persistence.Version;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -43,6 +45,33 @@ public class ShipmentEntity {
 
     @Column(name = "user_id", length = 50, nullable = false)
     private String userId;
+
+    @Column(name = "warehouse_id", length = 50)
+    private String warehouseId;
+
+    @Column(name = "shipment_type", length = 20, nullable = false)
+    private String shipmentType;
+
+    @Column(name = "return_id", length = 50)
+    private String returnId;
+
+    @Column(name = "from_full_name", length = 255)
+    private String fromFullName;
+
+    @Column(name = "from_phone", length = 30)
+    private String fromPhone;
+
+    @Column(name = "from_address_line", columnDefinition = "TEXT")
+    private String fromAddressLine;
+
+    @Column(name = "from_ward_code", length = 30)
+    private String fromWardCode;
+
+    @Column(name = "from_district_id", length = 30)
+    private String fromDistrictId;
+
+    @Column(name = "from_province_code", length = 30)
+    private String fromProvinceCode;
 
     @Column(name = "tracking_code", length = 100)
     private String trackingCode;
@@ -136,6 +165,15 @@ public class ShipmentEntity {
     @Column(name = "picked_at")
     private Instant pickedAt;
 
+    @Column(name = "registered_at")
+    private Instant registeredAt;
+
+    @Column(name = "in_transit_at")
+    private Instant inTransitAt;
+
+    @Column(name = "out_for_delivery_at")
+    private Instant outForDeliveryAt;
+
     @Column(name = "delivered_at")
     private Instant deliveredAt;
 
@@ -145,7 +183,10 @@ public class ShipmentEntity {
     @Column(name = "returned_at")
     private Instant returnedAt;
 
-    @jakarta.persistence.Version
+    @Column(name = "last_polled_at")
+    private Instant lastPolledAt;
+
+    @Version
     @Column(name = "version", nullable = false)
     private long version;
 }

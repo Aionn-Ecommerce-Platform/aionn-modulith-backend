@@ -21,10 +21,15 @@ public record ShipmentResponse(
         int attemptCount,
         String lastFailureReason,
         Instant expectedDeliveryDate,
+        Instant registeredAt,
         Instant pickedAt,
+        Instant inTransitAt,
+        Instant outForDeliveryAt,
         Instant deliveredAt,
         Instant cancelledAt,
         Instant returnedAt,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String type,
+        String returnId) {
 }

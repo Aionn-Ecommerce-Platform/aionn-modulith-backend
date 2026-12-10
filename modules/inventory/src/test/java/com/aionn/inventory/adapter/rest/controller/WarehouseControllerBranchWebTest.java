@@ -1,8 +1,11 @@
 package com.aionn.inventory.adapter.rest.controller;
 
+import com.aionn.inventory.adapter.rest.mapper.warehouse.WarehouseDtoMapper;
+
+import org.mapstruct.factory.Mappers;
+
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.AdminReasonRequest;
 import com.aionn.inventory.adapter.rest.exception.InventoryExceptionHandler;
-import com.aionn.inventory.adapter.rest.mapper.warehouse.WarehouseDtoMapperImpl;
 import com.aionn.inventory.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.inventory.adapter.rest.support.MockOwnershipVerifier;
 import com.aionn.inventory.adapter.rest.support.TestAuth;
@@ -11,7 +14,7 @@ import com.aionn.inventory.adapter.rest.support.session.CurrentMerchantIdArgumen
 import com.aionn.inventory.application.dto.warehouse.command.LiftSuspensionCommand;
 import com.aionn.inventory.application.dto.warehouse.result.WarehouseResult;
 import com.aionn.inventory.application.port.in.warehouse.*;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +46,8 @@ class WarehouseControllerBranchWebTest {
     @Mock private LiftWarehouseSuspensionInputPort liftWarehouseSuspensionInputPort;
     @Mock private GetWarehouseInputPort getWarehouseInputPort;
     @Mock private ListWarehousesByOwnerInputPort listWarehousesByOwnerInputPort;
+    @Mock private ListWarehousesByAdminInputPort listWarehousesByAdminInputPort;
+    @Mock private GetWarehouseStatsInputPort getWarehouseStatsInputPort;
 
     private MockMvc mockMvc;
     private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -57,7 +62,9 @@ class WarehouseControllerBranchWebTest {
                 liftWarehouseSuspensionInputPort,
                 getWarehouseInputPort,
                 listWarehousesByOwnerInputPort,
-                new WarehouseDtoMapperImpl()
+                listWarehousesByAdminInputPort,
+                getWarehouseStatsInputPort,
+                Mappers.getMapper(WarehouseDtoMapper.class)
         );
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new InventoryExceptionHandler())
@@ -71,7 +78,7 @@ class WarehouseControllerBranchWebTest {
     @Test
     void liftSuspensionReturnsOkWithActiveStatus() throws Exception {
         when(liftWarehouseSuspensionInputPort.execute(any(LiftSuspensionCommand.class)))
-                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", 1, "ACTIVE", Instant.now(), Instant.now()));
+                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", null, null, null, null, null, 1, "ACTIVE", Instant.now(), Instant.now()));
 
         mockMvc.perform(post("/api/v1/inventory/warehouses/WH_1/lift-suspension")
                         .with(TestAuth.authAdmin("admin-1"))
@@ -86,7 +93,7 @@ class WarehouseControllerBranchWebTest {
     @Test
     void getByIdReturnsWarehouseResult() throws Exception {
         when(getWarehouseInputPort.execute("WH_1", "M_1"))
-                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", 1, "ACTIVE", Instant.now(), Instant.now()));
+                .thenReturn(new WarehouseResult("WH_1", "M_1", "addr", null, null, null, null, null, 1, "ACTIVE", Instant.now(), Instant.now()));
 
         mockMvc.perform(get("/api/v1/inventory/warehouses/WH_1")
                         .with(TestAuth.authUser("owner-1", "ROLE_MERCHANT"))

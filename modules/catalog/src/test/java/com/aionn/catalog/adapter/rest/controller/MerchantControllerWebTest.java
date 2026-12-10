@@ -1,5 +1,23 @@
 package com.aionn.catalog.adapter.rest.controller;
 
+import com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateCommissionRateRequest;
+import com.aionn.catalog.application.dto.common.PageResult;
+import com.aionn.catalog.application.dto.merchant.command.ActivateMerchantCommand;
+import com.aionn.catalog.application.dto.merchant.command.CloseMerchantCommand;
+import com.aionn.catalog.application.dto.merchant.command.UpdateGlobalCommissionRateCommand;
+import com.aionn.catalog.application.dto.merchant.query.ListMerchantsQuery;
+import com.aionn.catalog.application.port.in.merchant.UpdateGlobalCommissionRateInputPort;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+import com.aionn.catalog.adapter.rest.mapper.merchant.MerchantDtoMapper;
+
+import org.mapstruct.factory.Mappers;
+
 import com.aionn.catalog.adapter.rest.dto.merchant.request.AdminReasonRequest;
 import com.aionn.catalog.adapter.rest.dto.merchant.request.RegisterMerchantRequest;
 import com.aionn.catalog.adapter.rest.exception.CatalogExceptionHandler;
@@ -15,14 +33,16 @@ import com.aionn.catalog.application.dto.merchant.result.MerchantResult;
 import com.aionn.catalog.application.port.in.merchant.ActivateMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.CloseMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantByOwnerInputPort;
+import com.aionn.catalog.application.port.in.merchant.GetMerchantAnalyticsInputPort;
 import com.aionn.catalog.application.port.in.merchant.GetMerchantInputPort;
+import com.aionn.catalog.application.port.in.merchant.GetPlatformCommissionRateInputPort;
 import com.aionn.catalog.application.port.in.merchant.ListMerchantsInputPort;
 import com.aionn.catalog.application.port.in.merchant.RegisterMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.SuspendMerchantInputPort;
 import com.aionn.catalog.application.port.in.merchant.UpdateMerchantProfileInputPort;
 import com.aionn.catalog.domain.exception.CatalogErrorCode;
 import com.aionn.catalog.domain.exception.CatalogException;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,8 +53,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-
-import java.time.Instant;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -64,9 +82,11 @@ class MerchantControllerWebTest {
         @Mock
         private ListMerchantsInputPort listMerchantsInputPort;
         @Mock
-        private com.aionn.catalog.application.port.in.merchant.UpdateGlobalCommissionRateInputPort updateGlobalCommissionRateInputPort;
+        private GetMerchantAnalyticsInputPort getMerchantAnalyticsInputPort;
         @Mock
-        private com.aionn.catalog.application.port.in.merchant.UpdateMerchantCommissionRateInputPort updateMerchantCommissionRateInputPort;
+        private UpdateGlobalCommissionRateInputPort updateGlobalCommissionRateInputPort;
+        @Mock
+        private GetPlatformCommissionRateInputPort getPlatformCommissionRateInputPort;
 
         private MockMvc mockMvc;
         private final JsonMapper objectMapper = JacksonMapperFactory.create();
@@ -76,9 +96,11 @@ class MerchantControllerWebTest {
                 MerchantController controller = new MerchantController(
                                 registerMerchantInputPort, updateMerchantProfileInputPort, suspendMerchantInputPort,
                                 activateMerchantInputPort, closeMerchantInputPort, getMerchantByOwnerInputPort,
-                                getMerchantInputPort, listMerchantsInputPort,
-                                new com.aionn.catalog.adapter.rest.mapper.merchant.MerchantDtoMapperImpl(),
-                                updateGlobalCommissionRateInputPort, updateMerchantCommissionRateInputPort);
+                                getMerchantInputPort, listMerchantsInputPort, getMerchantAnalyticsInputPort,
+                                Mappers.getMapper(MerchantDtoMapper.class),
+                                getPlatformCommissionRateInputPort,
+                                updateGlobalCommissionRateInputPort,
+                                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new CatalogExceptionHandler())
                                 .setCustomArgumentResolvers(
@@ -92,7 +114,9 @@ class MerchantControllerWebTest {
         private MerchantResult sample() {
                 return new MerchantResult(
                                 "m-1", "owner-1", "Acme", null, "desc", "01", "Ha Noi",
-                                "ACTIVE", Instant.now(), Instant.now());
+                                "INDIVIDUAL", null, "12 Test Street", "+84912345678",
+                                Instant.now(), "ACTIVE",
+                                Instant.now(), Instant.now());
         }
 
         @Test
@@ -102,7 +126,9 @@ class MerchantControllerWebTest {
                 mockMvc.perform(post("/api/v1/catalog/merchants")
                                 .with(TestAuth.authUser("owner-1", "USER"))
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(new RegisterMerchantRequest("Acme Store"))))
+                                .content(objectMapper.writeValueAsString(new RegisterMerchantRequest(
+                                                "Acme Store", "desc", "01", "INDIVIDUAL", null,
+                                                "12 Test Street", "+84912345678", true))))
                                 .andExpect(status().isCreated())
                                 .andExpect(jsonPath("$.data.merchantId").value("m-1"))
                                 .andExpect(jsonPath("$.data.ownerId").value("owner-1"));
@@ -158,7 +184,7 @@ class MerchantControllerWebTest {
         @Test
         void activateDelegatesAdminReason() throws Exception {
                 when(activateMerchantInputPort.execute(
-                                any(com.aionn.catalog.application.dto.merchant.command.ActivateMerchantCommand.class)))
+                                any(ActivateMerchantCommand.class)))
                                 .thenReturn(sample());
 
                 mockMvc.perform(post("/api/v1/catalog/merchants/m-1/activate")
@@ -169,13 +195,13 @@ class MerchantControllerWebTest {
                                 .andExpect(jsonPath("$.data.merchantId").value("m-1"));
 
                 verify(activateMerchantInputPort)
-                                .execute(any(com.aionn.catalog.application.dto.merchant.command.ActivateMerchantCommand.class));
+                                .execute(any(ActivateMerchantCommand.class));
         }
 
         @Test
         void closeUsesOwnerPrincipal() throws Exception {
                 when(closeMerchantInputPort.execute(
-                                any(com.aionn.catalog.application.dto.merchant.command.CloseMerchantCommand.class)))
+                                any(CloseMerchantCommand.class)))
                                 .thenReturn(sample());
 
                 mockMvc.perform(post("/api/v1/catalog/merchants/m-1/close")
@@ -186,15 +212,15 @@ class MerchantControllerWebTest {
                                 .andExpect(jsonPath("$.data.merchantId").value("m-1"));
 
                 verify(closeMerchantInputPort)
-                                .execute(any(com.aionn.catalog.application.dto.merchant.command.CloseMerchantCommand.class));
+                                .execute(any(CloseMerchantCommand.class));
         }
 
         @Test
         void listReturnsPagedMerchants() throws Exception {
-                com.aionn.catalog.application.dto.common.PageResult<MerchantResult> page = new com.aionn.catalog.application.dto.common.PageResult<>(
-                                java.util.List.of(sample()), 0, 20, 1);
+                PageResult<MerchantResult> page = new PageResult<>(
+                                List.of(sample()), 0, 20, 1);
                 when(listMerchantsInputPort.execute(any(
-                                com.aionn.catalog.application.dto.merchant.query.ListMerchantsQuery.class)))
+                                ListMerchantsQuery.class)))
                                 .thenReturn(page);
 
                 mockMvc.perform(get("/api/v1/catalog/merchants"))
@@ -202,38 +228,49 @@ class MerchantControllerWebTest {
                                 .andExpect(jsonPath("$.data[0].merchantId").value("m-1"));
 
                 verify(listMerchantsInputPort).execute(any(
-                                com.aionn.catalog.application.dto.merchant.query.ListMerchantsQuery.class));
+                                ListMerchantsQuery.class));
+        }
+
+        @Test
+        void getPlatformCommissionRateReturnsCurrentRate() throws Exception {
+                when(getPlatformCommissionRateInputPort.execute())
+                                .thenReturn(new BigDecimal("0.0500"));
+
+                mockMvc.perform(get("/api/v1/catalog/merchants/settings/commission-rate")
+                                .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN")))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.commissionRate").value(0.05));
         }
 
         @Test
         void updateGlobalCommissionRateReturnsOk() throws Exception {
-                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                mockMvc.perform(MockMvcRequestBuilders
                                 .put("/api/v1/catalog/merchants/settings/commission-rate")
                                 .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(
-                                                new com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateCommissionRateRequest(
-                                                                new java.math.BigDecimal("0.0600")))))
+                                                new UpdateCommissionRateRequest(
+                                                                new BigDecimal("0.0600")))))
                                 .andExpect(status().isOk());
 
                 verify(updateGlobalCommissionRateInputPort).execute(any(
-                                com.aionn.catalog.application.dto.merchant.command.UpdateGlobalCommissionRateCommand.class));
+                                UpdateGlobalCommissionRateCommand.class));
         }
 
         @Test
-        void updateMerchantCommissionRateReturnsUpdatedMerchant() throws Exception {
-                when(updateMerchantCommissionRateInputPort.execute(any(
-                                com.aionn.catalog.application.dto.merchant.command.UpdateMerchantCommissionRateCommand.class)))
-                                .thenReturn(sample());
+        void adminAnalyticsReturnsTotalsAndTrend() throws Exception {
+                when(getMerchantAnalyticsInputPort.execute(any(), any()))
+                                .thenReturn(new com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult(
+                                                50, 50, 0, 0,
+                                                List.of(new com.aionn.catalog.application.dto.merchant.result.MerchantAnalyticsResult.SignupPoint(
+                                                                "2026-11-01", 2))));
 
-                mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                                .put("/api/v1/catalog/merchants/m-1/commission-rate")
-                                .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(
-                                                new com.aionn.catalog.adapter.rest.dto.merchant.request.UpdateCommissionRateRequest(
-                                                                new java.math.BigDecimal("0.0800")))))
+                mockMvc.perform(get("/api/v1/catalog/merchants/admin/analytics")
+                                .param("from", "2026-10-01")
+                                .param("to", "2026-10-31")
+                                .with(TestAuth.authUser("admin-1", "SYSTEM_ADMIN")))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.data.merchantId").value("m-1"));
+                                .andExpect(jsonPath("$.data.total").value(50))
+                                .andExpect(jsonPath("$.data.signupTrend[0].count").value(2));
         }
 }

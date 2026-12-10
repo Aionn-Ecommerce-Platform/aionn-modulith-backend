@@ -1,6 +1,21 @@
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:framework}
+
+internal:
+  ucp:
+    token: ${INTERNAL_UCP_TOKEN:}
+    event-url: ${UCP_EVENT_URL:}
+    connect-timeout-ms: ${INTERNAL_UCP_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${INTERNAL_UCP_READ_TIMEOUT_MS:5000}
+
+bootstrap:
+  admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    username: ${BOOTSTRAP_ADMIN_USERNAME:sys_admin}
+    display-name: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:System Administrator}
 
 spring:
   application:
@@ -11,6 +26,7 @@ spring:
 
   config:
     import:
+      - classpath:application-shared.yml
       - classpath:application-identity.yml
       - classpath:application-catalog.yml
       - classpath:application-inventory.yml
@@ -18,6 +34,7 @@ spring:
       - classpath:application-payment.yml
       - classpath:application-shipping.yml
       - classpath:application-promotion.yml
+      - classpath:application-recommendation.yml
       - classpath:application-notification.yml
       - classpath:application-chat.yml
 
@@ -45,6 +62,11 @@ spring:
 
   transaction:
     default-timeout: ${DB_TRANSACTION_TIMEOUT:30s}
+
+  task:
+    scheduling:
+      pool:
+        size: ${SCHEDULER_POOL_SIZE:24}
 
   jpa:
     hibernate:
@@ -74,6 +96,7 @@ spring:
           writetimeout: ${SMTP_WRITE_TIMEOUT_MS:15000}
           starttls:
             enable: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE:true}
+            required: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED:true}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:}

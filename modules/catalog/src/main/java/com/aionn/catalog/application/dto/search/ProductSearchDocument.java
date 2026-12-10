@@ -5,13 +5,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
-// Search index document. Denormalized product view optimized for lexical
-// search and facet filtering. priceFrom drives the "cheapest matching" ranker.
 public record ProductSearchDocument(
         String productId,
         String merchantId,
         String name,
-        String aiDescription,
+        String description,
         String brandId,
         List<String> categoryIds,
         List<String> collectionIds,
@@ -21,8 +19,10 @@ public record ProductSearchDocument(
         BigDecimal priceFrom,
         BigDecimal priceTo,
         String currency,
+        Boolean hasDiscount,
         String status,
         Instant updatedAt,
         Double rating,
-        Long soldCount) {
+        Long soldCount,
+        String provinceCode) {
 }

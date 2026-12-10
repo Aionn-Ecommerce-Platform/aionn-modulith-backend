@@ -20,8 +20,11 @@ public class ListInventoryItemsByWarehouseUseCase implements ListInventoryItemsB
 
     @Override
     @Transactional(readOnly = true)
-    public PageResult<InventoryItemResult> execute(String ownerId, String warehouseId, OffsetPagination pagination) {
-        PageResult<InventoryItem> page = inventoryItemService.listByWarehouse(ownerId, warehouseId, pagination);
+    public PageResult<InventoryItemResult> execute(
+            String ownerId, String warehouseId, String search, String stockStatus,
+            OffsetPagination pagination) {
+        PageResult<InventoryItem> page = inventoryItemService.listByWarehouse(
+                ownerId, warehouseId, search, stockStatus, pagination);
         return new PageResult<>(
                 inventoryItemResultMapper.toResults(page.content()),
                 page.page(),

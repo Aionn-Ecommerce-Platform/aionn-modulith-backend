@@ -4,7 +4,7 @@ import com.aionn.shipping.domain.exception.ShippingErrorCode;
 import com.aionn.shipping.domain.exception.ShippingException;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
 import com.aionn.shipping.infrastructure.carrier.config.GhnProperties;
-import com.aionn.sharedkernel.integration.port.identity.AddressLookupPort;
+import com.aionn.contracts.port.identity.AddressLookupPort;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +42,8 @@ class GhnAddressResolverTest {
     void setUp() {
         stub = GhnStubServer.start();
         GhnProperties properties = new GhnProperties(stub.baseUrl(), "test-token", "shop-9",
-                1454, "21211", null, 2, 2, null, null, null);
+                1454, "21211", null, 2, 2, null, null, null,
+                null, null, null, null, null, null);
         resolver = new GhnAddressResolver(properties, addressLookupPort, objectMapper);
     }
 
@@ -145,6 +146,23 @@ class GhnAddressResolverTest {
     }
 
     @Test
+    void skipsDuplicateProvinceThatHasNoDistricts() {
+        vnResolves("Hà Nội", "NO-CODE", "Quận Hoàn Kiếm", "NO-CODE", "Phường Phúc Xá");
+        stub.stub(PROVINCE_PATH, "{\"code\":200,\"data\":["
+                + "{\"ProvinceID\":2002,\"ProvinceName\":\"Hà Nội 02\"},"
+                + "{\"ProvinceID\":201,\"ProvinceName\":\"Hà Nội\"}]}");
+        stub.stubForBody(DISTRICT_PATH, "\"province_id\":2002", "{\"code\":200,\"data\":[]}");
+        stub.stubForBody(DISTRICT_PATH, "\"province_id\":201", districts());
+        stub.stub(WARD_PATH, wards());
+
+        GhnAddressResolver.ResolvedGhn resolved = resolver.resolve(address());
+
+        assertThat(resolved.provinceId()).isEqualTo(201);
+        assertThat(resolved.districtId()).isEqualTo(1454);
+        assertThat(resolved.wardCode()).isEqualTo("21211");
+    }
+
+    @Test
     void cachesMasterDataAcrossRepeatedResolutions() {
         vnResolves("Hà Nội", "VN-HN-HK", "Quận Hoàn Kiếm", "VN-HN-HK-PX", "Phường Phúc Xá");
         stubGhnMasterData(provinces(), districts(), wards());
@@ -200,7 +218,7 @@ class GhnAddressResolverTest {
                 .isInstanceOf(ShippingException.class)
                 .hasMessageContaining("no matching province")
                 .extracting("errorCode")
-                .isEqualTo(ShippingErrorCode.SHIPMENT_CARRIER_ERROR.getCode());
+                .isEqualTo(ShippingErrorCode.INVALID_ARGUMENT.getCode());
     }
 
     @Test
@@ -278,7 +296,8 @@ class GhnAddressResolverTest {
     @Test
     void wrapsTransportFailure() {
         GhnProperties unreachable = new GhnProperties("http://127.0.0.1:1", "token", "shop-9",
-                1454, "21211", null, 2, 2, null, null, null);
+                1454, "21211", null, 2, 2, null, null, null,
+                null, null, null, null, null, null);
         GhnAddressResolver offline = new GhnAddressResolver(unreachable, addressLookupPort, objectMapper);
         vnResolves("Hà Nội", "VN-HN-HK", "Quận Hoàn Kiếm", "VN-HN-HK-PX", "Phường Phúc Xá");
 

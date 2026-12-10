@@ -8,16 +8,15 @@ import com.aionn.inventory.domain.valueobject.InventoryItemKey;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 class InventoryItemTest {
 
     private static final InventoryItemKey KEY = new InventoryItemKey("SKU_1", "WH_1");
-    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private static final Clock FIXED_CLOCK = FIXED;
 
     @Test
     void initializeSetsAvailableEqualToPhysicalAndEmitsEvent() {
@@ -93,6 +92,28 @@ class InventoryItemTest {
                 .isInstanceOf(InventoryException.class)
                 .extracting("errorCode")
                 .isEqualTo(InventoryErrorCode.INVENTORY_LOCKED.getCode());
+    }
+
+    @Test
+    void recordAuditRejectsLockedItem() {
+        InventoryItem item = InventoryItem.initialize(KEY, 10, FIXED_CLOCK);
+        item.emergencyLock("admin", "audit", FIXED_CLOCK);
+
+        assertThatThrownBy(() -> item.recordAudit("audit-1", 8, FIXED_CLOCK))
+                .isInstanceOf(InventoryException.class)
+                .extracting("errorCode")
+                .isEqualTo(InventoryErrorCode.INVENTORY_LOCKED.getCode());
+    }
+
+    @Test
+    void recordAuditRejectsQuantityBelowReserved() {
+        InventoryItem item = InventoryItem.initialize(KEY, 10, FIXED_CLOCK);
+        item.reserve(4, FIXED_CLOCK);
+
+        assertThatThrownBy(() -> item.recordAudit("audit-1", 3, FIXED_CLOCK))
+                .isInstanceOf(InventoryException.class)
+                .extracting("errorCode")
+                .isEqualTo(InventoryErrorCode.INVENTORY_AUDIT_BELOW_RESERVED.getCode());
     }
 
     @Test

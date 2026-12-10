@@ -2,6 +2,8 @@ package com.aionn.promotion.application.service;
 
 import com.aionn.promotion.application.dto.flashsale.command.FlashSaleCommands;
 import com.aionn.promotion.application.dto.flashsale.result.ActiveFlashSaleResult;
+import com.aionn.promotion.application.policy.PromotionDefaultsPolicy;
+import com.aionn.promotion.application.policy.PromotionLimitPolicy;
 import com.aionn.promotion.application.port.out.FlashSaleRegistrationPersistencePort;
 import com.aionn.promotion.application.port.out.PromotionCampaignPersistencePort;
 import com.aionn.promotion.domain.exception.PromotionErrorCode;
@@ -12,8 +14,8 @@ import com.aionn.promotion.domain.valueobject.CampaignType;
 import com.aionn.promotion.domain.valueobject.FlashSaleRegistrationStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.domain.vo.Money;
-import com.aionn.sharedkernel.integration.port.catalog.MerchantQueryPort;
-import com.aionn.sharedkernel.integration.port.catalog.PricingQueryPort;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.catalog.PricingQueryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -31,7 +33,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,19 +44,26 @@ class FlashSaleServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Mock
-    private FlashSaleRegistrationPersistencePort registrationRepository;
+    private FlashSaleRegistrationPersistencePort flashSaleRegistrationPersistencePort;
     @Mock
-    private PromotionCampaignPersistencePort campaignRepository;
+    private PromotionCampaignPersistencePort promotionCampaignPersistencePort;
     @Mock
     private MerchantQueryPort merchantQueryPort;
     @Mock
     private PricingQueryPort pricingQueryPort;
     @Mock
     private EventPublisher eventPublisher;
+    @Mock
+    private PromotionDefaultsPolicy defaultsPolicy;
+    @Mock
+    private PromotionLimitPolicy limitPolicy;
 
     private FlashSaleService service() {
-        return new FlashSaleService(registrationRepository, campaignRepository,
-                merchantQueryPort, pricingQueryPort, CLOCK, eventPublisher);
+        org.mockito.Mockito.lenient().when(defaultsPolicy.defaultCurrency()).thenReturn("VND");
+        org.mockito.Mockito.lenient().when(limitPolicy.maxRegistrationLimit()).thenReturn(200);
+        org.mockito.Mockito.lenient().when(limitPolicy.maxActiveFlashSaleLimit()).thenReturn(50);
+        return new FlashSaleService(flashSaleRegistrationPersistencePort, promotionCampaignPersistencePort,
+                merchantQueryPort, pricingQueryPort, CLOCK, eventPublisher, defaultsPolicy, limitPolicy);
     }
 
     private static PromotionCampaign campaign(CampaignType type) {
@@ -83,21 +91,30 @@ class FlashSaleServiceTest {
         return reg;
     }
 
+    private static FlashSaleRegistration approved(String registrationId, String skuId, String price, int stock) {
+        BigDecimal salePrice = new BigDecimal(price);
+        FlashSaleRegistration reg = FlashSaleRegistration.submit(registrationId, "camp-1", "mer-1",
+                "prod-" + registrationId, skuId, Money.of(salePrice, "VND"), stock, CLOCK);
+        reg.approve("admin-1", Money.of(salePrice.multiply(BigDecimal.valueOf(2)), "VND"), CLOCK);
+        reg.pullEvents();
+        return reg;
+    }
+
     private static FlashSaleCommands.RegisterFlashSale registerCommand() {
         return new FlashSaleCommands.RegisterFlashSale("camp-1", "owner-1",
                 "prod-1", "sku-1", new BigDecimal("80000"), "VND", 10);
     }
 
     private void echoSave() {
-        when(registrationRepository.save(any(FlashSaleRegistration.class)))
+        when(flashSaleRegistrationPersistencePort.save(any(FlashSaleRegistration.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
     void registerCreatesPendingRegistration() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
-        when(registrationRepository.findActiveBySkuAndCampaign("camp-1", "sku-1"))
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
+        when(flashSaleRegistrationPersistencePort.findActiveBySkuAndCampaign("camp-1", "sku-1"))
                 .thenReturn(Optional.empty());
         when(pricingQueryPort.resolvePricing(List.of("sku-1"))).thenReturn(Map.of("sku-1",
                 new PricingQueryPort.SkuPricing("sku-1", "mer-1", new BigDecimal("100000"), "VND", true)));
@@ -114,8 +131,8 @@ class FlashSaleServiceTest {
     @Test
     void registerFallsBackToCatalogCurrency() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
-        when(registrationRepository.findActiveBySkuAndCampaign("camp-1", "sku-1"))
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
+        when(flashSaleRegistrationPersistencePort.findActiveBySkuAndCampaign("camp-1", "sku-1"))
                 .thenReturn(Optional.empty());
         when(pricingQueryPort.resolvePricing(List.of("sku-1"))).thenReturn(Map.of("sku-1",
                 new PricingQueryPort.SkuPricing("sku-1", "mer-1", new BigDecimal("100000"), "USD", true)));
@@ -141,7 +158,7 @@ class FlashSaleServiceTest {
     @Test
     void registerRejectsMissingCampaign() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.empty());
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.empty());
 
         FlashSaleService service = service();
         FlashSaleCommands.RegisterFlashSale command = registerCommand();
@@ -155,7 +172,7 @@ class FlashSaleServiceTest {
     @Test
     void registerRejectsNonFlashSaleCampaign() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.DISCOUNT)));
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.DISCOUNT)));
 
         FlashSaleService service = service();
         FlashSaleCommands.RegisterFlashSale command = registerCommand();
@@ -169,8 +186,8 @@ class FlashSaleServiceTest {
     @Test
     void registerRejectsDuplicateSku() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
-        when(registrationRepository.findActiveBySkuAndCampaign("camp-1", "sku-1"))
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
+        when(flashSaleRegistrationPersistencePort.findActiveBySkuAndCampaign("camp-1", "sku-1"))
                 .thenReturn(Optional.of(pending()));
 
         FlashSaleService service = service();
@@ -185,8 +202,8 @@ class FlashSaleServiceTest {
     @Test
     void registerRejectsSkuOwnedByAnotherMerchant() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
-        when(registrationRepository.findActiveBySkuAndCampaign("camp-1", "sku-1"))
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
+        when(flashSaleRegistrationPersistencePort.findActiveBySkuAndCampaign("camp-1", "sku-1"))
                 .thenReturn(Optional.empty());
         when(pricingQueryPort.resolvePricing(List.of("sku-1"))).thenReturn(Map.of("sku-1",
                 new PricingQueryPort.SkuPricing("sku-1", "other-mer", new BigDecimal("100000"), "VND", true)));
@@ -196,14 +213,14 @@ class FlashSaleServiceTest {
 
         assertThatThrownBy(() -> service.register(command))
                 .isInstanceOf(PromotionException.class);
-        verify(registrationRepository, never()).save(any());
+        verify(flashSaleRegistrationPersistencePort, never()).save(any());
     }
 
     @Test
     void registerRejectsUnknownSku() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
-        when(registrationRepository.findActiveBySkuAndCampaign("camp-1", "sku-1"))
+        when(promotionCampaignPersistencePort.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
+        when(flashSaleRegistrationPersistencePort.findActiveBySkuAndCampaign("camp-1", "sku-1"))
                 .thenReturn(Optional.empty());
         when(pricingQueryPort.resolvePricing(List.of("sku-1"))).thenReturn(Map.of());
 
@@ -216,7 +233,7 @@ class FlashSaleServiceTest {
 
     @Test
     void approveEnforcesMinimumDiscountAgainstCatalogPrice() {
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
         when(pricingQueryPort.resolvePricing(List.of("sku-1"))).thenReturn(Map.of("sku-1",
                 new PricingQueryPort.SkuPricing("sku-1", "mer-1", new BigDecimal("100000"), "VND", true)));
         echoSave();
@@ -230,7 +247,7 @@ class FlashSaleServiceTest {
 
     @Test
     void approveSkipsDiscountCheckWhenPricingUnavailable() {
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
         when(pricingQueryPort.resolvePricing(List.of("sku-1"))).thenReturn(Map.of());
         echoSave();
 
@@ -242,7 +259,7 @@ class FlashSaleServiceTest {
 
     @Test
     void approveThrowsWhenRegistrationMissing() {
-        when(registrationRepository.findById("nope")).thenReturn(Optional.empty());
+        when(flashSaleRegistrationPersistencePort.findById("nope")).thenReturn(Optional.empty());
 
         FlashSaleService service = service();
         FlashSaleCommands.ApproveFlashSale command = new FlashSaleCommands.ApproveFlashSale("nope", "admin-1");
@@ -255,7 +272,7 @@ class FlashSaleServiceTest {
 
     @Test
     void rejectStoresReason() {
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
         echoSave();
 
         FlashSaleRegistration reg = service().reject(
@@ -268,7 +285,7 @@ class FlashSaleServiceTest {
     @Test
     void cancelResolvesMerchantBeforeCancelling() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
         echoSave();
 
         FlashSaleRegistration reg = service().cancel(
@@ -291,10 +308,10 @@ class FlashSaleServiceTest {
     @Test
     void listByMerchantCapsLimit() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(registrationRepository.findByMerchant("mer-1", FlashSaleRegistrationStatus.PENDING, 200))
+        when(flashSaleRegistrationPersistencePort.findByMerchant("mer-1", FlashSaleRegistrationStatus.PENDING, null, 200))
                 .thenReturn(List.of(pending()));
 
-        assertThat(service().listByMerchant("owner-1", FlashSaleRegistrationStatus.PENDING, 9999))
+        assertThat(service().listByMerchant("owner-1", FlashSaleRegistrationStatus.PENDING, null, 9999))
                 .hasSize(1);
     }
 
@@ -304,21 +321,29 @@ class FlashSaleServiceTest {
 
         FlashSaleService service = service();
 
-        assertThatThrownBy(() -> service.listByMerchant("owner-1", null, 10))
+        assertThatThrownBy(() -> service.listByMerchant("owner-1", null, null, 10))
                 .isInstanceOf(PromotionException.class);
     }
 
     @Test
     void listByStatusRaisesLimitFloor() {
-        when(registrationRepository.findByStatus(FlashSaleRegistrationStatus.PENDING, 1))
+        when(flashSaleRegistrationPersistencePort.findByStatus(FlashSaleRegistrationStatus.PENDING, null, 1))
                 .thenReturn(List.of(pending()));
 
-        assertThat(service().listByStatus(FlashSaleRegistrationStatus.PENDING, -5)).hasSize(1);
+        assertThat(service().listByStatus(FlashSaleRegistrationStatus.PENDING, null, -5)).hasSize(1);
+    }
+
+    @Test
+    void listByStatusTrimsSearch() {
+        when(flashSaleRegistrationPersistencePort.findByStatus(FlashSaleRegistrationStatus.PENDING, "sku-1", 100))
+                .thenReturn(List.of(pending()));
+
+        assertThat(service().listByStatus(FlashSaleRegistrationStatus.PENDING, "  sku-1  ", 100)).hasSize(1);
     }
 
     @Test
     void getReturnsRegistration() {
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
 
         assertThat(service().get("reg-1").getRegistrationId()).isEqualTo("reg-1");
     }
@@ -326,7 +351,7 @@ class FlashSaleServiceTest {
     @Test
     void getOwnedReturnsRegistrationForOwningMerchant() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-1")).thenReturn(Optional.of("mer-1"));
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
 
         assertThat(service().getOwned("reg-1", "owner-1").getRegistrationId()).isEqualTo("reg-1");
     }
@@ -334,7 +359,7 @@ class FlashSaleServiceTest {
     @Test
     void getOwnedRejectsForeignMerchant() {
         when(merchantQueryPort.findMerchantIdByOwnerId("owner-2")).thenReturn(Optional.of("mer-2"));
-        when(registrationRepository.findById("reg-1")).thenReturn(Optional.of(pending()));
+        when(flashSaleRegistrationPersistencePort.findById("reg-1")).thenReturn(Optional.of(pending()));
 
         assertThatThrownBy(() -> service().getOwned("reg-1", "owner-2"))
                 .isInstanceOf(PromotionException.class)
@@ -343,38 +368,77 @@ class FlashSaleServiceTest {
     }
 
     @Test
-    void listActiveReturnsEmptyWhenNoApprovedRegistrations() {
-        when(registrationRepository.findAllApprovedRunning(anyInt())).thenReturn(List.of());
+    void listActiveReturnsEmptyWhenNoRunningCampaigns() {
+        when(promotionCampaignPersistencePort.findRunning(NOW, 5)).thenReturn(List.of());
 
-        assertThat(service().listActive(5)).isEmpty();
+        assertThat(service().listActive(5, null, null)).isEmpty();
+        verify(flashSaleRegistrationPersistencePort, never()).findApprovedByCampaignIds(any());
     }
 
     @Test
-    void listActiveGroupsByRunningCampaign() {
-        when(registrationRepository.findAllApprovedRunning(anyInt())).thenReturn(List.of(approved()));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(runningFlashCampaign()));
+    void listActiveGroupsApprovedItemsForRunningCampaigns() {
+        when(promotionCampaignPersistencePort.findRunning(NOW, 5)).thenReturn(List.of(runningFlashCampaign()));
+        when(flashSaleRegistrationPersistencePort.findApprovedByCampaignIds(List.of("camp-1")))
+                .thenReturn(List.of(approved()));
 
-        List<ActiveFlashSaleResult> active = service().listActive(5);
+        List<ActiveFlashSaleResult> active = service().listActive(5, null, null);
 
         assertThat(active).hasSize(1);
         assertThat(active.get(0).campaignId()).isEqualTo("camp-1");
         assertThat(active.get(0).items()).hasSize(1);
         assertThat(active.get(0).items().get(0).salePrice()).isEqualByComparingTo("80000");
+        assertThat(active.get(0).totalItems()).isEqualTo(1);
+        assertThat(active.get(0).minSalePrice()).isEqualByComparingTo("80000");
+        assertThat(active.get(0).maxSalePrice()).isEqualByComparingTo("80000");
     }
 
     @Test
-    void listActiveSkipsCampaignsThatAreNotRunning() {
-        when(registrationRepository.findAllApprovedRunning(anyInt())).thenReturn(List.of(approved()));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign(CampaignType.FLASH_SALE)));
+    void listActivePagesCampaignItems() {
+        FlashSaleRegistration first = approved("reg-1", "sku-1", "80000", 10);
+        FlashSaleRegistration second = approved("reg-2", "sku-2", "120000", 20);
+        when(promotionCampaignPersistencePort.findRunning(NOW, 5)).thenReturn(List.of(runningFlashCampaign()));
+        when(flashSaleRegistrationPersistencePort.findApprovedByCampaignIds(List.of("camp-1")))
+                .thenReturn(List.of(first, second));
 
-        assertThat(service().listActive(5)).isEmpty();
+        List<ActiveFlashSaleResult> active = service().listActive(5, 1, 1);
+
+        assertThat(active).hasSize(1);
+        assertThat(active.get(0).page()).isEqualTo(1);
+        assertThat(active.get(0).size()).isEqualTo(1);
+        assertThat(active.get(0).totalItems()).isEqualTo(2);
+        assertThat(active.get(0).items()).hasSize(1);
+        assertThat(active.get(0).items().get(0).skuId()).isEqualTo("sku-2");
+        assertThat(active.get(0).minSalePrice()).isEqualByComparingTo("80000");
+        assertThat(active.get(0).maxSalePrice()).isEqualByComparingTo("120000");
     }
 
     @Test
-    void listActiveSkipsMissingCampaigns() {
-        when(registrationRepository.findAllApprovedRunning(anyInt())).thenReturn(List.of(approved()));
-        when(campaignRepository.findById("camp-1")).thenReturn(Optional.empty());
+    void listActiveSkipsRunningCampaignWithoutApprovedItems() {
+        when(promotionCampaignPersistencePort.findRunning(NOW, 5)).thenReturn(List.of(runningFlashCampaign()));
+        when(flashSaleRegistrationPersistencePort.findApprovedByCampaignIds(List.of("camp-1")))
+                .thenReturn(List.of());
 
-        assertThat(service().listActive(5)).isEmpty();
+        assertThat(service().listActive(5, null, null)).isEmpty();
+    }
+
+    @Test
+    void listSlotsUsesStorefrontQuery() {
+        when(promotionCampaignPersistencePort.findStorefrontSlots(NOW, 5))
+                .thenReturn(List.of(runningFlashCampaign()));
+        when(flashSaleRegistrationPersistencePort.findApprovedByCampaignIds(List.of("camp-1")))
+                .thenReturn(List.of(approved()));
+
+        List<ActiveFlashSaleResult> slots = service().listSlots(5);
+
+        assertThat(slots).hasSize(1);
+        assertThat(slots.get(0).campaignId()).isEqualTo("camp-1");
+        verify(promotionCampaignPersistencePort).findStorefrontSlots(NOW, 5);
+    }
+
+    @Test
+    void listActiveCapsCampaignLimitBeforeQueryingRegistrations() {
+        when(promotionCampaignPersistencePort.findRunning(NOW, 50)).thenReturn(List.of());
+
+        assertThat(service().listActive(999, null, null)).isEmpty();
     }
 }

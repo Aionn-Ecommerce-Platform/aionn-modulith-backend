@@ -6,7 +6,12 @@ CREATE TABLE warehouses (
     status         VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     version        BIGINT      NOT NULL DEFAULT 0,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    pickup_name VARCHAR(255),
+    pickup_phone VARCHAR(32),
+    province_code VARCHAR(20),
+    district_code VARCHAR(20),
+    ward_code VARCHAR(20)
 );
 CREATE INDEX idx_warehouses_merchant ON warehouses(merchant_id);
 CREATE INDEX idx_warehouses_status   ON warehouses(status);
@@ -27,8 +32,6 @@ CREATE TABLE inventory_items (
     CONSTRAINT fk_inventory_items_warehouse FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id),
     CONSTRAINT chk_inventory_qty_nonneg CHECK (physical_qty >= 0 AND available_qty >= 0 AND available_qty <= physical_qty)
 );
--- sku_id alone is covered by the leading column of the composite PK, so
--- only the trailing-column index needs to be materialised here.
 CREATE INDEX idx_inventory_warehouse ON inventory_items(warehouse_id);
 
 CREATE TABLE stock_transfers (
@@ -64,6 +67,9 @@ CREATE TABLE stock_reservations (
 );
 CREATE INDEX idx_stock_reservations_order          ON stock_reservations(order_id);
 CREATE INDEX idx_stock_reservations_status_expires ON stock_reservations(status, expires_at);
+CREATE UNIQUE INDEX uq_stock_reservations_active
+    ON stock_reservations(order_id, sku_id, warehouse_id)
+    WHERE status = 'RESERVED' AND order_id IS NOT NULL;
 
 CREATE TABLE stock_adjustments (
     adj_id        VARCHAR(50) PRIMARY KEY,

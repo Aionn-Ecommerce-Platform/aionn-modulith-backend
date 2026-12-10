@@ -13,7 +13,6 @@ import org.springframework.data.domain.PageRequest;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class StockReservationPersistenceAdapterTest {
@@ -28,7 +28,7 @@ class StockReservationPersistenceAdapterTest {
     private static final String RESERVATION_ID = "RES_1";
     private static final String SKU_ID = "SKU_1";
     private static final String WAREHOUSE_ID = "WH_1";
-    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private static final Clock FIXED_CLOCK = FIXED;
 
     @Mock
     private StockReservationRepository jpa;
@@ -46,7 +46,7 @@ class StockReservationPersistenceAdapterTest {
         StockReservationEntity entity = new StockReservationEntity();
         when(jpa.findById(RESERVATION_ID)).thenReturn(Optional.empty());
         when(mapper.toEntity(eq(domain), any())).thenReturn(entity);
-        when(jpa.save(entity)).thenReturn(entity);
+        when(jpa.saveAndFlush(entity)).thenReturn(entity);
         when(mapper.toDomain(entity)).thenReturn(domain);
 
         StockReservation saved = adapter.save(domain);
@@ -87,3 +87,4 @@ class StockReservationPersistenceAdapterTest {
         assertThat(adapter.findExpired(now, 100)).containsExactly(domain);
     }
 }
+

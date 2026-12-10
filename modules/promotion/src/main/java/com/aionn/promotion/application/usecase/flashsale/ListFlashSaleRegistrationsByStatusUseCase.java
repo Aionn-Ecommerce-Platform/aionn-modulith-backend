@@ -20,7 +20,7 @@ public class ListFlashSaleRegistrationsByStatusUseCase implements ListFlashSaleR
 
     @Override
     @Transactional(readOnly = true)
-    public List<FlashSaleRegistrationResult> execute(FlashSaleRegistrationStatus status, int limit) {
-        return flashSaleResultMapper.toResults(flashSaleService.listByStatus(status, limit));
+    public List<FlashSaleRegistrationResult> execute(FlashSaleRegistrationStatus status, String search, int limit) {
+        return flashSaleResultMapper.toResults(flashSaleService.listByStatus(status, search, limit));
     }
 }

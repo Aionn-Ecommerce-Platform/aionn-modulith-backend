@@ -10,4 +10,6 @@ public interface StockTransferResultMapper {
 
     @Mapping(target = "status", expression = "java(transfer.getStatus().name())")
     StockTransferResult toResult(StockTransfer transfer);
+
+    java.util.List<StockTransferResult> toResults(java.util.List<StockTransfer> transfers);
 }

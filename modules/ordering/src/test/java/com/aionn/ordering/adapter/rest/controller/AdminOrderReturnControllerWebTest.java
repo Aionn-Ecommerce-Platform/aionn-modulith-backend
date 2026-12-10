@@ -1,5 +1,8 @@
 package com.aionn.ordering.adapter.rest.controller;
 
+import com.aionn.ordering.application.dto.returns.result.ReturnAnalyticsResult;
+import java.time.LocalDate;
+
 import com.aionn.ordering.adapter.rest.dto.response.OrderReturnResponse;
 import com.aionn.ordering.adapter.rest.exception.OrderingExceptionHandler;
 import com.aionn.ordering.adapter.rest.mapper.OrderingDtoMapper;
@@ -11,13 +14,13 @@ import com.aionn.ordering.application.port.in.returns.AdminListReturnsInputPort;
 import com.aionn.ordering.application.port.in.returns.AdminRejectReturnInputPort;
 import com.aionn.ordering.application.port.in.returns.AdminReturnAnalyticsInputPort;
 import com.aionn.ordering.domain.valueobject.ReturnStatus;
-import com.aionn.sharedkernel.adapter.web.exception.GlobalExceptionHandler;
+import com.aionn.platform.web.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import com.aionn.sharedkernel.infrastructure.config.JacksonMapperFactory;
+import com.aionn.platform.infrastructure.config.JacksonMapperFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -49,6 +52,8 @@ class AdminOrderReturnControllerWebTest {
         private AdminConfirmItemReceivedInputPort adminConfirmItemReceivedInputPort;
         @Mock
         private OrderingDtoMapper dtoMapper;
+        @Mock
+        private com.aionn.ordering.application.port.in.returns.AdminRetryRefundInputPort adminRetryRefundInputPort;
 
         private MockMvc mockMvc;
 
@@ -58,6 +63,7 @@ class AdminOrderReturnControllerWebTest {
                                 adminListReturnsInputPort, adminGetReturnInputPort, adminReturnAnalyticsInputPort,
                                 adminApproveReturnInputPort, adminRejectReturnInputPort,
                                 adminConfirmItemReceivedInputPort,
+                                adminRetryRefundInputPort,
                                 dtoMapper);
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new OrderingExceptionHandler(), new GlobalExceptionHandler())
@@ -67,15 +73,14 @@ class AdminOrderReturnControllerWebTest {
         }
 
         private static ReturnResult sampleResult() {
-                return new ReturnResult("ret-1", "order-1", "user-1", "merch-1", "broken", null, null, null, null, null,
-                                null,
-                                "REQUESTED", Instant.now(), null, null);
+                return new ReturnResult("ret-1", "order-1", "user-1", "merch-1", "OTHER", "broken", null, List.of(), null, null, null, null, null,
+                                "REQUESTED", Instant.now(), null, null, null, null);
         }
 
         private static OrderReturnResponse sampleResponse() {
-                return new OrderReturnResponse("ret-1", "order-1", "user-1", "merch-1", "broken", null, null, null,
+                return new OrderReturnResponse("ret-1", "order-1", "user-1", "merch-1", "OTHER", "broken", null, List.of(), null, null, null,
                                 null, null,
-                                null, "REQUESTED", Instant.now(), null, null);
+                                "REQUESTED", Instant.now(), null, null, null, null);
         }
 
         @Test
@@ -90,9 +95,9 @@ class AdminOrderReturnControllerWebTest {
 
         @Test
         void analyticsReturnsSuccess() throws Exception {
-                var result = new com.aionn.ordering.application.dto.returns.result.ReturnAnalyticsResult(
-                                java.time.LocalDate.now().minusDays(29), java.time.LocalDate.now(),
-                                0, 0, 0.0, BigDecimal.ZERO, "VND", List.of(), List.of());
+                var result = new ReturnAnalyticsResult(
+                                LocalDate.now().minusDays(29), LocalDate.now(),
+                                0, 0, 0.0, BigDecimal.ZERO, "VND", List.of(), List.of(), List.of());
                 when(adminReturnAnalyticsInputPort.execute(any(), any())).thenReturn(result);
 
                 mockMvc.perform(get("/api/v1/admin/ordering/returns/analytics"))

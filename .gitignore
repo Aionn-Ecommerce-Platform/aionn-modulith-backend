@@ -22,6 +22,8 @@ envs/*.secret
 !envs/*.example
 
 .kiro/
+.claude/
+.claudeignore
 
 docker/.env
 docker/*.local.env
@@ -32,10 +34,10 @@ docker/*.local.env
 **/.jqwik-database
 .disabled-tests-phase4/
 
-document/later_check/
+docs/later_check/
 
 # Terraform local state and generated files
-**/.terraform/*
+**/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfplan
@@ -44,3 +46,9 @@ document/later_check/
 !*.tfvars.example
 crash.log
 crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc

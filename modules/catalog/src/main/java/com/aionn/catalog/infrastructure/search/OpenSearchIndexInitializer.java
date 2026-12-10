@@ -1,5 +1,7 @@
 package com.aionn.catalog.infrastructure.search;
 
+import org.opensearch.client.opensearch._types.mapping.DynamicMapping;
+
 import com.aionn.catalog.infrastructure.config.properties.CatalogSearchProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +44,7 @@ public class OpenSearchIndexInitializer {
         private final OpenSearchClient client;
         private final CatalogSearchProperties searchProperties;
 
+        @Order(0)
         @EventListener(ApplicationReadyEvent.class)
         public void ensureIndexExists() {
                 String indexName = searchProperties.opensearch().indexName();
@@ -101,7 +104,7 @@ public class OpenSearchIndexInitializer {
                 Property longP = Property.of(b -> b.long_(LongNumberProperty.of(d -> d)));
                 Property dateP = Property.of(b -> b.date(DateProperty.of(d -> d)));
                 Property attributesObj = Property.of(b -> b.object(ObjectProperty.of(o -> o
-                                .dynamic(org.opensearch.client.opensearch._types.mapping.DynamicMapping.True))));
+                                .dynamic(DynamicMapping.True))));
 
                 Property nameField = Property.of(b -> b.text(TextProperty.of(t -> t
                                 .analyzer(ANALYZER_TEXT)
@@ -109,13 +112,13 @@ public class OpenSearchIndexInitializer {
                                                 .analyzer(ANALYZER_AUTOCOMPLETE)
                                                 .searchAnalyzer(ANALYZER_TEXT)))))
                                 .fields("raw", keyword))));
-                Property aiDescField = Property.of(b -> b.text(TextProperty.of(t -> t.analyzer(ANALYZER_TEXT))));
+                Property descriptionField = Property.of(b -> b.text(TextProperty.of(t -> t.analyzer(ANALYZER_TEXT))));
 
                 return TypeMapping.of(b -> b
                                 .properties("productId", keyword)
                                 .properties("merchantId", keyword)
                                 .properties("name", nameField)
-                                .properties("aiDescription", aiDescField)
+                                .properties("description", descriptionField)
                                 .properties("brandId", keyword)
                                 .properties("categoryIds", keyword)
                                 .properties("collectionIds", keyword)

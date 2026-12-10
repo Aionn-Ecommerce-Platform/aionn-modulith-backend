@@ -55,6 +55,12 @@ public final class ProductEvents {
             Instant occurredAt) implements CatalogEvent {
     }
 
+    public record ProductReviewWithdrawn(
+            String productId,
+            String merchantId,
+            Instant occurredAt) implements CatalogEvent {
+    }
+
     public record ProductRejected(
             String productId,
             String adminId,
@@ -74,6 +80,14 @@ public final class ProductEvents {
     public record ProductRestored(
             String productId,
             Instant restoredAt,
+            Instant occurredAt) implements CatalogEvent {
+    }
+
+    public record ProductDeleted(
+            String productId,
+            String merchantId,
+            List<String> skuIds,
+            Instant deletedAt,
             Instant occurredAt) implements CatalogEvent {
     }
 
@@ -101,16 +115,19 @@ public final class ProductEvents {
             Instant occurredAt) implements CatalogEvent {
     }
 
-    public record ProductMetadataUpdated(
+    public record ProductVariantParcelChanged(
             String productId,
-            List<String> tags,
-            String aiDescription,
+            String skuId,
+            Integer weightGram,
+            BigDecimal lengthCm,
+            BigDecimal widthCm,
+            BigDecimal heightCm,
             Instant occurredAt) implements CatalogEvent {
     }
 
-    public record ProductCollectionAssigned(
+    public record ProductMetadataUpdated(
             String productId,
-            List<String> collectionIds,
+            List<String> tags,
             Instant occurredAt) implements CatalogEvent {
     }
 

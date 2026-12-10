@@ -28,6 +28,7 @@ CREATE TABLE orders (
     currency              VARCHAR(3)  NOT NULL,
     total_amount          NUMERIC(18,2),
     shipping_fee          NUMERIC(18,2),
+    shipping_service      VARCHAR(20),
     address_id            VARCHAR(50),
     address_full_name     VARCHAR(255),
     address_phone         VARCHAR(30),
@@ -38,16 +39,18 @@ CREATE TABLE orders (
     address_country_code  VARCHAR(5),
     status                VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     reason_code           VARCHAR(50),
+    note                  VARCHAR(1000),
+    order_sn              VARCHAR(32) NOT NULL DEFAULT (TO_CHAR(NOW() AT TIME ZONE 'UTC', 'YYMMDD') || UPPER(SUBSTRING(MD5(RANDOM()::text || CLOCK_TIMESTAMP()::text), 1, 16))),
     version               BIGINT      NOT NULL DEFAULT 0,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at          TIMESTAMPTZ,
-    cancelled_at          TIMESTAMPTZ,
-    CONSTRAINT fk_orders_parent FOREIGN KEY (parent_order_id) REFERENCES orders(order_id)
+    cancelled_at          TIMESTAMPTZ
 );
-CREATE INDEX idx_orders_user           ON orders(user_id);
-CREATE INDEX idx_orders_merchant       ON orders(merchant_id);
-CREATE INDEX idx_orders_status_created ON orders(status, created_at);
+CREATE UNIQUE INDEX uq_orders_order_sn         ON orders(order_sn);
+CREATE INDEX idx_orders_user                   ON orders(user_id);
+CREATE INDEX idx_orders_merchant               ON orders(merchant_id);
+CREATE INDEX idx_orders_status_created         ON orders(status, created_at);
 CREATE INDEX idx_orders_parent ON orders(parent_order_id) WHERE parent_order_id IS NOT NULL;
 
 CREATE TABLE order_items (
@@ -55,8 +58,12 @@ CREATE TABLE order_items (
     sku_id         VARCHAR(50) NOT NULL,
     qty            INT         NOT NULL,
     unit_price     NUMERIC(18,2) NOT NULL,
+    product_name   VARCHAR(500),
+    image_url      TEXT,
+    variant_label  VARCHAR(255),
     warehouse_id   VARCHAR(50),
     reservation_id VARCHAR(50),
+    original_unit_price NUMERIC(18, 2),
     PRIMARY KEY (order_id, sku_id),
     CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
     CONSTRAINT chk_order_items_qty CHECK (qty > 0)
@@ -84,14 +91,30 @@ CREATE TABLE order_returns (
       refund_failure_reason VARCHAR(1000),
       next_refund_attempt_at TIMESTAMPTZ,
       updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    reason_type VARCHAR(30) NOT NULL DEFAULT 'OTHER',
     CONSTRAINT fk_order_returns_order FOREIGN KEY (order_id) REFERENCES orders(order_id)
 );
 CREATE INDEX idx_order_returns_order    ON order_returns(order_id);
 CREATE INDEX idx_order_returns_merchant ON order_returns(merchant_id);
 CREATE INDEX idx_order_returns_status   ON order_returns(status);
+CREATE UNIQUE INDEX uq_order_returns_active
+    ON order_returns(order_id)
+    WHERE status IN ('REQUESTED', 'APPROVED', 'ITEM_RECEIVED');
 CREATE INDEX idx_order_returns_refund_retry
     ON order_returns(refund_status, next_refund_attempt_at)
     WHERE refund_status IN ('PENDING', 'FAILED');
+
+CREATE TABLE order_return_items (
+    return_id     VARCHAR(50) NOT NULL,
+    sku_id        VARCHAR(50) NOT NULL,
+    qty           INT         NOT NULL,
+    unit_price    NUMERIC(18,2) NOT NULL,
+    refund_amount NUMERIC(18,2) NOT NULL,
+    PRIMARY KEY (return_id, sku_id),
+    CONSTRAINT fk_return_items_return FOREIGN KEY (return_id)
+        REFERENCES order_returns(return_id) ON DELETE CASCADE,
+    CONSTRAINT chk_return_items_qty CHECK (qty > 0)
+);
 
 CREATE TABLE ordering_compensation_tasks (
     task_id         VARCHAR(150) PRIMARY KEY,

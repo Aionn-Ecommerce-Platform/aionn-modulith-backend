@@ -3,8 +3,8 @@ package com.aionn.catalog.infrastructure.media;
 import com.aionn.catalog.application.dto.media.result.UploadSignatureResult;
 import com.aionn.catalog.application.port.out.media.ProductMediaUploadSignatureProviderPort;
 import com.aionn.catalog.infrastructure.config.properties.CatalogCloudinaryProperties;
-import com.aionn.sharedkernel.media.CloudinaryCredentialsProperties;
-import com.aionn.sharedkernel.media.CloudinarySigner;
+import com.aionn.platform.media.CloudinaryCredentialsProperties;
+import com.aionn.platform.media.CloudinarySigner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,20 +27,25 @@ public class CloudinaryProductMediaUploadSignatureProvider
 
     @Override
     public UploadSignatureResult generateProductImageUploadSignature(String merchantId) {
-        return sign(folders.productImageFolder() + "/" + merchantId, "product-image");
+        // "auto" lets Cloudinary accept both images and videos for product media.
+        return sign(folders.productImageFolder() + "/" + merchantId, "product-media",
+                "auto", "jpg,jpeg,png,webp,mp4,mov,webm", 50L * 1024 * 1024);
     }
 
     @Override
     public UploadSignatureResult generateReviewImageUploadSignature(String userId) {
-        return sign(folders.reviewImageFolder() + "/" + userId, "review-image");
+        return sign(folders.reviewImageFolder() + "/" + userId, "review-image",
+                "auto", "jpg,jpeg,png,webp,gif,mp4,mov,webm", 50L * 1024 * 1024);
     }
 
-    private UploadSignatureResult sign(String folder, String label) {
+    private UploadSignatureResult sign(String folder, String label, String resourceType,
+            String allowedFormats, long maxFileSize) {
         long timestamp = clock.instant().getEpochSecond();
 
         Map<String, String> params = new TreeMap<>();
         params.put("folder", folder);
         params.put("timestamp", String.valueOf(timestamp));
+        params.put("allowed_formats", allowedFormats);
 
         String signature = CloudinarySigner.sign(params, credentials.apiSecret());
 
@@ -50,7 +55,9 @@ public class CloudinaryProductMediaUploadSignatureProvider
                 String.valueOf(timestamp),
                 credentials.apiKey(),
                 credentials.cloudName(),
-                credentials.uploadUrl("image"),
-                folder);
+                credentials.uploadUrl(resourceType),
+                folder,
+                allowedFormats,
+                maxFileSize);
     }
 }

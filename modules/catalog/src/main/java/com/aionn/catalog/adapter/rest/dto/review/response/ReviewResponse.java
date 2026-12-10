@@ -8,6 +8,7 @@ public record ReviewResponse(
         String productId,
         String userId,
         String orderId,
+        String skuId,
         int rating,
         String title,
         String content,
@@ -19,5 +20,8 @@ public record ReviewResponse(
         String reportReason,
         Instant reportedAt,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String userName,
+        String userDisplayName,
+        String userAvatarUrl) {
 }

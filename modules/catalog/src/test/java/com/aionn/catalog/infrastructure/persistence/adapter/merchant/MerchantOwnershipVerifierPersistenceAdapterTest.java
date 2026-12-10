@@ -8,40 +8,40 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class MerchantOwnershipVerifierPersistenceAdapterTest {
 
     @Mock
-    private MerchantPersistencePort merchantRepository;
+    private MerchantPersistencePort merchantPersistencePort;
 
     @InjectMocks
     private MerchantOwnershipVerifierPersistenceAdapter adapter;
 
     @Test
     void returnsTrueWhenOwnerMatches() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.0500"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(merchantRepository.findById("m-1")).thenReturn(Optional.of(merchant));
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
+        when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.isOwnedBy("m-1", "owner-1")).isTrue();
     }
 
     @Test
     void returnsFalseWhenOwnerDoesNotMatch() {
-        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.0500"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(merchantRepository.findById("m-1")).thenReturn(Optional.of(merchant));
+        Merchant merchant = Merchant.register("m-1", "owner-1", "Acme", FIXED);
+        when(merchantPersistencePort.findById("m-1")).thenReturn(Optional.of(merchant));
 
         assertThat(adapter.isOwnedBy("m-1", "other-owner")).isFalse();
     }
 
     @Test
     void returnsFalseWhenMerchantMissing() {
-        when(merchantRepository.findById("missing")).thenReturn(Optional.empty());
+        when(merchantPersistencePort.findById("missing")).thenReturn(Optional.empty());
 
         assertThat(adapter.isOwnedBy("missing", "owner-1")).isFalse();
     }

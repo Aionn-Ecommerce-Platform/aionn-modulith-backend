@@ -13,9 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class MerchantPersistenceAdapterTest {
@@ -37,7 +36,7 @@ class MerchantPersistenceAdapterTest {
 
     @Test
     void saveMapsThroughEntityAndBack() {
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         MerchantEntity entity = new MerchantEntity();
         when(mapper.toEntity(domain)).thenReturn(entity);
         when(jpa.save(entity)).thenReturn(entity);
@@ -49,9 +48,25 @@ class MerchantPersistenceAdapterTest {
     }
 
     @Test
+    void savePreservesExistingVersionForOptimisticLocking() {
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
+        MerchantEntity existing = new MerchantEntity();
+        existing.setVersion(7L);
+        MerchantEntity entity = new MerchantEntity();
+        when(jpa.findById("m-1")).thenReturn(Optional.of(existing));
+        when(mapper.toEntity(domain)).thenReturn(entity);
+        when(jpa.save(entity)).thenReturn(entity);
+        when(mapper.toDomain(entity)).thenReturn(domain);
+
+        adapter.save(domain);
+
+        assertThat(entity.getVersion()).isEqualTo(7L);
+    }
+
+    @Test
     void findByIdReturnsMappedDomainWhenPresent() {
         MerchantEntity entity = new MerchantEntity();
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(jpa.findById("m-1")).thenReturn(Optional.of(entity));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
@@ -68,7 +83,7 @@ class MerchantPersistenceAdapterTest {
     @Test
     void findByOwnerIdMapsResult() {
         MerchantEntity entity = new MerchantEntity();
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
         when(jpa.findByOwnerId("owner-1")).thenReturn(Optional.of(entity));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
@@ -84,8 +99,9 @@ class MerchantPersistenceAdapterTest {
     @Test
     void listReturnsMappedPage() {
         MerchantEntity entity = new MerchantEntity();
-        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        when(jpa.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(entity)));
+        Merchant domain = Merchant.register("m-1", "owner-1", "Acme", FIXED);
+        when(jpa.findAllForStorefront(any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(domain);
 
         List<Merchant> merchants = adapter.list(OffsetPagination.of(0, 10));
@@ -94,21 +110,19 @@ class MerchantPersistenceAdapterTest {
     }
 
     @Test
-    void listAppliesStableSortByCreatedAtThenMerchantId() {
+    void listUsesStorefrontOrderingQuery() {
         MerchantEntity entity = new MerchantEntity();
-        when(jpa.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(entity)));
+        when(jpa.findAllForStorefront(any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(entity)));
         when(mapper.toDomain(entity)).thenReturn(
-                Merchant.register("m-1", "owner-1", "Acme", new BigDecimal("0.05"), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC)));
+                Merchant.register("m-1", "owner-1", "Acme", FIXED));
 
         adapter.list(OffsetPagination.of(0, 10));
 
         ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
-        verify(jpa).findAll(captor.capture());
-        Sort sort = captor.getValue().getSort();
-        assertThat(sort.getOrderFor("createdAt")).isNotNull();
-        assertThat(sort.getOrderFor("createdAt").isDescending()).isTrue();
-        assertThat(sort.getOrderFor("merchantId")).isNotNull();
-        assertThat(sort.getOrderFor("merchantId").isAscending()).isTrue();
+        verify(jpa).findAllForStorefront(captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(10);
     }
 
     @Test

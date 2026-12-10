@@ -13,5 +13,15 @@ public interface ConversationPersistencePort {
 
     Optional<Conversation> findByBuyerAndMerchant(String buyerId, String merchantId);
 
-    List<Conversation> findByParticipant(String userId, String merchantId, boolean includeArchived, int limit);
+    List<Conversation> findByParticipant(String userId, String merchantId, boolean includeArchived,
+            String search, int limit);
+
+    List<Conversation> findByBuyer(String userId, boolean includeArchived, String search, int limit);
+
+    List<Conversation> findByMerchant(String merchantId, String ownerId, boolean includeArchived,
+            String search, int limit);
+
+    List<Conversation> findAllForAdmin(String search, int page, int size);
+
+    long countAllForAdmin(String search);
 }

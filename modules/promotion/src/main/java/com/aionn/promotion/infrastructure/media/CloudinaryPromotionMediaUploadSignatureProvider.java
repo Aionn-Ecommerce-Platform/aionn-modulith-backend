@@ -3,8 +3,8 @@ package com.aionn.promotion.infrastructure.media;
 import com.aionn.promotion.application.dto.media.result.UploadSignatureResult;
 import com.aionn.promotion.application.port.out.media.PromotionMediaUploadSignatureProviderPort;
 import com.aionn.promotion.infrastructure.config.properties.PromotionCloudinaryProperties;
-import com.aionn.sharedkernel.media.CloudinaryCredentialsProperties;
-import com.aionn.sharedkernel.media.CloudinarySigner;
+import com.aionn.platform.media.CloudinaryCredentialsProperties;
+import com.aionn.platform.media.CloudinarySigner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,7 +33,6 @@ public class CloudinaryPromotionMediaUploadSignatureProvider
                 Map<String, String> params = new TreeMap<>();
                 params.put("folder", folder);
                 params.put("timestamp", String.valueOf(timestamp));
-                params.put("eager", "c_fill,w_1600,h_600");
 
                 String signature = CloudinarySigner.sign(params, credentials.apiSecret());
 

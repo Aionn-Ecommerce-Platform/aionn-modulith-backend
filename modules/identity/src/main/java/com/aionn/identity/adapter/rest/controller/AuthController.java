@@ -5,6 +5,7 @@ import com.aionn.identity.adapter.rest.dto.auth.request.RefreshTokenRequest;
 import com.aionn.identity.adapter.rest.dto.auth.request.SocialAuthRequest;
 import com.aionn.identity.adapter.rest.dto.auth.response.AuthSessionResponse;
 import com.aionn.identity.adapter.rest.dto.auth.response.AuthTokenResponse;
+import com.aionn.identity.adapter.rest.dto.auth.response.CsrfTokenResponse;
 import com.aionn.identity.adapter.rest.dto.auth.response.LogoutAllResponse;
 import com.aionn.identity.adapter.rest.mapper.auth.AuthDtoMapper;
 import com.aionn.identity.adapter.rest.support.client.AuthClientType;
@@ -13,15 +14,17 @@ import com.aionn.identity.adapter.rest.support.response.AuthTokenResponseHandler
 import com.aionn.identity.adapter.rest.support.session.CurrentAccessTokenJti;
 import com.aionn.identity.adapter.rest.support.session.CurrentSessionId;
 import com.aionn.identity.application.port.in.auth.*;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
-import com.aionn.sharedkernel.adapter.web.support.clientip.ClientIp;
+import com.aionn.platform.web.response.ApiResponse;
+import com.aionn.platform.web.support.clientip.ClientIp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -41,6 +44,14 @@ public class AuthController {
 	private final LogoutInputPort logoutInputPort;
 	private final AuthDtoMapper authDtoMapper;
 	private final AuthTokenResponseHandler authTokenResponseHandler;
+
+	@GetMapping("/csrf")
+	@Operation(summary = "Fetch a CSRF token", description = "Issues the double-submit token used by cookie-authenticated refresh calls")
+	public ResponseEntity<ApiResponse<CsrfTokenResponse>> csrf(HttpServletRequest request) {
+		CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+		return ResponseEntity.ok(ApiResponse.success(
+				new CsrfTokenResponse(token == null ? "" : token.getToken()), "CSRF token fetched"));
+	}
 
 	@PostMapping("/login")
 	@Operation(summary = "Login", description = "Authenticate user credentials and create a new auth session")

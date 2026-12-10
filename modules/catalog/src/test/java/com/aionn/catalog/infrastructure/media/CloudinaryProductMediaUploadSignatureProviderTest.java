@@ -1,8 +1,10 @@
 package com.aionn.catalog.infrastructure.media;
 
+import java.time.Clock;
+
 import com.aionn.catalog.application.dto.media.result.UploadSignatureResult;
 import com.aionn.catalog.infrastructure.config.properties.CatalogCloudinaryProperties;
-import com.aionn.sharedkernel.media.CloudinaryCredentialsProperties;
+import com.aionn.platform.media.CloudinaryCredentialsProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +23,7 @@ class CloudinaryProductMediaUploadSignatureProviderTest {
                 "demo-cloud", "api-key", "api-secret", "https://api.cloudinary.com/v1_1");
         CatalogCloudinaryProperties folders = new CatalogCloudinaryProperties(
                 "aionn/catalog/products", "aionn/catalog/reviews");
-        provider = new CloudinaryProductMediaUploadSignatureProvider(credentials, folders, java.time.Clock.systemUTC());
+        provider = new CloudinaryProductMediaUploadSignatureProvider(credentials, folders, Clock.systemUTC());
     }
 
     @Test
@@ -31,7 +33,9 @@ class CloudinaryProductMediaUploadSignatureProviderTest {
         assertThat(result.folder()).isEqualTo("aionn/catalog/products/" + MERCHANT_ID);
         assertThat(result.apiKey()).isEqualTo("api-key");
         assertThat(result.cloudName()).isEqualTo("demo-cloud");
-        assertThat(result.uploadUrl()).isEqualTo("https://api.cloudinary.com/v1_1/demo-cloud/image/upload");
+        assertThat(result.uploadUrl()).isEqualTo("https://api.cloudinary.com/v1_1/demo-cloud/auto/upload");
+        assertThat(result.allowedFormats()).contains("jpg", "mp4", "webm");
+        assertThat(result.maxFileSize()).isEqualTo(50L * 1024 * 1024);
         assertThat(result.signature()).isNotBlank();
         assertThat(result.timestamp()).isNotBlank();
     }

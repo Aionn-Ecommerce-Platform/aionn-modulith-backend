@@ -1,7 +1,7 @@
 package com.aionn.promotion.adapter.rest.controller;
 
-import com.aionn.promotion.adapter.rest.dto.flashsale.RegisterFlashSaleRequest;
-import com.aionn.promotion.adapter.rest.dto.flashsale.RejectFlashSaleRequest;
+import com.aionn.promotion.adapter.rest.dto.flashsale.request.RegisterFlashSaleRequest;
+import com.aionn.promotion.adapter.rest.dto.flashsale.request.RejectFlashSaleRequest;
 import com.aionn.promotion.adapter.rest.dto.flashsale.response.ActiveFlashSaleResponse;
 import com.aionn.promotion.adapter.rest.dto.flashsale.response.FlashSaleRegistrationResponse;
 import com.aionn.promotion.adapter.rest.mapper.flashsale.FlashSaleDtoMapper;
@@ -16,7 +16,7 @@ import com.aionn.promotion.application.port.in.flashsale.ListMyFlashSaleRegistra
 import com.aionn.promotion.application.port.in.flashsale.RegisterFlashSaleInputPort;
 import com.aionn.promotion.application.port.in.flashsale.RejectFlashSaleInputPort;
 import com.aionn.promotion.domain.valueobject.FlashSaleRegistrationStatus;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
+import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -109,10 +109,12 @@ public class FlashSaleController {
         public ResponseEntity<ApiResponse<List<FlashSaleRegistrationResponse>>> listMine(
                         @CurrentUserId String ownerId,
                         @RequestParam(required = false) FlashSaleRegistrationStatus status,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "100") @Min(1) @Max(100) int limit) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 dtoMapper.toResponses(
-                                                listMyFlashSaleRegistrationsInputPort.execute(ownerId, status, limit)),
+                                                listMyFlashSaleRegistrationsInputPort.execute(ownerId, status,
+                                                                search, limit)),
                                 "Flash-sale registrations fetched"));
         }
 
@@ -121,10 +123,12 @@ public class FlashSaleController {
         @Operation(summary = "Admin lists registrations by status")
         public ResponseEntity<ApiResponse<List<FlashSaleRegistrationResponse>>> listByStatus(
                         @RequestParam FlashSaleRegistrationStatus status,
+                        @RequestParam(required = false) String search,
                         @RequestParam(defaultValue = "100") @Min(1) @Max(100) int limit) {
                 return ResponseEntity.ok(ApiResponse.success(
                                 dtoMapper.toResponses(
-                                                listFlashSaleRegistrationsByStatusInputPort.execute(status, limit)),
+                                                listFlashSaleRegistrationsByStatusInputPort.execute(status,
+                                                                search, limit)),
                                 "Flash-sale registrations fetched"));
         }
 
@@ -146,9 +150,22 @@ public class FlashSaleController {
         @GetMapping("/active")
         @Operation(summary = "Public — active flash sales for the storefront")
         public ResponseEntity<ApiResponse<List<ActiveFlashSaleResponse>>> active(
-                        @RequestParam(defaultValue = "5") @Min(1) @Max(100) int limit) {
+                        @RequestParam(defaultValue = "5") @Min(1) @Max(100) int limit,
+                        @RequestParam(required = false) @Min(0) Integer page,
+                        @RequestParam(required = false) @Min(1) @Max(100) Integer size) {
                 return ResponseEntity.ok(ApiResponse.success(
-                                dtoMapper.toActiveResponses(listActiveFlashSalesInputPort.execute(limit)),
+                                dtoMapper.toActiveResponses(
+                                                listActiveFlashSalesInputPort.execute(limit, page, size)),
                                 "Active flash sales fetched"));
+        }
+
+        @GetMapping("/slots")
+        @Operation(summary = "Public - running and upcoming flash sale slots for the storefront")
+        public ResponseEntity<ApiResponse<List<ActiveFlashSaleResponse>>> slots(
+                        @RequestParam(defaultValue = "10") @Min(1) @Max(100) int limit) {
+                return ResponseEntity.ok(ApiResponse.success(
+                                dtoMapper.toActiveResponses(
+                                                listActiveFlashSalesInputPort.executeSlots(limit)),
+                                "Flash sale slots fetched"));
         }
 }

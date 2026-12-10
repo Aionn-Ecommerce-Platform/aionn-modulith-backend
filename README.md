@@ -1,67 +1,146 @@
 # Aionn Modulith Backend
 
-Aionn is a Spring Boot modular monolith for an e-commerce platform. The repository contains the application composition root, a small shared kernel, and independently bounded business modules.
+Aionn is a modern Spring Boot 3 **Modular Monolith** e-commerce platform engineered for high reliability, clean architectural boundaries, and next-generation **Agentic Commerce** interoperability via the **Universal Commerce Protocol (UCP)**.
 
-## Modules
+## Module Structure
 
-- `identity`
-- `catalog`
-- `inventory`
-- `ordering`
-- `payment`
-- `shipping`
-- `notification`
-- `promotion`
-- `chat`
+The project is structured as a multi-module Gradle build:
 
-`app` starts Spring Boot and wires the modules. Business rules stay inside their owning module. `shared-kernel` contains only contracts and primitives that are genuinely shared.
-
-## Local development
-
-Requirements:
-
-- JDK 21
-- Docker Desktop
-
-Create the local environment file:
-
-```powershell
-Copy-Item .env.example .env
+```text
+aionn-modulith-backend/
+├── app/                  # Application composition root, Spring Boot startup, security & configuration
+├── shared/
+│   ├── kernel/           # Shared Value Objects, domain primitives, outbox contracts
+│   ├── contracts/        # Inter-module integration events and query ports
+│   ├── infrastructure/   # Web, outbox, caching and provider adapters shared by modules
+│   └── bom/              # Published platform BOM for the shared modules
+├── modules/
+│   ├── identity/         # User accounts, authentication, JWT tokens, RBAC, address management
+│   ├── catalog/          # Products, categories, brands, variants, OpenSearch indexing
+│   ├── inventory/        # Stock levels, reservations, stock adjustments, low-stock thresholds
+│   ├── ordering/         # Carts, orders, checkout lifecycle, pricing, order state machine
+│   ├── payment/          # Payment methods, gateway transactions (VNPAY, Stripe sandbox), refunds
+│   ├── shipping/         # Carriers, shipping methods, delivery rate calculation, tracking
+│   ├── promotion/        # Coupons, vouchers, discount rules, promotion eligibility
+│   ├── notification/     # Email, SMS, in-app notifications, event-driven alerts
+│   ├── recommendation/   # Personalized product recommendations, collaborative filtering
+│   ├── chat/             # Customer support chat, messaging persistence, WebSocket sessions
+│   └── ucp/              # Universal Commerce Protocol adapter (Discovery, Cart, Checkout, Webhooks)
+├── docs/                 # Architectural, convention, and operational documentation
+├── docker/               # Local infrastructure (PostgreSQL, Redis, OpenSearch)
+└── scripts/              # Development environment setup, seeding, and E2E test suites
 ```
 
-Start PostgreSQL, Redis, and OpenSearch:
+---
+
+## Local Development Setup
+
+### Prerequisites
+
+- **JDK 21** (e.g. Eclipse Temurin 21)
+- **Docker Desktop** (for PostgreSQL, Redis, OpenSearch)
+- **PowerShell 7+** (on Windows) or Bash
+
+### 1. Environment Configuration
+
+Create the per-module environment files in `envs/` (11 files, git-ignored):
 
 ```powershell
-docker compose --env-file .env -f docker/docker-compose.yml up -d
+powershell -ExecutionPolicy Bypass -File scripts/dev/init-local-env.ps1
 ```
 
-Run the application with production and demo migrations enabled:
+Then replace the local credentials in `envs/common.env` (database/Redis passwords, provider keys). A `envs/<module>.env` file only needs the keys that differ from `common.env`; anything unset falls back to the application YAML defaults.
+
+### 2. Start Infrastructure Dependencies
+
+Spin up PostgreSQL 16, Redis 7, and OpenSearch 2.18:
 
 ```powershell
-$env:SPRING_PROFILES_ACTIVE = "dev"
-Get-Content .env | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object {
-    $name, $value = $_ -split '=', 2
-    [Environment]::SetEnvironmentVariable($name, $value, 'Process')
-}
-./gradlew.bat :app:bootRun
+docker compose --env-file envs/common.env -f docker/docker-compose.yml up -d
 ```
 
-The API starts on `http://localhost:8080`. Swagger UI is available at `http://localhost:8080/swagger-ui.html`.
+### 3. Run the Backend Application
 
-## Verification
+Spring Boot does not read `envs/*.env` by itself, so start the application through a wrapper that exports them:
 
 ```powershell
-./gradlew.bat build
+powershell -ExecutionPolicy Bypass -File scripts/dev/start-local-backend.ps1
+```
+
+```bash
+make run
+```
+
+Running `./gradlew :app:bootRun` directly only sees variables already exported in your shell; without them the YAML defaults apply (PostgreSQL 5434, Redis 6379), which do not match the Compose ports.
+
+Once started:
+
+- **API Base URL**: `http://localhost:8080`
+- **Swagger / OpenAPI UI**: `http://localhost:8080/swagger-ui.html`
+- **UCP Discovery Endpoint**: `http://localhost:8080/.well-known/ucp`
+- **Health & Readiness Check**: `http://localhost:8080/actuator/health`
+
+---
+
+## Verification & Testing
+
+### Architecture & Boundary Tests (ArchUnit)
+
+Verifies that no cross-module persistence leaks or cyclic dependencies exist:
+
+```powershell
+./gradlew.bat :app:test --tests "com.aionn.arch.*"
+```
+
+### UCP Protocol Contract & Unit Tests
+
+Executes offline schema validation tests, controller tests, and service tests:
+
+```powershell
+./gradlew.bat :modules:ucp:test
+```
+
+### Flyway Migration Tests
+
+Tests all database migration scripts (V1.0 through V11.0) against a clean Testcontainers PostgreSQL instance:
+
+```powershell
 ./gradlew.bat :app:test --tests com.aionn.config.FlywayMigrationIntegrationTest
 ```
 
-The Flyway integration test uses Testcontainers and requires Docker.
+### End-to-End Test Suite
+
+Executes end-to-end operational test scripts across all 10 business modules:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/e2e/run-e2e-suite.ps1
+```
+
+### Production Build
+
+Packages the executable bootJar:
+
+```powershell
+./gradlew.bat :app:bootJar
+```
+
+---
 
 ## Documentation
 
-- [Architecture](document/architecture.md): module boundaries, dependencies, transactions, events, and schedulers.
-- [Coding conventions](document/coding-conventions.md): Java, REST, validation, mapping, configuration, and time conventions.
-- [Testing](document/testing.md): test strategy, coverage, and quality gates.
-- [Operations and data](document/operations-and-data.md): runtime configuration, databases, outbox operations, dependencies, and local commands.
+Comprehensive project documentation is organized in the [`docs/`](docs/) directory:
 
-Documentation describes the current system. Historical migration plans and completed checklists do not belong in the repository.
+### Architecture
+
+- [Modular Monolith Architecture](docs/architecture/modular-monolith.md): Module boundaries, port-based integration, Transactional Outbox, and ShedLock.
+- [UCP Protocol Integration & Flow Guide](docs/architecture/ucp-protocol-flow.md): Deep dive into UCP agentic commerce flows, controllers, ports, and webhook dispatching.
+- [UCP Capability Matrix](docs/architecture/ucp-capability-matrix.md): Status of advertised core capabilities and optional extensions.
+
+### Conventions
+
+- [Coding Conventions](docs/conventions/coding-conventions.md): Java 21 standards, REST guidelines, validation, and error envelopes.
+- [Testing Strategy](docs/conventions/testing-strategy.md): Unit, integration, architecture, and E2E test guidelines.
+
+### Operations
+
+- [Operations & Data Guide](docs/operations/operations-and-data.md): Database schemas, Flyway migrations, outbox dispatching, and deployment operations.

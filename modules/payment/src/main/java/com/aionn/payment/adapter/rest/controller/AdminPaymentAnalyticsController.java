@@ -2,9 +2,8 @@ package com.aionn.payment.adapter.rest.controller;
 
 import com.aionn.payment.adapter.rest.dto.analytics.response.AdminPaymentAnalyticsResponse;
 import com.aionn.payment.adapter.rest.mapper.analytics.PaymentAnalyticsDtoMapper;
-import com.aionn.payment.application.dto.analytics.query.GetAdminPaymentAnalyticsQuery;
 import com.aionn.payment.application.port.in.analytics.GetAdminPaymentAnalyticsInputPort;
-import com.aionn.sharedkernel.adapter.web.response.ApiResponse;
+import com.aionn.platform.web.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
@@ -31,8 +30,8 @@ public class AdminPaymentAnalyticsController {
     public ResponseEntity<ApiResponse<AdminPaymentAnalyticsResponse>> get(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(defaultValue = "VND") String currency) {
-        var result = analyticsInputPort.execute(new GetAdminPaymentAnalyticsQuery(from, to, currency));
+            @RequestParam(required = false) String currency) {
+        var result = analyticsInputPort.execute(dtoMapper.toAnalyticsQuery(from, to, currency));
         return ResponseEntity.ok(ApiResponse.success(dtoMapper.toResponse(result), "Payment analytics fetched"));
     }
 }

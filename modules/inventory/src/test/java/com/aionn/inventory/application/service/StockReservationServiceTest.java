@@ -1,17 +1,21 @@
 package com.aionn.inventory.application.service;
 
+import org.mockito.Mockito;
+
 import com.aionn.inventory.application.dto.reservation.command.CommitReservationCommand;
 import com.aionn.inventory.application.dto.reservation.command.ReleaseReservationCommand;
 import com.aionn.inventory.application.dto.reservation.command.ReserveStockCommand;
+import com.aionn.inventory.application.policy.InventoryReservationPolicy;
 import com.aionn.inventory.application.port.out.InventoryItemPersistencePort;
-import com.aionn.inventory.application.port.out.OutboundOrderNotifier;
 import com.aionn.inventory.application.port.out.StockAdjustmentPersistencePort;
 import com.aionn.inventory.application.port.out.StockReservationPersistencePort;
+import com.aionn.inventory.application.port.out.WarehousePersistencePort;
 import com.aionn.inventory.domain.exception.InventoryErrorCode;
 import com.aionn.inventory.domain.exception.InventoryException;
 import com.aionn.inventory.domain.model.InventoryItem;
 import com.aionn.inventory.domain.model.StockAdjustment;
 import com.aionn.inventory.domain.model.StockReservation;
+import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.domain.valueobject.InventoryItemKey;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,11 +36,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static com.aionn.sharedkernel.testing.fixture.TestClocks.FIXED;
 
 @ExtendWith(MockitoExtension.class)
 class StockReservationServiceTest {
@@ -48,9 +52,11 @@ class StockReservationServiceTest {
     @Mock
     StockAdjustmentPersistencePort adjustmentRepository;
     @Mock
+    WarehousePersistencePort warehouseRepository;
+    @Mock
     EventPublisher eventPublisher;
     @Mock
-    OutboundOrderNotifier outboundOrderNotifier;
+    InventoryReservationPolicy reservationPolicy;
     @Mock
     Clock clock;
 
@@ -61,14 +67,18 @@ class StockReservationServiceTest {
 
     @BeforeEach
     void stubClock() {
-        org.mockito.Mockito.lenient().when(clock.instant()).thenReturn(FIXED_NOW);
+        Mockito.lenient().when(clock.instant()).thenReturn(FIXED_NOW);
+        Mockito.lenient().when(warehouseRepository.findById("WH_1"))
+                .thenReturn(Optional.of(Warehouse.create("WH_1", "M_1", "addr", 1, FIXED)));
+        Mockito.lenient().when(reservationRepository.findActiveReservation(
+                anyString(), anyString(), anyString())).thenReturn(Optional.empty());
     }
 
     private static final InventoryItemKey KEY = new InventoryItemKey("SKU_1", "WH_1");
 
     @Test
     void reserveSucceedsWhenAvailableStockSufficient() {
-        InventoryItem item = InventoryItem.initialize(KEY, 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        InventoryItem item = InventoryItem.initialize(KEY, 10, FIXED);
         item.pullEvents();
         when(itemRepository.lockByKey(KEY)).thenReturn(Optional.of(item));
         when(itemRepository.save(any(InventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -83,8 +93,39 @@ class StockReservationServiceTest {
     }
 
     @Test
+    void reserveFallsBackToPolicyTtlWhenCallerDoesNotSupplyOne() {
+        InventoryItem item = InventoryItem.initialize(KEY, 10, FIXED);
+        item.pullEvents();
+        when(itemRepository.lockByKey(KEY)).thenReturn(Optional.of(item));
+        when(itemRepository.save(any(InventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(reservationRepository.save(any(StockReservation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(reservationPolicy.defaultTtlSeconds()).thenReturn(900);
+
+        service.reserve(new ReserveStockCommand("SKU_1", "WH_1", "ORDER_1", 5, 0));
+
+        ArgumentCaptor<StockReservation> captor = ArgumentCaptor.forClass(StockReservation.class);
+        verify(reservationRepository).save(captor.capture());
+        assertThat(captor.getValue().getExpiresAt()).isEqualTo(FIXED_NOW.plusSeconds(900));
+    }
+
+    @Test
+    void reserveReturnsExistingActiveReservationForSameOrderLine() {
+        StockReservation existing = StockReservation.reserve(
+                "R_EXISTING", "SKU_1", "WH_1", "ORDER_1", 5,
+                FIXED_NOW.plusSeconds(300), FIXED);
+        when(reservationRepository.findActiveReservation("ORDER_1", "SKU_1", "WH_1"))
+                .thenReturn(Optional.of(existing));
+
+        StockReservation result = service.reserve(
+                new ReserveStockCommand("SKU_1", "WH_1", "ORDER_1", 5, 60));
+
+        assertThat(result).isSameAs(existing);
+        verifyNoInteractions(itemRepository);
+    }
+
+    @Test
     void reservePersistsFailedReservationWhenStockInsufficient() {
-        InventoryItem item = InventoryItem.initialize(KEY, 1, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        InventoryItem item = InventoryItem.initialize(KEY, 1, FIXED);
         item.pullEvents();
         when(itemRepository.lockByKey(KEY)).thenReturn(Optional.of(item));
         when(reservationRepository.save(any(StockReservation.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -92,8 +133,6 @@ class StockReservationServiceTest {
         service.reserve(new ReserveStockCommand("SKU_1", "WH_1", "ORDER_1", 5, 60));
 
         verify(reservationRepository).save(any(StockReservation.class));
-        verify(outboundOrderNotifier).notifyReservationFailed(
-                eq("ORDER_1"), eq("SKU_1"), eq("WH_1"), eq(5), anyString());
         verify(itemRepository, never()).save(any());
     }
 
@@ -110,11 +149,11 @@ class StockReservationServiceTest {
 
     @Test
     void commitDecrementsPhysicalAndPersistsAdjustment() {
-        InventoryItem item = InventoryItem.initialize(KEY, 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        item.reserve(3, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        InventoryItem item = InventoryItem.initialize(KEY, 10, FIXED);
+        item.reserve(3, FIXED);
         item.pullEvents();
         Instant exp = Instant.now().plus(Duration.ofMinutes(5));
-        StockReservation reservation = StockReservation.reserve("R_1", "SKU_1", "WH_1", "ORDER_1", 3, exp, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        StockReservation reservation = StockReservation.reserve("R_1", "SKU_1", "WH_1", "ORDER_1", 3, exp, FIXED);
         reservation.pullEvents();
 
         when(reservationRepository.lockForUpdate("R_1")).thenReturn(Optional.of(reservation));
@@ -126,29 +165,27 @@ class StockReservationServiceTest {
 
         assertThat(item.getPhysicalQty()).isEqualTo(7);
         verify(adjustmentRepository).save(any(StockAdjustment.class));
-        verify(outboundOrderNotifier).notifyOutbound(
-                "ORDER_1", "R_1", "SKU_1", "WH_1", 3);
     }
 
     @Test
     void repeatedCommitReturnsAlreadyCommittedReservationWithoutSideEffects() {
         Instant exp = Instant.now().plus(Duration.ofMinutes(5));
-        StockReservation reservation = StockReservation.reserve("R_1", "SKU_1", "WH_1", "ORDER_1", 3, exp, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        reservation.commit(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        StockReservation reservation = StockReservation.reserve("R_1", "SKU_1", "WH_1", "ORDER_1", 3, exp, FIXED);
+        reservation.commit(FIXED);
         reservation.pullEvents();
         when(reservationRepository.lockForUpdate("R_1")).thenReturn(Optional.of(reservation));
 
         assertThat(service.commit(new CommitReservationCommand("R_1"))).isSameAs(reservation);
-        verifyNoInteractions(itemRepository, adjustmentRepository, outboundOrderNotifier);
+        verifyNoInteractions(itemRepository, adjustmentRepository);
     }
 
     @Test
     void releaseRestoresAvailableAndPublishesEvents() {
-        InventoryItem item = InventoryItem.initialize(KEY, 10, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        item.reserve(4, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        InventoryItem item = InventoryItem.initialize(KEY, 10, FIXED);
+        item.reserve(4, FIXED);
         item.pullEvents();
         Instant exp = Instant.now().plus(Duration.ofMinutes(5));
-        StockReservation reservation = StockReservation.reserve("R_1", "SKU_1", "WH_1", "ORDER_1", 4, exp, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+        StockReservation reservation = StockReservation.reserve("R_1", "SKU_1", "WH_1", "ORDER_1", 4, exp, FIXED);
         reservation.pullEvents();
 
         when(reservationRepository.lockForUpdate("R_1")).thenReturn(Optional.of(reservation));
@@ -159,14 +196,14 @@ class StockReservationServiceTest {
         service.release(new ReleaseReservationCommand("R_1", "cancelled"));
 
         assertThat(item.getAvailableQty()).isEqualTo(10);
-        verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publish(anyCollection());
+        verify(eventPublisher, Mockito.atLeastOnce()).publish(anyCollection());
     }
 
     @Test
     void repeatedReleaseReturnsAlreadyReleasedReservationWithoutSideEffects() {
         StockReservation reservation = StockReservation.reserve(
-                "R_1", "SKU_1", "WH_1", "ORDER_1", 4, Instant.now().plus(Duration.ofMinutes(5)), java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
-        reservation.release("cancelled", java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+                "R_1", "SKU_1", "WH_1", "ORDER_1", 4, Instant.now().plus(Duration.ofMinutes(5)), FIXED);
+        reservation.release("cancelled", FIXED);
         reservation.pullEvents();
         when(reservationRepository.lockForUpdate("R_1")).thenReturn(Optional.of(reservation));
 

@@ -1,9 +1,11 @@
 package com.aionn.identity.application.service;
 
-import com.aionn.identity.application.dto.kyc.command.SumsubWebhookCommand;
+import com.aionn.identity.application.dto.kyc.command.ShuftiWebhookCommand;
 import com.aionn.identity.application.dto.kyc.result.KycVerificationSessionResult;
 import com.aionn.identity.application.policy.KycPolicy;
 import com.aionn.identity.application.port.out.kyc.ExternalKycVerificationPort;
+import com.aionn.identity.application.port.out.kyc.KycDocumentStoragePort;
+import com.aionn.identity.application.port.out.kyc.KycDocumentUrlProviderPort;
 import com.aionn.identity.application.port.out.kyc.KycPersistencePort;
 import com.aionn.identity.application.port.out.user.UserPersistencePort;
 import com.aionn.identity.domain.exception.IdentityErrorCode;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -34,19 +37,23 @@ import java.util.Set;
 @Transactional
 public class KycService {
 
-    private static final Set<String> SUPPORTED_PROFILE_DOCUMENT_TYPES = Set.of("ID_CARD", "CCCD", "CMND", "PASSPORT");
+    private static final Set<String> SUPPORTED_PROFILE_DOCUMENT_TYPES =
+            Set.of("DOCUMENT", "ID_CARD", "CCCD", "CMND", "PASSPORT", "DRIVER_LICENSE");
 
     private final KycPersistencePort kycPersistencePort;
     private final UserPersistencePort userPersistencePort;
     private final KycPolicy kycPolicy;
     private final ExternalKycVerificationPort externalKycVerificationPort;
+    private final KycDocumentUrlProviderPort kycDocumentUrlProvider;
+    private final KycDocumentStoragePort kycDocumentStoragePort;
 
     private final Clock clock;
     @Transactional(readOnly = true)
     public KycCreationPlan planKycCreation(String userId, String docType) {
         log.info("Creating KYC profile for user: {}, docType: {}", userId, docType);
         IdentityUser user = requireUser(userId);
-        String normalizedDocType = normalizeProfileDocumentType(docType);
+        String normalizedDocType = normalizeProfileDocumentType(
+                docType == null || docType.isBlank() ? "DOCUMENT" : docType);
         return new KycCreationPlan(
                 IdGenerator.ulid(),
                 user,
@@ -62,7 +69,7 @@ public class KycService {
                 plan.user().getUserId(),
                 plan.docType(),
                 null,
-                plan.managedProviderEnabled() ? KycStatus.SUBMITTED : KycStatus.DRAFT,
+                KycStatus.DRAFT,
                 null,
                 null,
                 null,
@@ -71,8 +78,12 @@ public class KycService {
                 null,
                 null,
                 null,
+                false,
                 null,
-                plan.managedProviderEnabled() ? nowUtc() : null,
+                null,
+                null,
+                null,
+                null,
                 null,
                 nowUtc());
 
@@ -85,7 +96,6 @@ public class KycService {
         kyc.attachExternalProvider(
                 applicant.provider(),
                 applicant.applicantId(),
-                applicant.levelName(),
                 applicant.reviewStatus(),
                 applicant.correlationId(),
                 clock);
@@ -107,9 +117,11 @@ public class KycService {
     }
 
     @Transactional(readOnly = true)
-    public List<KycProfile> adminListByStatus(KycStatus status, int limit) {
-        log.debug("Admin listing KYC profiles by status={}, limit={}", status, limit);
-        return kycPersistencePort.findByStatus(status, limit);
+    public List<KycProfile> adminListByStatus(KycStatus status, String search, int limit) {
+        String normalizedSearch = trimToNull(search);
+        log.debug("Admin listing KYC profiles by status={}, search={}, limit={}", status,
+                normalizedSearch, limit);
+        return kycPersistencePort.findByStatus(status, normalizedSearch, limit);
     }
 
     @Transactional(readOnly = true)
@@ -121,6 +133,7 @@ public class KycService {
     public KycProfile adminApprove(String kycId, String adminId, String note) {
         KycProfile kyc = kycPersistencePort.findById(kycId)
                 .orElseThrow(() -> new IdentityException(IdentityErrorCode.KYC_NOT_FOUND));
+        rejectManualDecisionForManagedProfile(kyc);
         try {
             kyc.adminApprove(adminId, note, clock);
         } catch (IllegalStateException ex) {
@@ -132,6 +145,7 @@ public class KycService {
     public KycProfile adminReject(String kycId, String adminId, String reason) {
         KycProfile kyc = kycPersistencePort.findById(kycId)
                 .orElseThrow(() -> new IdentityException(IdentityErrorCode.KYC_NOT_FOUND));
+        rejectManualDecisionForManagedProfile(kyc);
         try {
             kyc.adminReject(adminId, reason);
         } catch (IllegalStateException ex) {
@@ -140,9 +154,24 @@ public class KycService {
         return kycPersistencePort.save(kyc);
     }
 
+    /**
+     * Final decisions for provider-managed profiles belong to the provider webhook. Allowing an
+     * admin to approve/reject them would let an operator override a decision the provider is
+     * still responsible for, so those requests are refused.
+     */
+    private void rejectManualDecisionForManagedProfile(KycProfile kyc) {
+        // When a managed provider (Shufti) is enabled, every KYC decision belongs
+        // to the provider — including legacy rows whose provider column is blank.
+        if (kycPolicy.usesManagedProvider() || kyc.isManagedExternally()) {
+            throw new IdentityException(IdentityErrorCode.KYC_MANAGED_EXTERNALLY,
+                    "KYC decisions are managed by the external provider");
+        }
+    }
+
     public KycProfile adminMarkInReview(String kycId, String adminId, String note) {
         KycProfile kyc = kycPersistencePort.findById(kycId)
                 .orElseThrow(() -> new IdentityException(IdentityErrorCode.KYC_NOT_FOUND));
+        rejectManualDecisionForManagedProfile(kyc);
         try {
             kyc.adminMarkInReview(adminId, note);
         } catch (IllegalStateException ex) {
@@ -169,6 +198,12 @@ public class KycService {
         if (url == null || url.isBlank()) {
             throw new IdentityException(IdentityErrorCode.KYC_DOCUMENT_REQUIRED, "KYC document URL is required");
         }
+        validateDocumentUrl(url);
+        if (publicId != null && !publicId.isBlank()
+                && !kycDocumentStoragePort.isOwnedBy(publicId, userId)) {
+            throw new IdentityException(IdentityErrorCode.KYC_DOCUMENT_OWNERSHIP_INVALID,
+                    "KYC document does not belong to this user");
+        }
 
         KycDocument document = new KycDocument(
                 IdGenerator.ulid(),
@@ -181,13 +216,35 @@ public class KycService {
         KycDocument saved = kycPersistencePort.saveDocument(document);
         kyc.attachBlobUrlIfEmpty(url);
         kycPersistencePort.save(kyc);
-        return saved;
+        return withSignedUrl(saved);
     }
 
     @Transactional(readOnly = true)
     public List<KycDocument> listDocuments(String userId, String kycId) {
         getKycByUser(kycId, userId);
-        return kycPersistencePort.findDocumentsByKycId(kycId);
+        return kycPersistencePort.findDocumentsByKycId(kycId).stream()
+                .map(this::withSignedUrl)
+                .toList();
+    }
+
+    /**
+     * KYC documents are private assets. The API exposes a short-lived signed URL instead of
+     * the raw storage URL/public id so neither can be reused to enumerate or fetch documents.
+     */
+    private KycDocument withSignedUrl(KycDocument document) {
+        String signedUrl = kycDocumentUrlProvider.signedDownloadUrl(
+                document.getPublicId(), document.getUrl());
+        if (signedUrl == null || signedUrl.isBlank()) {
+            return document;
+        }
+        return new KycDocument(
+                document.getDocumentId(),
+                document.getKycId(),
+                document.getType(),
+                signedUrl,
+                document.getPublicId(),
+                document.getStatus(),
+                document.getUploadedAt());
     }
 
     public KycProfile submit(String userId, String kycId) {
@@ -222,46 +279,104 @@ public class KycService {
             throw new IdentityException(IdentityErrorCode.KYC_PROVIDER_NOT_CONFIGURED);
         }
 
+        Instant now = clock.instant();
+        String cachedUrl = kyc.getProviderVerificationUrl();
+        Instant expiresAt = kyc.getProviderVerificationExpiresAt();
+        if (cachedUrl != null && !cachedUrl.isBlank() && expiresAt != null) {
+            if (expiresAt.isAfter(now.plusSeconds(30))) {
+                long remaining = Math.max(1, Duration.between(now, expiresAt).toSeconds());
+                return new KycVerificationSessionResult(
+                        kyc.getKycId(),
+                        kyc.getProvider(),
+                        kyc.getProviderApplicantId(),
+                        cachedUrl,
+                        (int) remaining,
+                        kyc.isProviderVerificationSandbox());
+            }
+            throw new IdentityException(IdentityErrorCode.KYC_SESSION_EXPIRED,
+                    "KYC verification session has expired; please create a new profile");
+        }
+
         var session = externalKycVerificationPort.generateVerificationSession(
                 user,
                 kyc.getKycId(),
                 kyc.getProviderApplicantId());
+        kyc.startVerificationSession(
+                session.provider(),
+                session.reference(),
+                session.verificationUrl(),
+                now.plusSeconds(session.expiresInSeconds()),
+                session.sandbox(),
+                clock);
+        kycPersistencePort.save(kyc);
         return new KycVerificationSessionResult(
                 kyc.getKycId(),
                 session.provider(),
-                session.applicantId(),
-                session.levelName(),
-                session.accessToken(),
+                session.reference(),
+                session.verificationUrl(),
                 session.expiresInSeconds(),
                 session.sandbox());
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void handleSumsubWebhook(SumsubWebhookCommand command) {
-        if (!kycPolicy.isSumsubEnabled()) {
-            log.info("Ignoring Sumsub webhook because provider is not enabled");
+    public void handleShuftiWebhook(ShuftiWebhookCommand command) {
+        if (!kycPolicy.isShuftiEnabled()) {
+            log.info("Ignoring Shufti webhook because provider is not enabled");
             return;
         }
 
         externalKycVerificationPort.verifyWebhookSignature(
                 command.payload(),
-                command.digest(),
-                command.digestAlgorithm());
+                command.signature(),
+                "SHA256");
 
         if (command.providerApplicantId() == null || command.providerApplicantId().isBlank()) {
-            throw new IdentityException(IdentityErrorCode.KYC_PROVIDER_ERROR, "Webhook is missing applicantId");
+            throw new IdentityException(IdentityErrorCode.KYC_PROVIDER_ERROR,
+                    "Shufti webhook is missing reference");
         }
 
         KycProfile kyc = kycPersistencePort.findByProviderApplicantId(command.providerApplicantId())
                 .orElseThrow(() -> new IdentityException(IdentityErrorCode.KYC_NOT_FOUND));
-        kyc.syncExternalReview(
+        applyExternalReview(kyc, new ExternalKycVerificationPort.ExternalKycReview(
                 command.providerReviewStatus(),
+                command.reviewAnswer(),
+                command.reason(),
                 command.correlationId(),
-                KycReviewAnswer.from(command.reviewAnswer()),
-                command.moderationComment(),
-                command.clientComment(),
-                clock);
+                command.documentType(),
+                command.faceMatchScore(),
+                command.declinedCodes()));
         kycPersistencePort.save(kyc);
+    }
+
+    public KycProfile refreshExternalStatus(String userId, String kycId) {
+        if (!kycPolicy.usesManagedProvider()) {
+            throw new IdentityException(IdentityErrorCode.KYC_MANAGED_EXTERNALLY,
+                    "External KYC status is only available when a managed provider is enabled");
+        }
+        KycProfile kyc = getKycByUser(kycId, userId);
+        if (!kyc.isManagedExternally() || kyc.getProviderApplicantId() == null) {
+            throw new IdentityException(IdentityErrorCode.KYC_PROVIDER_NOT_CONFIGURED);
+        }
+        var review = externalKycVerificationPort.fetchReview(kyc.getProviderApplicantId());
+        if (review.isEmpty()) {
+            return kyc;
+        }
+        applyExternalReview(kyc, review.get());
+        return kycPersistencePort.save(kyc);
+    }
+
+    private void applyExternalReview(
+            KycProfile kyc, ExternalKycVerificationPort.ExternalKycReview review) {
+        kyc.syncExternalReview(
+                review.providerReviewStatus(),
+                review.correlationId(),
+                KycReviewAnswer.from(review.reviewAnswer()),
+                review.reason(),
+                null,
+                review.documentType(),
+                review.faceMatchScore(),
+                review.declinedCodes(),
+                clock);
     }
 
     private KycProfile getKycByUser(String kycId, String userId) {
@@ -297,8 +412,23 @@ public class KycService {
         return true;
     }
 
-    private static String normalizeProfileDocumentType(String docType) {
-        if (docType == null || docType.isBlank()) {
+    private static void validateDocumentUrl(String url) {
+        try {
+            java.net.URI uri = java.net.URI.create(url.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null) {
+                throw new IdentityException(IdentityErrorCode.KYC_DOCUMENT_URL_INVALID,
+                        "KYC document URL must be an absolute HTTP(S) URL");
+            }
+        } catch (IllegalArgumentException ex) {
+            throw new IdentityException(IdentityErrorCode.KYC_DOCUMENT_URL_INVALID,
+                    "KYC document URL must be an absolute HTTP(S) URL");
+        }
+    }
+
+    private static String normalizeProfileDocumentType(String docType) {        if (docType == null || docType.isBlank()) {
             throw new IdentityException(IdentityErrorCode.KYC_DOCUMENT_TYPE_INVALID);
         }
         String normalized = docType.trim().toUpperCase();
@@ -314,6 +444,14 @@ public class KycService {
             String docType,
             boolean managedProviderEnabled) {
     }
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private Instant nowUtc() {
         return clock.instant();
     }

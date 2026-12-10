@@ -3,8 +3,8 @@ package com.aionn.chat.infrastructure.media;
 import com.aionn.chat.application.dto.media.result.UploadSignatureResult;
 import com.aionn.chat.application.port.out.media.ChatMediaUploadSignatureProviderPort;
 import com.aionn.chat.infrastructure.config.properties.ChatCloudinaryProperties;
-import com.aionn.sharedkernel.media.CloudinaryCredentialsProperties;
-import com.aionn.sharedkernel.media.CloudinarySigner;
+import com.aionn.platform.media.CloudinaryCredentialsProperties;
+import com.aionn.platform.media.CloudinarySigner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,6 +34,7 @@ public class CloudinaryChatMediaUploadSignatureProvider
         Map<String, String> params = new TreeMap<>();
         params.put("folder", folder);
         params.put("timestamp", String.valueOf(timestamp));
+        params.put("allowed_formats", folders.allowedFormats());
 
         String signature = CloudinarySigner.sign(params, credentials.apiSecret());
 
@@ -43,7 +44,9 @@ public class CloudinaryChatMediaUploadSignatureProvider
                 String.valueOf(timestamp),
                 credentials.apiKey(),
                 credentials.cloudName(),
-                credentials.uploadUrl("image"),
-                folder);
+                credentials.uploadUrl("auto"),
+                folder,
+                folders.allowedFormats(),
+                folders.maxFileSizeBytes());
     }
 }
