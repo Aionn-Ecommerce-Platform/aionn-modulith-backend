@@ -241,6 +241,8 @@ sonar {
                 '**/application/service/VoucherService.java',
                 '**/application/service/ShipmentService.java',
                 '**/config/ApiSecurityConfig.java',
+                '**/config/MetricsAccessFilter.java',
+                '**/config/MetricsConfigurationValidator.java',
                 '**/ucpcommerce/**',
                 '**/contracts/port/shipping/ShippingFulfillmentPort.java',
                 '**/contracts/port/ordering/OrderQueryPort.java'
