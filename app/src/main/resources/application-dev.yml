@@ -4,10 +4,9 @@ spring:
       - classpath:db
       - classpath:db-demo
 
-aionn:
+internal:
   ucp:
-    rest-endpoint: "${UCP_REST_ENDPOINT:http://localhost:8080/ucp/v1}"
-    require-https: "${UCP_REQUIRE_HTTPS:false}"
+    token: dev-internal-token
 
 notification:
   push:

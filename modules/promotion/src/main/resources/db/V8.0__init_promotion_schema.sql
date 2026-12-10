@@ -37,7 +37,10 @@ CREATE TABLE vouchers (
     version         BIGINT      NOT NULL DEFAULT 0,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    min_order_value NUMERIC(18, 2),
+    active BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT fk_vouchers_campaign FOREIGN KEY (campaign_id) REFERENCES promotion_campaigns(campaign_id),
+    CONSTRAINT chk_vouchers_min_order CHECK (min_order_value IS NULL OR min_order_value >= 0),
     CONSTRAINT chk_vouchers_counts CHECK (used_count >= 0 AND reserved_count >= 0
                                           AND (used_count + reserved_count) <= usage_limit),
     CONSTRAINT chk_vouchers_type CHECK (type IN ('ORDER_DISCOUNT', 'FREE_SHIPPING')),
@@ -69,8 +72,6 @@ CREATE TABLE user_vouchers (
     CONSTRAINT fk_user_vouchers_voucher FOREIGN KEY (voucher_code) REFERENCES vouchers(voucher_code)
 );
 CREATE INDEX idx_user_vouchers_user                ON user_vouchers(user_id);
--- A null entitlement keeps the one-voucher-per-user-per-code rule; each
--- distinct key (one per late order) mints its own voucher.
 CREATE UNIQUE INDEX idx_user_vouchers_user_voucher
     ON user_vouchers(user_id, voucher_code, COALESCE(entitlement_key, ''));
 CREATE INDEX idx_user_vouchers_status_expires      ON user_vouchers(status, reserved_expires_at);
@@ -92,9 +93,6 @@ CREATE TABLE promotion_banners (
 CREATE INDEX idx_promotion_banners_active ON promotion_banners(active, display_order);
 
 CREATE SEQUENCE promotion_banner_display_order_seq;
-
--- FLASH SALE REGISTRATIONS — merchant signs a SKU into a FLASH_SALE
--- campaign; admin approves so the platform stays curated.
 
 CREATE TABLE flash_sale_registrations (
     registration_id   VARCHAR(50)  PRIMARY KEY,
@@ -162,15 +160,3 @@ INSERT INTO vouchers (
     'ORDER_DISCOUNT', 0, NOW(), NOW()
 )
 ON CONFLICT (voucher_code) DO NOTHING;
-
--- V8.1__add_voucher_min_order.sql
-ALTER TABLE vouchers
-    ADD COLUMN min_order_value NUMERIC(18, 2);
-
-ALTER TABLE vouchers
-    ADD CONSTRAINT chk_vouchers_min_order
-    CHECK (min_order_value IS NULL OR min_order_value >= 0);
-
--- V8.2__add_voucher_active.sql
-ALTER TABLE vouchers
-    ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE;

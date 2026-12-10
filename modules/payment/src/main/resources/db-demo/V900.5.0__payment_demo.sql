@@ -24375,7 +24375,6 @@ INSERT INTO payment_preferences (user_id, payment_type, payment_method_id, updat
 ('01KV05RTG396VJVNRN276GRD7R', 'VNPAY', NULL, NOW()),
 ('01KV05RTG4G7SZR4FF5M83ENDF', 'COD', NULL, NOW());
 
--- V900.5.1__payment_bulk_demo.sql
 -- Bulk demo payment data: preferences, payments, ledgers and merchant balances.
 
 INSERT INTO payment_preferences (user_id, payment_type, payment_method_id, updated_at) VALUES
@@ -132909,7 +132908,6 @@ WHERE created_at > TIMESTAMPTZ '2026-01-01 00:00:00+00';
 UPDATE merchant_balances
 SET created_at = TIMESTAMPTZ '2025-03-01 00:00:00+00';
 
--- Moved from app/V900.11.0__demo_admin_operations.sql
 WITH seeded AS (
     SELECT m.merchant_id,
            m.name,
@@ -132952,7 +132950,6 @@ SELECT 'PAY_DEMO_' || lpad(s.rn::text, 5, '0'),
   FROM seeded s
 ON CONFLICT (payout_id) DO NOTHING;
 
--- Moved from app/V900.11.2__demo_member_inventory_activity.sql
 WITH buyers AS (
     SELECT user_id,
            ROW_NUMBER() OVER (ORDER BY user_id) AS rn
@@ -132981,7 +132978,6 @@ SELECT 'PM_DEMO_' || lpad(((b.rn - 1) * 2 + c.card_no)::text, 5, '0'),
   CROSS JOIN cards c
 ON CONFLICT (method_id) DO NOTHING;
 
--- V900.5.2__cod_reconciliation_demo.sql
 -- Demo COD reconciliation rows so the admin reconciliation screen is not empty
 -- before carrier shipment events exist. Real shipments still create rows through
 -- CodReconciliationService; this seed only fills orders that do not have one.

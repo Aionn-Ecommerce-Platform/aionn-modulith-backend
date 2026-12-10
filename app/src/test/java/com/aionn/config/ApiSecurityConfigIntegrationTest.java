@@ -18,11 +18,6 @@ import com.aionn.identity.domain.model.IdentityUser;
 import com.aionn.identity.domain.valueobject.AuthSessionStatus;
 import com.aionn.identity.infrastructure.security.web.BearerAuthenticationFilter;
 import com.aionn.platform.infrastructure.outbox.OutboxDeadLetterService;
-import com.aionn.ucp.adapter.rest.controller.DiscoveryController;
-import com.aionn.ucp.adapter.rest.controller.UcpOrderController;
-import com.aionn.ucp.adapter.rest.support.UcpCallerResolver;
-import com.aionn.ucp.application.order.UcpOrderApplicationService;
-import com.aionn.ucp.infrastructure.schema.PinnedBusinessProfileValidator;
 import java.util.List;
 import java.util.Optional;
 
@@ -64,12 +59,6 @@ class ApiSecurityConfigIntegrationTest {
         @MockitoBean
         private OutboxDeadLetterService outboxDeadLetterService;
 
-        @MockitoBean
-        private UcpOrderApplicationService ucpOrderApplicationService;
-
-        @MockitoBean
-        private UcpCallerResolver ucpCallerResolver;
-
         @Test
         void unmatchedRequestRequiresAuthenticationAndReceivesSecurityHeaders() throws Exception {
                 mockMvc.perform(get("/test/ping"))
@@ -89,24 +78,6 @@ class ApiSecurityConfigIntegrationTest {
         void wsChatRouteIsPermittedWithoutAuthentication() throws Exception {
                 mockMvc.perform(get("/ws/chat/info"))
                                 .andExpect(status().isNotFound());
-        }
-
-        @Test
-        void ucpDiscoveryIsPublicButCommerceRoutesRemainProtected() throws Exception {
-                mockMvc.perform(get("/.well-known/ucp"))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.ucp.version").value("2026-08-25"))
-                                .andExpect(jsonPath("$.ucp.payment_handlers").isMap());
-                mockMvc.perform(get("/ucp/v1/carts/cart-1"))
-                                .andExpect(status().isForbidden());
-                mockMvc.perform(get("/ucp/v1/checkout-sessions/chk-1"))
-                                .andExpect(status().isForbidden());
-                mockMvc.perform(post("/ucp/v1/checkout-sessions"))
-                                .andExpect(status().isForbidden());
-                mockMvc.perform(get("/ucp/v1/orders/ord-1"))
-                                .andExpect(status().isForbidden());
-                mockMvc.perform(post("/.well-known/ucp"))
-                                .andExpect(status().isForbidden());
         }
 
         @Test
@@ -166,10 +137,7 @@ class ApiSecurityConfigIntegrationTest {
                         DataRedisAutoConfiguration.class
         })
         @Import({ ApiSecurityConfig.class,
-                        BearerAuthenticationFilter.class,
-                        DiscoveryController.class,
-                        UcpOrderController.class,
-                        PinnedBusinessProfileValidator.class })
+                        BearerAuthenticationFilter.class })
         static class TestApplication {
         }
 }

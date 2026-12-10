@@ -45,8 +45,7 @@ CREATE TABLE orders (
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at          TIMESTAMPTZ,
-    cancelled_at          TIMESTAMPTZ,
-    CONSTRAINT fk_orders_parent FOREIGN KEY (parent_order_id) REFERENCES orders(order_id)
+    cancelled_at          TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX uq_orders_order_sn         ON orders(order_sn);
 CREATE INDEX idx_orders_user                   ON orders(user_id);
@@ -64,6 +63,7 @@ CREATE TABLE order_items (
     variant_label  VARCHAR(255),
     warehouse_id   VARCHAR(50),
     reservation_id VARCHAR(50),
+    original_unit_price NUMERIC(18, 2),
     PRIMARY KEY (order_id, sku_id),
     CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
     CONSTRAINT chk_order_items_qty CHECK (qty > 0)
@@ -91,6 +91,7 @@ CREATE TABLE order_returns (
       refund_failure_reason VARCHAR(1000),
       next_refund_attempt_at TIMESTAMPTZ,
       updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    reason_type VARCHAR(30) NOT NULL DEFAULT 'OTHER',
     CONSTRAINT fk_order_returns_order FOREIGN KEY (order_id) REFERENCES orders(order_id)
 );
 CREATE INDEX idx_order_returns_order    ON order_returns(order_id);
@@ -145,16 +146,3 @@ CREATE TABLE order_placement_operations (
     PRIMARY KEY (user_id, idempotency_key),
     CONSTRAINT uq_order_placement_operation_order UNIQUE (order_id)
 );
-
--- V4.1__order_price_and_return_reason.sql
-ALTER TABLE order_items
-    ADD COLUMN original_unit_price NUMERIC(18, 2);
-
-ALTER TABLE order_returns
-    ADD COLUMN reason_type VARCHAR(30) NOT NULL DEFAULT 'OTHER';
-
--- V4.2__group_checkout_parent_order.sql
--- Multi-merchant checkout stores the group id in orders.parent_order_id. The
--- group itself is a virtual aggregate (there is no parent order row), so the
--- 1:1 self-reference constraint from the original schema must be removed.
-ALTER TABLE orders DROP CONSTRAINT IF EXISTS fk_orders_parent;

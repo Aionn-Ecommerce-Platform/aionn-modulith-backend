@@ -48526,7 +48526,6 @@ FROM product_variants pv
 JOIN products p ON p.product_id = pv.product_id
 WHERE oi.sku_id = pv.sku_id;
 
--- V900.4.1__ordering_bulk_demo.sql
 -- Bulk demo ordering data: orders, order items and sold counters.
 
 INSERT INTO orders (order_id, user_id, merchant_id, currency, total_amount, shipping_fee, payment_id, address_full_name, address_phone, address_line, address_ward_code, address_district_code, address_province_code, address_country_code, status, version, created_at, updated_at, completed_at, cancelled_at, payment_method_id, order_sn) VALUES
@@ -169009,10 +169008,7 @@ INSERT INTO product_sold_counters (product_id, sold_count, updated_at) VALUES
 ('01M9PR00000000000000002327', 16, NOW()),
 ('01M9PR00000000000000002328', 5, NOW());
 
-
-
 -- Align each demo order with the merchant that owns its items after catalog normalization.
-
 
 WITH order_merchants AS (
   SELECT oi.order_id,
@@ -169043,7 +169039,6 @@ SELECT COUNT(*) AS mismatched_orders
   ) om ON om.order_id = o.order_id AND om.rn = 1
  WHERE o.merchant_id <> om.merchant_id;
 
--- V900.4.2__order_demo_backfill.sql
 -- Older demo orders were created before purchase-time price snapshots existed.
 -- Backfill their original price from the product's current list price when it
 -- is higher than the paid price, so the demo still shows realistic discounts.
@@ -169076,7 +169071,6 @@ UPDATE order_returns
 SET reason_type = 'CHANGED_MIND'
 WHERE reason = 'Đổi ý, muốn hoàn trả hàng';
 
--- V900.4.5__ordering_demo_returns.sql
 -- Demo returns for completed orders. Seeded only when the database has no returns yet.
 WITH per_merchant AS (
     SELECT DISTINCT ON (o.merchant_id)
@@ -169182,7 +169176,6 @@ SELECT s.return_id, s.sku_id, s.qty, s.unit_price, s.qty * s.unit_price
   JOIN inserted_returns ir ON ir.return_id = s.return_id
 ON CONFLICT DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH picked AS (
     SELECT order_id, user_id,
            ROW_NUMBER() OVER (ORDER BY order_id) AS rn
@@ -169202,7 +169195,6 @@ SELECT p.user_id,
   FROM picked p
 ON CONFLICT (user_id, idempotency_key) DO NOTHING;
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 WITH picked AS (
     SELECT order_id, user_id,
            ROW_NUMBER() OVER (ORDER BY order_id) AS rn
@@ -169241,7 +169233,6 @@ SELECT 'TASK_DEMO_' || lpad(p.rn::text, 4, '0'),
   FROM picked p
 ON CONFLICT (task_id) DO NOTHING;
 
--- Moved from app/V900.11.4__demo_inventory_and_compensation_consistency.sql
 -- Demo compensation tasks should not be picked up immediately by the worker.
 UPDATE ordering_compensation_tasks
    SET next_attempt_at = NOW() + INTERVAL '30 days',
@@ -169249,7 +169240,6 @@ UPDATE ordering_compensation_tasks
  WHERE task_id LIKE 'TASK_DEMO_%'
    AND status = 'PENDING';
 
--- V4.3__backfill_pending_return_refund_amount.sql
 -- Pending return requests created before expected refunds were stored have no
 -- refund amount, so merchant/admin lists render an empty cell. Backfill the
 -- amount implied by the selected return items and the order currency.
@@ -169269,3 +169259,115 @@ WHERE r.return_id = totals.return_id
   AND r.refund_amount IS NULL
   AND r.status = 'REQUESTED'
   AND totals.refund_total > 0;
+
+-- Demo carts
+WITH buyers AS (
+    SELECT user_id,
+           ROW_NUMBER() OVER (ORDER BY user_id) AS rn
+      FROM user_roles
+     WHERE role = 'BUYER'
+     ORDER BY user_id
+     LIMIT 15
+)
+INSERT INTO carts (cart_id, user_id, voucher_code, version, created_at, updated_at)
+SELECT 'CART_DEMO_' || lpad(b.rn::text, 4, '0'),
+       b.user_id,
+       NULL,
+       0,
+       NOW() - make_interval(days => (b.rn % 10)::int),
+       NOW() - make_interval(hours => b.rn::int)
+  FROM buyers b
+ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO cart_items (cart_id, sku_id, qty)
+SELECT c.cart_id, v.sku_id, 1 + (v.pick % 3)
+  FROM carts c
+  JOIN users u ON u.user_id = c.user_id
+  CROSS JOIN LATERAL (
+      SELECT pv.sku_id,
+             ROW_NUMBER() OVER (ORDER BY md5(c.cart_id || pv.sku_id)) AS pick
+        FROM product_variants pv
+        JOIN products p ON p.product_id = pv.product_id
+       WHERE p.status = 'PUBLISHED'
+       ORDER BY md5(c.cart_id || pv.sku_id)
+       LIMIT 3
+  ) v
+ WHERE c.cart_id LIKE 'CART_DEMO_%'
+    OR u.email = 'buyer_001@example.test'
+ON CONFLICT (cart_id, sku_id) DO NOTHING;
+
+-- Attach a destination warehouse to demo returns
+UPDATE order_returns r
+   SET return_warehouse_id = (
+       SELECT w.warehouse_id
+         FROM warehouses w
+        WHERE w.merchant_id = r.merchant_id
+        ORDER BY w.priority_level ASC, w.created_at ASC
+        LIMIT 1
+   )
+ WHERE r.return_warehouse_id IS NULL;
+
+-- Demo inventory reservations
+WITH picked_inventory AS (
+    SELECT sku_id, warehouse_id,
+           ROW_NUMBER() OVER (ORDER BY md5(sku_id || warehouse_id)) AS rn
+      FROM inventory_items
+     WHERE available_qty > 0
+     ORDER BY md5(sku_id || warehouse_id)
+     LIMIT 20
+),
+picked_orders AS (
+    SELECT order_id,
+           ROW_NUMBER() OVER (ORDER BY order_id) AS rn
+      FROM orders
+     WHERE status = 'COMPLETED'
+     ORDER BY order_id
+     LIMIT 20
+)
+INSERT INTO stock_reservations
+    (reservation_id, sku_id, warehouse_id, order_id, qty, status,
+     reserved_at, expires_at, decided_at, version)
+SELECT 'RSV_DEMO_' || lpad(i.rn::text, 5, '0'),
+       i.sku_id,
+       i.warehouse_id,
+       o.order_id,
+       1 + (i.rn % 3),
+       CASE
+           WHEN i.rn <= 6 THEN 'RESERVED'
+           WHEN i.rn <= 11 THEN 'COMMITTED'
+           WHEN i.rn <= 16 THEN 'RELEASED'
+           ELSE 'FAILED'
+       END,
+       NOW() - make_interval(hours => (i.rn * 2)::int),
+       CASE WHEN i.rn <= 6 THEN NOW() + INTERVAL '1 hour' END,
+       CASE WHEN i.rn > 6 THEN NOW() - make_interval(hours => i.rn::int) END,
+       0
+  FROM picked_inventory i
+  JOIN picked_orders o ON o.rn = i.rn
+ON CONFLICT (reservation_id) DO NOTHING;
+
+-- Reserved units leave available stock
+WITH reserved AS (
+    SELECT sku_id, warehouse_id, SUM(qty)::int AS qty
+      FROM stock_reservations
+     WHERE reservation_id LIKE 'RSV_DEMO_%'
+       AND status = 'RESERVED'
+     GROUP BY sku_id, warehouse_id
+)
+UPDATE inventory_items AS i
+   SET available_qty = GREATEST(i.available_qty - r.qty, 0),
+       updated_at = NOW()
+  FROM reserved r
+ WHERE i.sku_id = r.sku_id
+   AND i.warehouse_id = r.warehouse_id;
+
+DELETE FROM carts c
+WHERE EXISTS (
+      SELECT 1 FROM user_roles r
+      WHERE r.user_id = c.user_id
+        AND r.role IN ('CS_ADMIN', 'SYSTEM_ADMIN')
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM user_roles b
+      WHERE b.user_id = c.user_id AND b.role = 'BUYER'
+  );

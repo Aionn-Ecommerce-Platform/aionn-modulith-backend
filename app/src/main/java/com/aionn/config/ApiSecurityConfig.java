@@ -26,8 +26,6 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.aionn.identity.infrastructure.security.web.BearerAuthenticationFilter;
-import com.aionn.ucp.adapter.rest.filter.UcpAgentAuthenticationFilter;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
@@ -40,15 +38,12 @@ public class ApiSecurityConfig {
 
         private final String allowedOrigins;
         private final BearerAuthenticationFilter bearerAuthenticationFilter;
-        private final ObjectProvider<UcpAgentAuthenticationFilter> ucpAgentAuthenticationFilter;
 
         public ApiSecurityConfig(
                         @Value("${SECURITY_CORS_ALLOWED_ORIGINS:}") String allowedOrigins,
-                        BearerAuthenticationFilter bearerAuthenticationFilter,
-                        ObjectProvider<UcpAgentAuthenticationFilter> ucpAgentAuthenticationFilter) {
+                        BearerAuthenticationFilter bearerAuthenticationFilter) {
                 this.allowedOrigins = allowedOrigins;
                 this.bearerAuthenticationFilter = bearerAuthenticationFilter;
-                this.ucpAgentAuthenticationFilter = ucpAgentAuthenticationFilter;
         }
 
         @Bean
@@ -85,11 +80,9 @@ public class ApiSecurityConfig {
                                                                 "/api/v1/kyc/webhooks/shufti",
                                                                 "/api/v1/payments/webhooks/**",
                                                                 "/api/v1/payments/vnpay/ipn",
-                                                                "/api/v1/shipping/webhooks/carrier",
-                                                                "/ucp/v1/catalog/**")
+                                                                "/api/v1/shipping/webhooks/carrier")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET,
-                                                                "/.well-known/ucp",
                                                                 "/api/v1/auth/csrf",
                                                                 "/api/v1/legal-documents",
                                                                 "/api/v1/legal-documents/**",
@@ -119,6 +112,12 @@ public class ApiSecurityConfig {
                                                                 "/actuator/health/**",
                                                                 "/actuator/info")
                                                 .permitAll()
+                                                .requestMatchers(
+                                                                "/actuator/prometheus",
+                                                                "/actuator/metrics",
+                                                                "/actuator/metrics/**")
+                                                .permitAll()
+                                                .requestMatchers("/internal/**").permitAll()
                                                 .requestMatchers("/actuator/**").denyAll()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(bearerAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
@@ -126,9 +125,6 @@ public class ApiSecurityConfig {
                                 .formLogin(AbstractHttpConfigurer::disable)
                                 .sessionManagement(session -> session
                                                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-
-                ucpAgentAuthenticationFilter.ifAvailable(
-                                filter -> http.addFilterAfter(filter, BearerAuthenticationFilter.class));
 
                 return http.build();
         }
@@ -153,9 +149,6 @@ public class ApiSecurityConfig {
                                 "Idempotency-Key",
                                 "X-Idempotency-Key",
                                 "X-Merchant-Id",
-                                "X-UCP-Api-Key",
-                                "UCP-Agent",
-                                "UCP-Version",
                                 "X-Forwarded-For",
                                 "X-XSRF-TOKEN",
                                 "Origin"));

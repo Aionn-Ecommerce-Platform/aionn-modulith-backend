@@ -730,7 +730,6 @@ VALUES
 ('01M3M8HH2WE019BD9DN96WXZEX', '01KV05RTC7NA4KZMMP8KXX7461', '01M74HBRN3E0DQCG3CNWMW5ARZ', 'VIEW', 1.00, '2026-09-28 15:01:10.864589+00', '2026-09-28 15:01:12.413633+00'),
 ('01M3M8VZ7Z6R6521MSPJW38SCB', '01KV05RTC7NA4KZMMP8KXX7461', '01M74HBS5QG9ZVVM13DR6A6XQD', 'VIEW', 1.00, '2026-09-28 15:06:54.309029+00', '2026-09-28 15:06:54.59178+00');
 
--- V900.7.1__recommendation_bulk_demo.sql
 -- Bulk demo recommendation data: interactions, item similarity and popularity.
 
 INSERT INTO recommendation_interactions (interaction_id, user_id, product_id, interaction_type, weight, occurred_at, created_at, category_ids, brand_id) VALUES
@@ -310813,7 +310812,6 @@ INSERT INTO recommendation_popularity (product_id, popularity_score, view_count,
 ('01M9PR00000000000000002327', 24, 4, 4, NOW()),
 ('01M9PR00000000000000002328', 30, 5, 5, NOW());
 
--- Moved from app/V900.11.3__demo_remaining_tables.sql
 INSERT INTO recommendation_erased_users (user_id, erased_at)
 SELECT u.user_id, NOW() - make_interval(days => (u.rn * 5)::int)
   FROM (

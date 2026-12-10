@@ -17,9 +17,10 @@ dependencies {
     implementation project(':modules:promotion')
     implementation project(':modules:recommendation')
     implementation project(':modules:chat')
-    implementation project(':modules:ucp')
+    implementation project(':modules:ucp-commerce-api')
 
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'org.springframework:spring-aop'
     implementation 'org.aspectj:aspectjweaver'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'

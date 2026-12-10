@@ -52,7 +52,6 @@ CREATE TABLE chat_user_blocks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_user_blocks_blocker ON chat_user_blocks(blocker_id);
--- Partial unique so unblock + re-block (active=false then active=true) is allowed.
 CREATE UNIQUE INDEX idx_user_blocks_active_pair
     ON chat_user_blocks(blocker_id, blocked_id) WHERE is_active = TRUE;
 
