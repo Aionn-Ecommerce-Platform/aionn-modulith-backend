@@ -32,6 +32,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -304,7 +307,7 @@ class NotificationDeliveryOrchestratorTest {
 
     @Test
     void retryPendingCountsOnlySuccessfulDeliveries() {
-        when(dispatchService.findRetryable(10)).thenReturn(List.of(
+        when(dispatchService.findRetryable(eq(10), anyList())).thenReturn(List.of(
                 pending("noti-1", NotificationChannel.EMAIL),
                 pending("noti-2", NotificationChannel.EMAIL)));
         when(recipientResolver.resolve("user-1", NotificationChannel.EMAIL)).thenReturn("a@b.c");
@@ -320,7 +323,7 @@ class NotificationDeliveryOrchestratorTest {
 
     @Test
     void retryPendingSurvivesUnexpectedFailurePerItem() {
-        when(dispatchService.findRetryable(10)).thenReturn(List.of(
+        when(dispatchService.findRetryable(eq(10), anyList())).thenReturn(List.of(
                 pending("noti-1", NotificationChannel.PUSH),
                 pending("noti-2", NotificationChannel.EMAIL)));
         when(recipientResolver.resolve(any(), any())).thenReturn("a@b.c");
@@ -332,9 +335,32 @@ class NotificationDeliveryOrchestratorTest {
 
     @Test
     void retryPendingReturnsZeroWhenNothingToRetry() {
-        when(dispatchService.findRetryable(10)).thenReturn(List.of());
+        when(dispatchService.findRetryable(eq(10), anyList())).thenReturn(List.of());
 
         assertThat(orchestrator().retryPending(10)).isZero();
+    }
+
+    @Test
+    void retryPendingAsksOnlyForEnabledChannels() {
+        when(channelPolicy.isEnabled(NotificationChannel.EMAIL)).thenReturn(false);
+        when(dispatchService.findRetryable(eq(10), anyList())).thenReturn(List.of());
+
+        orchestrator().retryPending(10);
+
+        ArgumentCaptor<List<NotificationChannel>> channels = ArgumentCaptor.forClass(List.class);
+        verify(dispatchService).findRetryable(eq(10), channels.capture());
+        assertThat(channels.getValue())
+                .doesNotContain(NotificationChannel.EMAIL)
+                .contains(NotificationChannel.IN_APP);
+    }
+
+    @Test
+    void retryPendingSkipsTheQueryWhenEveryChannelIsDisabled() {
+        when(channelPolicy.isEnabled(any())).thenReturn(false);
+
+        assertThat(orchestrator().retryPending(10)).isZero();
+
+        verify(dispatchService, never()).findRetryable(anyInt(), anyList());
     }
 
     @Test

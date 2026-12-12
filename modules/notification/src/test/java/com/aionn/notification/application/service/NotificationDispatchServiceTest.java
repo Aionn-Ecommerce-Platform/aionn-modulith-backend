@@ -461,9 +461,10 @@ class NotificationDispatchServiceTest {
 
     @Test
     void findRetryableDelegatesToRepository() {
-        when(notificationPersistencePort.findRetryable(50)).thenReturn(List.of(pending("noti-1")));
+        List<NotificationChannel> channels = List.of(NotificationChannel.EMAIL);
+        when(notificationPersistencePort.findRetryable(50, channels)).thenReturn(List.of(pending("noti-1")));
 
-        assertThat(service().findRetryable(50)).hasSize(1);
+        assertThat(service().findRetryable(50, channels)).hasSize(1);
     }
 
     @Test

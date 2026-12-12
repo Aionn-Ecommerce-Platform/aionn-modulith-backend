@@ -29,9 +29,11 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
     @Query("""
             SELECT n FROM NotificationEntity n
               WHERE n.status = 'PENDING' AND n.retryCount < :maxRetry
+                AND n.channel IN :channels
             ORDER BY n.createdAt ASC
             """)
-    List<NotificationEntity> findRetryable(@Param("maxRetry") int maxRetry, Pageable pageable);
+    List<NotificationEntity> findRetryable(@Param("maxRetry") int maxRetry,
+            @Param("channels") List<String> channels, Pageable pageable);
 
     long countByCampaignIdAndStatus(String campaignId, String status);
 

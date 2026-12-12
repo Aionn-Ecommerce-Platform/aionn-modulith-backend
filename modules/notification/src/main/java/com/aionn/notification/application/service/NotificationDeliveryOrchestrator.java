@@ -18,6 +18,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -121,8 +122,14 @@ public class NotificationDeliveryOrchestrator {
     }
 
     public int retryPending(int batchSize) {
+        List<NotificationChannel> enabledChannels = Arrays.stream(NotificationChannel.values())
+                .filter(channelPolicy::isEnabled)
+                .toList();
+        if (enabledChannels.isEmpty()) {
+            return 0;
+        }
         int succeeded = 0;
-        for (Notification pending : dispatchService.findRetryable(batchSize)) {
+        for (Notification pending : dispatchService.findRetryable(batchSize, enabledChannels)) {
             try {
                 if (deliver(pending, null).getStatus() == NotificationStatus.SENT) {
                     succeeded++;

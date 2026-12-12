@@ -223,8 +223,8 @@ public class NotificationDispatchService {
     }
 
     @Transactional(readOnly = true)
-    public List<Notification> findRetryable(int batchSize) {
-        return notificationPersistencePort.findRetryable(batchSize);
+    public List<Notification> findRetryable(int batchSize, List<NotificationChannel> channels) {
+        return notificationPersistencePort.findRetryable(batchSize, channels);
     }
 
     private Notification persistPending(NotificationTemplate template, String userId,
