@@ -59,6 +59,19 @@ class ProductionProviderConfigurationValidatorTest {
     }
 
     @Test
+    void allowsLoggingProvidersWhenNotificationChannelsAreDisabled() {
+        MockEnvironment environment = completeEnvironment()
+                .withProperty("notification.channels.email.enabled", "false")
+                .withProperty("notification.channels.sms.enabled", "false")
+                .withProperty("notification.channels.push.enabled", "false")
+                .withProperty("notification.email.provider", "logging")
+                .withProperty("notification.sms.provider", "logging")
+                .withProperty("notification.push.provider", "logging");
+
+        assertDoesNotThrow(() -> new ProductionProviderConfigurationValidator(environment).validate());
+    }
+
+    @Test
     void rejectsLocalBrowserAndSearchEndpoints() {
         MockEnvironment environment = completeEnvironment()
                 .withProperty("security.cors.allowed-origins", "http://localhost:3000")
