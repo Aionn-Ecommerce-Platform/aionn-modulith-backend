@@ -12,6 +12,9 @@ on:
       - "settings.gradle"
       - "gradle.properties"
       - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - ".dockerignore"
       - "Dockerfile"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
@@ -37,22 +40,22 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: arn:aws:iam::020272288314:role/aionn-staging-github-deploy
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Log in to Amazon ECR
         id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.0.1
 
       - name: Build and push image
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: sha-${{ github.sha }}-${{ github.run_number }}
+          IMAGE_TAG: sha-${{ github.sha }}-${{ github.run_number }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
@@ -109,7 +112,8 @@ jobs:
           # old container time to stop before treating an HTTP 200 as the new one.
           sleep 20
           for attempt in $(seq 1 120); do
-            CODE=$(curl -s -o /dev/null -w '%{http_code}' "${HEALTH_URL}" || true)
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+              --connect-timeout 5 --max-time 15 "${HEALTH_URL}" || true)
             echo "attempt ${attempt}: ${CODE}"
             if [ "${CODE}" = "200" ]; then
               exit 0
@@ -118,3 +122,18 @@ jobs:
           done
           echo "backend did not become ready in time" >&2
           exit 1
+
+      - name: Prune images left by earlier releases
+        if: success()
+        run: |
+          set -euo pipefail
+          PRUNE_ID=$(aws ssm send-command \
+            --instance-ids "${INSTANCE_ID}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Prune unused images after deploy" \
+            --parameters 'commands=["docker image prune -af"]' \
+            --query "Command.CommandId" \
+            --output text)
+          aws ssm wait command-executed \
+            --command-id "${PRUNE_ID}" \
+            --instance-id "${INSTANCE_ID}" || true
