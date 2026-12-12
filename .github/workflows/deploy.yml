@@ -52,6 +52,9 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.0.1
 
+      - name: Make the Gradle wrapper executable
+        run: chmod +x gradlew
+
       - name: Build and push image
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
