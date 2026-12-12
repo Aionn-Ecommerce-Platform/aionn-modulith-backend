@@ -22,6 +22,26 @@ output "runtime_secret_arn" {
   value = aws_secretsmanager_secret.runtime.arn
 }
 
+output "backend_image_parameter" {
+  description = "SSM parameter that holds the image deployed on the next restart."
+  value       = aws_ssm_parameter.backend_image.name
+}
+
+output "backend_instance_parameter" {
+  description = "SSM parameter that resolves the backend instance for deploys."
+  value       = aws_ssm_parameter.backend_instance_id.name
+}
+
+output "github_deploy_role_arn" {
+  description = "Role assumed by the backend GitHub Actions deploy workflow."
+  value       = aws_iam_role.github_deploy.arn
+}
+
+output "config_bucket" {
+  description = "Versioned bucket holding terraform tfvars snapshots."
+  value       = aws_s3_bucket.config.bucket
+}
+
 output "database_endpoint" {
   value     = aws_db_instance.postgres.endpoint
   sensitive = true

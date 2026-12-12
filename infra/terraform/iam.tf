@@ -31,6 +31,11 @@ data "aws_iam_policy_document" "application" {
   }
 
   statement {
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.backend_image.arn]
+  }
+
+  statement {
     actions = [
       "logs:CreateLogStream",
       "logs:DescribeLogStreams",

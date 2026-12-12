@@ -17,6 +17,12 @@ cat > /usr/local/bin/aionn-backend-run <<'SCRIPT'
 set -euo pipefail
 
 install -d -m 700 /opt/aionn
+IMAGE_URI="$(aws ssm get-parameter \
+  --region "${aws_region}" \
+  --name "${image_parameter}" \
+  --query Parameter.Value \
+  --output text)"
+
 aws secretsmanager get-secret-value \
   --region "${aws_region}" \
   --secret-id "${runtime_secret}" \
@@ -30,8 +36,8 @@ rm -f /opt/aionn/runtime.json
 chmod 600 /opt/aionn/runtime.env
 
 aws ecr get-login-password --region "${aws_region}" \
-  | docker login --username AWS --password-stdin "$(echo "${container_image}" | cut -d/ -f1)"
-docker pull "${container_image}"
+  | docker login --username AWS --password-stdin "$(echo "$${IMAGE_URI}" | cut -d/ -f1)"
+docker pull "$${IMAGE_URI}"
 docker rm -f aionn-backend 2>/dev/null || true
 
 exec docker run --rm \
@@ -44,7 +50,7 @@ exec docker run --rm \
   --log-opt awslogs-region="${aws_region}" \
   --log-opt awslogs-group="${log_group}" \
   --log-opt awslogs-stream=backend \
-  "${container_image}"
+  "$${IMAGE_URI}"
 SCRIPT
 chmod 700 /usr/local/bin/aionn-backend-run
 
