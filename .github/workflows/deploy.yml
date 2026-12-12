@@ -88,7 +88,7 @@ jobs:
           COMMAND_ID=$(aws ssm send-command \
             --instance-ids "${INSTANCE_ID}" \
             --document-name "AWS-RunShellScript" \
-            --comment "Deploy ${IMAGE_URI}" \
+            --comment "Deploy ${GITHUB_SHA::7}" \
             --parameters 'commands=["systemctl restart aionn-backend"]' \
             --query "Command.CommandId" \
             --output text)
