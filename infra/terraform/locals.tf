@@ -17,8 +17,6 @@ locals {
     REDIS_HOST                    = aws_elasticache_replication_group.redis.primary_endpoint_address
     REDIS_LOCAL_PORT              = "6379"
     SPRING_DATA_REDIS_SSL_ENABLED = "true"
-    SECURITY_CORS_ALLOWED_ORIGINS = var.allowed_cors_origins
-    CHAT_WS_ALLOWED_ORIGINS       = var.allowed_cors_origins
     CATALOG_SEARCH_PROVIDER       = "in-process"
     LOG_LEVEL                     = "INFO"
   }
