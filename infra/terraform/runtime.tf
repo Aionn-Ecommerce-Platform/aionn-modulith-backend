@@ -142,7 +142,7 @@ resource "aws_instance" "application" {
 
   user_data = templatefile("${path.module}/templates/ec2-user-data.sh.tftpl", {
     aws_region        = var.aws_region
-    container_image   = var.container_image
+    image_parameter   = aws_ssm_parameter.backend_image.name
     runtime_secret    = aws_secretsmanager_secret.runtime.arn
     log_group         = aws_cloudwatch_log_group.application.name
     environment_lines = join("\n", [for name, value in local.runtime_environment : "${name}=${value}"])
@@ -150,6 +150,8 @@ resource "aws_instance" "application" {
 
   depends_on = [
     aws_ecr_repository.backend,
+    aws_iam_role_policy.application,
+    aws_ssm_parameter.backend_image,
     aws_secretsmanager_secret_version.runtime
   ]
 
