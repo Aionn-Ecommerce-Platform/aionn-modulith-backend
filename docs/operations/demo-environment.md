@@ -145,8 +145,9 @@ aws rds create-db-snapshot --db-instance-identifier aionn-staging-postgres `
   --db-snapshot-identifier $name --region ap-southeast-1
 ```
 
-Snapshots are free to keep up to the account quota; running a restored instance
-costs the usual instance and storage price, so delete it when the demo ends.
+Manual snapshots count toward RDS backup storage and may incur a storage charge
+(a 20 GB snapshot is roughly $2/month). A restored instance also costs the usual
+instance and storage price, so delete it when the demo ends.
 
 ## Notes
 
