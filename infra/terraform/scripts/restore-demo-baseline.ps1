@@ -8,15 +8,24 @@ param(
 $ErrorActionPreference = "Stop"
 $env:AWS_PROFILE = $Profile
 
+function Invoke-Aws {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+    $output = & aws @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "aws $($Arguments -join ' ') failed with exit code $LASTEXITCODE"
+    }
+    return $output
+}
+
 $suffix = (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmm")
 $instanceId = "aionn-demo-reset-$suffix"
 
-$db = aws rds describe-db-instances --db-instance-identifier aionn-staging-postgres --region $Region --output json | ConvertFrom-Json
+$db = Invoke-Aws rds describe-db-instances --db-instance-identifier aionn-staging-postgres --region $Region --output json | ConvertFrom-Json
 $subnetGroup = $db.DBInstances[0].DBSubnetGroup.DBSubnetGroupName
 $securityGroup = $db.DBInstances[0].VpcSecurityGroups[0].VpcSecurityGroupId
 
 Write-Host "Restoring $SnapshotId into $instanceId ..."
-aws rds restore-db-instance-from-db-snapshot `
+Invoke-Aws rds restore-db-instance-from-db-snapshot `
     --db-instance-identifier $instanceId `
     --db-snapshot-identifier $SnapshotId `
     --db-instance-class db.t4g.micro `
@@ -26,9 +35,9 @@ aws rds restore-db-instance-from-db-snapshot `
     --no-multi-az `
     --region $Region | Out-Null
 
-aws rds wait db-instance-available --db-instance-identifier $instanceId --region $Region
+Invoke-Aws rds wait db-instance-available --db-instance-identifier $instanceId --region $Region
 
-$endpoint = aws rds describe-db-instances --db-instance-identifier $instanceId --region $Region --query "DBInstances[0].Endpoint.Address" --output text
+$endpoint = Invoke-Aws rds describe-db-instances --db-instance-identifier $instanceId --region $Region --query "DBInstances[0].Endpoint.Address" --output text
 
 Write-Host ""
 Write-Host "Restored instance : $instanceId"
@@ -41,4 +50,4 @@ Write-Host "  3. Restart aionn-backend through SSM"
 Write-Host ""
 Write-Host "After the demo:"
 Write-Host "  - Remove postgres_host_override, apply the secret target and restart again"
-Write-Host "  - aws rds delete-db-instance --db-instance-identifier $instanceId --skip-final-snapshot"
+Write-Host "  - aws rds delete-db-instance --db-instance-identifier $instanceId --skip-final-snapshot --region $Region"

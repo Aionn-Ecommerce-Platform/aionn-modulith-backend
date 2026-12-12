@@ -67,8 +67,8 @@ output "ucp_github_deploy_role_arn" {
 }
 
 output "ucp_health_url" {
-  description = "Public readiness endpoint served through the ALB."
-  value       = "https://api.tuantranpro.id.vn/ucp/actuator/health/readiness"
+  description = "Public UCP discovery endpoint served through the ALB."
+  value       = "https://api.tuantranpro.id.vn/.well-known/ucp"
 }
 
 output "database_endpoint" {

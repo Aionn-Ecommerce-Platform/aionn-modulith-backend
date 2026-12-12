@@ -1,3 +1,8 @@
+locals {
+  # HTTP-only staging has no HTTPS listener; production uses the TLS listener.
+  ucp_listener_arn = var.certificate_arn == null ? aws_lb_listener.http_forward[0].arn : aws_lb_listener.https[0].arn
+}
+
 resource "aws_ecr_repository" "ucp" {
   name                 = "aionn/ucp"
   image_tag_mutability = "IMMUTABLE"
@@ -69,17 +74,26 @@ resource "aws_iam_role" "ucp_application" {
   assume_role_policy = data.aws_iam_policy_document.ucp_ec2_assume.json
 }
 
-resource "aws_iam_role_policy_attachment" "ucp_ecr_read" {
-  role       = aws_iam_role.ucp_application.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
-}
-
 resource "aws_iam_role_policy_attachment" "ucp_ssm_core" {
   role       = aws_iam_role.ucp_application.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 data "aws_iam_policy_document" "ucp_application" {
+  statement {
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer"
+    ]
+    resources = [aws_ecr_repository.ucp.arn]
+  }
+
   statement {
     actions   = ["ssm:GetParameter"]
     resources = [aws_ssm_parameter.ucp_image.arn]
@@ -236,7 +250,7 @@ resource "aws_lb_target_group_attachment" "ucp" {
 }
 
 resource "aws_lb_listener_rule" "ucp_internal_events" {
-  listener_arn = aws_lb_listener.https[0].arn
+  listener_arn = local.ucp_listener_arn
   priority     = 5
 
   action {
@@ -252,7 +266,7 @@ resource "aws_lb_listener_rule" "ucp_internal_events" {
 }
 
 resource "aws_lb_listener_rule" "ucp_public" {
-  listener_arn = aws_lb_listener.https[0].arn
+  listener_arn = local.ucp_listener_arn
   priority     = 10
 
   action {

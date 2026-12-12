@@ -131,6 +131,11 @@ aws rds delete-db-instance --db-instance-identifier aionn-demo-reset-20261212235
 
 ## Refresh the baseline
 
+Only run this while `postgres_host_override` is unset **and** the backend runs on
+`aionn-staging-postgres`. If the override is active, snapshot the restored
+instance (or undo the override first) — otherwise the snapshot captures the old
+database instead of the one the demo wrote to.
+
 If the demo data is updated and you want a newer baseline:
 
 ```powershell
