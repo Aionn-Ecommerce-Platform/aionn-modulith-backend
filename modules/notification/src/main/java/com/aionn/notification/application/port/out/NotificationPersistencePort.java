@@ -1,6 +1,7 @@
 package com.aionn.notification.application.port.out;
 
 import com.aionn.notification.domain.model.Notification;
+import com.aionn.notification.domain.valueobject.NotificationChannel;
 import com.aionn.notification.application.dto.analytics.result.CampaignAnalyticsSummary;
 
 import java.util.List;
@@ -22,7 +23,7 @@ public interface NotificationPersistencePort {
 
     long countUnreadByUser(String userId);
 
-List<Notification> findRetryable(int limit);
+List<Notification> findRetryable(int limit, List<NotificationChannel> channels);
 
 long countByCampaignAndStatus(String campaignId, String status);
 

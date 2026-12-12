@@ -36,14 +36,16 @@ docker/*.local.env
 
 docs/later_check/
 
-# Terraform
+# Terraform local state and generated files
 **/.terraform/
 *.tfstate
 *.tfstate.*
-crash.log
-crash.*.log
+*.tfplan
 *.tfvars
 *.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
 override.tf
 override.tf.json
 *_override.tf

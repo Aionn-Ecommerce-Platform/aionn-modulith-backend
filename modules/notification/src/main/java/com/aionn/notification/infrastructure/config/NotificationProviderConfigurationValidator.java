@@ -1,5 +1,7 @@
 package com.aionn.notification.infrastructure.config;
 
+import com.aionn.notification.application.policy.NotificationChannelPolicy;
+import com.aionn.notification.domain.valueobject.NotificationChannel;
 import com.aionn.notification.infrastructure.config.properties.NotificationEmailProperties;
 import com.aionn.notification.infrastructure.config.properties.NotificationPushProperties;
 import com.aionn.notification.infrastructure.config.properties.NotificationSmsProperties;
@@ -25,6 +27,7 @@ public class NotificationProviderConfigurationValidator implements SmartInitiali
     private final NotificationEmailProperties emailProperties;
     private final NotificationSmsProperties smsProperties;
     private final NotificationPushProperties pushProperties;
+    private final NotificationChannelPolicy channelPolicy;
     private final Environment environment;
 
     @Override
@@ -35,6 +38,9 @@ public class NotificationProviderConfigurationValidator implements SmartInitiali
     }
 
     private void validateEmail() {
+        if (!channelPolicy.isEnabled(NotificationChannel.EMAIL)) {
+            return;
+        }
         String provider = emailProperties.provider();
         if ("logging".equalsIgnoreCase(provider)) {
             failOrWarn("notification.email.provider", provider,
@@ -52,6 +58,9 @@ public class NotificationProviderConfigurationValidator implements SmartInitiali
     }
 
     private void validateSms() {
+        if (!channelPolicy.isEnabled(NotificationChannel.SMS)) {
+            return;
+        }
         String provider = smsProperties.provider();
         if ("logging".equalsIgnoreCase(provider)) {
             failOrWarn("notification.sms.provider", provider,
@@ -72,6 +81,9 @@ public class NotificationProviderConfigurationValidator implements SmartInitiali
     }
 
     private void validatePush() {
+        if (!channelPolicy.isEnabled(NotificationChannel.PUSH)) {
+            return;
+        }
         if ("logging".equalsIgnoreCase(pushProperties.provider())) {
             failOrWarn("notification.push.provider", pushProperties.provider(),
                     "Configure a real push provider before deploying.");

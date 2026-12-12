@@ -3,6 +3,7 @@ package com.aionn.notification.infrastructure.persistence.adapter.notification;
 import com.aionn.notification.application.port.out.NotificationPersistencePort;
 import com.aionn.notification.application.dto.analytics.result.CampaignAnalyticsSummary;
 import com.aionn.notification.domain.model.Notification;
+import com.aionn.notification.domain.valueobject.NotificationChannel;
 import com.aionn.notification.infrastructure.persistence.entity.NotificationEntity;
 import com.aionn.notification.infrastructure.persistence.mapper.NotificationDomainMapper;
 import com.aionn.notification.infrastructure.persistence.repository.NotificationRepository;
@@ -67,8 +68,12 @@ public class NotificationPersistenceAdapter implements NotificationPersistencePo
     }
 
     @Override
-    public List<Notification> findRetryable(int limit) {
-        return jpa.findRetryable(Notification.MAX_RETRY,
+    public List<Notification> findRetryable(int limit, List<NotificationChannel> channels) {
+        if (channels == null || channels.isEmpty()) {
+            return List.of();
+        }
+        List<String> channelNames = channels.stream().map(Enum::name).toList();
+        return jpa.findRetryable(Notification.MAX_RETRY, channelNames,
                 PageRequest.of(0, Math.max(1, limit))).stream()
                 .map(mapper::toDomain)
                 .toList();

@@ -24,6 +24,16 @@ management:
       enabled: false
 
 notification:
+  channels:
+    email:
+      enabled: ${NOTIFICATION_EMAIL_ENABLED:true}
+    sms:
+      enabled: ${NOTIFICATION_SMS_ENABLED:true}
+    push:
+      enabled: ${NOTIFICATION_PUSH_ENABLED:true}
+    in-app:
+      enabled: ${NOTIFICATION_IN_APP_ENABLED:true}
+
   defaults:
     locale: ${NOTIFICATION_DEFAULT_LOCALE:vi-VN}
     english-locale: ${NOTIFICATION_ENGLISH_LOCALE:en-US}

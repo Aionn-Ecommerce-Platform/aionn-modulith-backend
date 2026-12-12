@@ -4,6 +4,7 @@ import com.aionn.notification.domain.valueobject.NotificationCategory;
 import java.util.Optional;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationChannelPolicy;
 import com.aionn.notification.application.policy.NotificationDefaultsPolicy;
 import com.aionn.notification.application.port.out.NotificationPersistencePort;
 import com.aionn.notification.application.port.out.NotificationRealtimePort;
@@ -48,6 +49,7 @@ public class NotificationDispatchService {
     private final NotificationDefaultsPolicy defaultsPolicy;
     private final NotificationPreferenceQueryPort notificationPreferenceQueryPort;
     private final Clock clock;
+    private final NotificationChannelPolicy channelPolicy;
 
     public List<Notification> prepareByEvent(NotificationCommands.SendByEvent command) {
         NotificationSubscription subscription = notificationSubscriptionPersistencePort.findByUserId(command.userId())
@@ -62,6 +64,10 @@ public class NotificationDispatchService {
         NotificationPreferenceSnapshot preferences = notificationPreferenceQueryPort.find(command.userId());
         List<Notification> prepared = new ArrayList<>();
         for (NotificationChannel channel : requested) {
+            if (!channelPolicy.isEnabled(channel)) {
+                log.debug("Skipping {} for user {} - channel disabled", channel, command.userId());
+                continue;
+            }
             if (!subscription.isEnabled(command.category(), channel)) {
                 log.debug("Skipping {} for user {} - subscription disabled", channel, command.userId());
                 continue;
@@ -98,6 +104,10 @@ public class NotificationDispatchService {
     }
 
     public Notification prepareDirect(NotificationCommands.SendDirectByEvent command) {
+        if (!channelPolicy.isEnabled(command.channel())) {
+            throw new NotificationException(NotificationErrorCode.CHANNEL_DISABLED,
+                    "Notification channel " + command.channel() + " is disabled");
+        }
         String locale = resolveLocale(command.locale());
         NotificationTemplate template = findTemplate(command.eventType(), command.channel(), locale)
                 .orElseThrow(() -> new NotificationException(
@@ -126,6 +136,10 @@ public class NotificationDispatchService {
         NotificationPreferenceSnapshot preferences = notificationPreferenceQueryPort.find(command.userId());
         List<Notification> prepared = new ArrayList<>();
         for (NotificationChannel channel : requested) {
+            if (!channelPolicy.isEnabled(channel)) {
+                log.debug("Skipping custom {} for user {} - channel disabled", channel, command.userId());
+                continue;
+            }
             if (!subscription.isEnabled(category, channel)) {
                 log.debug("Skipping custom {} for user {} - subscription disabled", channel, command.userId());
                 continue;
@@ -209,8 +223,8 @@ public class NotificationDispatchService {
     }
 
     @Transactional(readOnly = true)
-    public List<Notification> findRetryable(int batchSize) {
-        return notificationPersistencePort.findRetryable(batchSize);
+    public List<Notification> findRetryable(int batchSize, List<NotificationChannel> channels) {
+        return notificationPersistencePort.findRetryable(batchSize, channels);
     }
 
     private Notification persistPending(NotificationTemplate template, String userId,
