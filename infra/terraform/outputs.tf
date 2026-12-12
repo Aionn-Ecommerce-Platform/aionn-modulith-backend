@@ -42,6 +42,35 @@ output "config_bucket" {
   value       = aws_s3_bucket.config.bucket
 }
 
+output "ucp_ecr_repository_url" {
+  description = "ECR repository used by the UCP release pipeline."
+  value       = aws_ecr_repository.ucp.repository_url
+}
+
+output "ucp_image_parameter" {
+  description = "SSM parameter holding the UCP image deployed on the next restart."
+  value       = aws_ssm_parameter.ucp_image.name
+}
+
+output "ucp_instance_parameter" {
+  description = "SSM parameter that resolves the UCP instance for deploys."
+  value       = aws_ssm_parameter.ucp_instance_id.name
+}
+
+output "ucp_instance_id" {
+  value = aws_instance.ucp.id
+}
+
+output "ucp_github_deploy_role_arn" {
+  description = "Role assumed by the UCP GitHub Actions deploy workflow."
+  value       = aws_iam_role.ucp_github_deploy.arn
+}
+
+output "ucp_health_url" {
+  description = "Public UCP discovery endpoint served through the ALB."
+  value       = "https://api.tuantranpro.id.vn/.well-known/ucp"
+}
+
 output "database_endpoint" {
   value     = aws_db_instance.postgres.endpoint
   sensitive = true
