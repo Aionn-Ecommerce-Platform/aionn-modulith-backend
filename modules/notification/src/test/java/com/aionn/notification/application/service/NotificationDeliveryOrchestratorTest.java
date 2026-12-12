@@ -3,6 +3,7 @@ package com.aionn.notification.application.service;
 import org.mockito.Mockito;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationChannelPolicy;
 import com.aionn.notification.application.policy.NotificationRateLimitPolicy;
 import com.aionn.notification.application.port.out.ChannelSender;
 import com.aionn.notification.application.port.out.DeliveryAttemptPort;
@@ -54,6 +55,8 @@ class NotificationDeliveryOrchestratorTest {
     @Mock
     private NotificationRateLimitPolicy rateLimitPolicy;
     @Mock
+    private NotificationChannelPolicy channelPolicy;
+    @Mock
     private com.aionn.sharedkernel.application.port.RateLimiterPort rateLimiter;
     @Mock
     private ChannelSender emailSender;
@@ -64,11 +67,13 @@ class NotificationDeliveryOrchestratorTest {
             String id = invocation.getArgument(0);
             return new DeliveryAttemptPort.Attempt(id + ":attempt", DeliveryAttemptPort.Status.STARTED, true);
         });
+        when(channelPolicy.isEnabled(any())).thenReturn(true);
     }
 
     private NotificationDeliveryOrchestrator orchestrator(ChannelSender... senders) {
         return new NotificationDeliveryOrchestrator(dispatchService, recipientResolver,
-                metrics, deliveryAttemptPort, rateLimitPolicy, rateLimiter, List.of(senders));
+                metrics, deliveryAttemptPort, rateLimitPolicy, rateLimiter, channelPolicy,
+                List.of(senders));
     }
 
     private static Notification pending(String notiId, NotificationChannel channel) {
@@ -114,6 +119,23 @@ class NotificationDeliveryOrchestratorTest {
         assertThat(queued).hasSize(1);
         verify(emailSender, never()).send(any(ChannelSender.DeliveryRequest.class));
         verify(dispatchService, never()).recordSent(any());
+    }
+
+    @Test
+    void disabledChannelKeepsNotificationPendingWithoutAttemptOrProviderCall() {
+        when(emailSender.channel()).thenReturn(NotificationChannel.EMAIL);
+        when(channelPolicy.isEnabled(NotificationChannel.EMAIL)).thenReturn(false);
+        when(dispatchService.prepareByEvent(any()))
+                .thenReturn(List.of(pending("noti-disabled", NotificationChannel.EMAIL)));
+
+        List<Notification> delivered = orchestrator(emailSender).sendByEvent(byEvent());
+
+        assertThat(delivered).hasSize(1);
+        assertThat(delivered.get(0).getStatus()).isEqualTo(NotificationStatus.PENDING);
+        verify(deliveryAttemptPort, never()).begin(any(), any());
+        verify(emailSender, never()).send(any(ChannelSender.DeliveryRequest.class));
+        verify(dispatchService, never()).recordSent(any());
+        verify(dispatchService, never()).recordFailed(any());
     }
 
     @Test

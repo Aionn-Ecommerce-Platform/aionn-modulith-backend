@@ -1,6 +1,7 @@
 package com.aionn.notification.application.service;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationChannelPolicy;
 import com.aionn.notification.application.policy.NotificationRateLimitPolicy;
 import com.aionn.notification.application.port.out.ChannelSender;
 import com.aionn.notification.application.port.out.DeliveryAttemptPort;
@@ -34,18 +35,21 @@ public class NotificationDeliveryOrchestrator {
     private final DeliveryAttemptPort deliveryAttemptPort;
     private final NotificationRateLimitPolicy rateLimitPolicy;
     private final RateLimiterPort rateLimiter;
+    private final NotificationChannelPolicy channelPolicy;
     private final Map<NotificationChannel, ChannelSender> senderIndex;
 
     public NotificationDeliveryOrchestrator(NotificationDispatchService dispatchService,
             RecipientResolver recipientResolver, NotificationMetricsPort metrics,
             DeliveryAttemptPort deliveryAttemptPort, NotificationRateLimitPolicy rateLimitPolicy,
-            RateLimiterPort rateLimiter, List<ChannelSender> channelSenders) {
+            RateLimiterPort rateLimiter, NotificationChannelPolicy channelPolicy,
+            List<ChannelSender> channelSenders) {
         this.dispatchService = dispatchService;
         this.recipientResolver = recipientResolver;
         this.metrics = metrics;
         this.deliveryAttemptPort = deliveryAttemptPort;
         this.rateLimitPolicy = rateLimitPolicy;
         this.rateLimiter = rateLimiter;
+        this.channelPolicy = channelPolicy;
         EnumMap<NotificationChannel, ChannelSender> index = new EnumMap<>(NotificationChannel.class);
         for (ChannelSender candidate : channelSenders) {
             if (index.putIfAbsent(candidate.channel(), candidate) != null) {
@@ -132,6 +136,13 @@ public class NotificationDeliveryOrchestrator {
 
     private Notification deliver(Notification notification, String recipientOverride) {
         String channel = notification.getChannel().name();
+        if (!channelPolicy.isEnabled(notification.getChannel())) {
+            // Leave disabled-channel rows untouched so enabling the channel later
+            // resumes delivery without consuming attempts or retries.
+            log.debug("Notification {} on disabled channel {} remains pending",
+                    notification.getNotiId(), channel);
+            return notification;
+        }
         List<String> recipients;
         try {
             recipients = resolveRecipients(notification, recipientOverride);
