@@ -1,0 +1,120 @@
+name: Deploy Backend
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "modules/**"
+      - "shared/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+      - "gradle/**"
+      - "Dockerfile"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  ECR_REPOSITORY: aionn/backend
+  IMAGE_PARAMETER: /aionn-staging/backend-image
+  INSTANCE_PARAMETER: /aionn-staging/backend-instance-id
+  HEALTH_URL: https://api.tuantranpro.id.vn/actuator/health/readiness
+
+jobs:
+  deploy:
+    name: Build, publish and restart
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::020272288314:role/aionn-staging-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: sha-${{ github.sha }}-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+          echo "IMAGE_URI=${IMAGE_URI}" >> "$GITHUB_ENV"
+          docker build \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${IMAGE_URI}" .
+          docker push "${IMAGE_URI}"
+
+      - name: Point the release parameter at the new image
+        run: |
+          set -euo pipefail
+          aws ssm put-parameter \
+            --name "${IMAGE_PARAMETER}" \
+            --type String \
+            --value "${IMAGE_URI}" \
+            --overwrite
+
+      - name: Restart the backend service
+        run: |
+          set -euo pipefail
+          INSTANCE_ID=$(aws ssm get-parameter \
+            --name "${INSTANCE_PARAMETER}" \
+            --query Parameter.Value \
+            --output text)
+          echo "INSTANCE_ID=${INSTANCE_ID}" >> "$GITHUB_ENV"
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "${INSTANCE_ID}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy ${IMAGE_URI}" \
+            --parameters 'commands=["systemctl restart aionn-backend"]' \
+            --query "Command.CommandId" \
+            --output text)
+          echo "COMMAND_ID=${COMMAND_ID}" >> "$GITHUB_ENV"
+
+      - name: Wait for the restart command
+        run: |
+          set -euo pipefail
+          aws ssm wait command-executed \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${INSTANCE_ID}"
+          STATUS=$(aws ssm get-command-invocation \
+            --command-id "${COMMAND_ID}" \
+            --instance-id "${INSTANCE_ID}" \
+            --query Status \
+            --output text)
+          echo "restart status: ${STATUS}"
+          test "${STATUS}" = "Success"
+
+      - name: Wait for the new container to serve traffic
+        run: |
+          set -euo pipefail
+          # systemctl returns before the container finishes booting; give the
+          # old container time to stop before treating an HTTP 200 as the new one.
+          sleep 20
+          for attempt in $(seq 1 120); do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "${HEALTH_URL}" || true)
+            echo "attempt ${attempt}: ${CODE}"
+            if [ "${CODE}" = "200" ]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "backend did not become ready in time" >&2
+          exit 1
