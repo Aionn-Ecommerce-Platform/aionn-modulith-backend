@@ -1,5 +1,6 @@
 package com.aionn.notification.infrastructure.config;
 
+import com.aionn.notification.infrastructure.config.properties.NotificationChannelProperties;
 import com.aionn.notification.infrastructure.config.properties.NotificationDefaultsProperties;
 import com.aionn.notification.infrastructure.config.properties.NotificationEmailProperties;
 import com.aionn.notification.infrastructure.config.properties.NotificationPushProperties;
@@ -12,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties({
+        NotificationChannelProperties.class,
         NotificationDefaultsProperties.class,
         NotificationEmailProperties.class,
         NotificationSmsProperties.class,

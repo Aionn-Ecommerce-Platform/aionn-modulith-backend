@@ -49,9 +49,15 @@ public class ProductionProviderConfigurationValidator {
         require(errors, "GHN_API_TOKEN", "shipping.carrier.ghn.token");
         require(errors, "GHN_SHOP_ID", "shipping.carrier.ghn.shop-id");
         require(errors, "GHN_WEBHOOK_SECRET", "shipping.carrier.ghn.webhook-secret");
-        rejectLoggingProvider(errors, "notification.email.provider");
-        rejectLoggingProvider(errors, "notification.sms.provider");
-        rejectLoggingProvider(errors, "notification.push.provider");
+        if (channelEnabled("email")) {
+            rejectLoggingProvider(errors, "notification.email.provider");
+        }
+        if (channelEnabled("sms")) {
+            rejectLoggingProvider(errors, "notification.sms.provider");
+        }
+        if (channelEnabled("push")) {
+            rejectLoggingProvider(errors, "notification.push.provider");
+        }
 
         if (usesCloudinary()) {
             require(errors, "CLOUDINARY_CLOUD_NAME", "cloudinary.cloud-name");
@@ -103,6 +109,11 @@ public class ProductionProviderConfigurationValidator {
         if ("logging".equalsIgnoreCase(provider) || "noop".equalsIgnoreCase(provider)) {
             errors.add(key + " must use a real provider");
         }
+    }
+
+    private boolean channelEnabled(String channel) {
+        return environment.getProperty(
+                "notification.channels." + channel + ".enabled", Boolean.class, true);
     }
 
     private void rejectLocalhost(List<String> errors, String key) {

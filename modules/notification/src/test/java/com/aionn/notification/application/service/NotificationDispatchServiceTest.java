@@ -1,6 +1,7 @@
 package com.aionn.notification.application.service;
 
 import com.aionn.notification.application.dto.notification.command.NotificationCommands;
+import com.aionn.notification.application.policy.NotificationChannelPolicy;
 import com.aionn.notification.application.policy.NotificationDefaultsPolicy;
 import com.aionn.notification.application.port.out.NotificationPersistencePort;
 import com.aionn.notification.application.port.out.NotificationRealtimePort;
@@ -49,6 +50,7 @@ class NotificationDispatchServiceTest {
     private static final Instant NOW = Instant.parse("2026-07-01T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final String EVENT = "identity.password-changed";
+    private static final NotificationChannelPolicy ALL_CHANNELS = channel -> true;
 
     @Mock
     private NotificationPersistencePort notificationPersistencePort;
@@ -66,6 +68,10 @@ class NotificationDispatchServiceTest {
     private com.aionn.contracts.port.notification.NotificationPreferenceQueryPort notificationPreferenceQueryPort;
 
     private NotificationDispatchService service() {
+        return service(ALL_CHANNELS);
+    }
+
+    private NotificationDispatchService service(NotificationChannelPolicy channelPolicy) {
         when(defaultsPolicy.defaultLocale()).thenReturn("vi-VN");
         when(defaultsPolicy.englishLocale()).thenReturn("en-US");
         when(notificationPreferenceQueryPort.find(anyString()))
@@ -73,7 +79,7 @@ class NotificationDispatchServiceTest {
                         .NotificationPreferenceSnapshot.defaults());
         return new NotificationDispatchService(notificationPersistencePort, notificationTemplatePersistencePort,
                 notificationSubscriptionPersistencePort, realtimePort, eventPublisher, defaultsPolicy,
-                notificationPreferenceQueryPort, CLOCK);
+                notificationPreferenceQueryPort, CLOCK, channelPolicy);
     }
 
     private static NotificationTemplate template(NotificationChannel channel) {
@@ -267,6 +273,34 @@ class NotificationDispatchServiceTest {
 
         assertThat(prepared).isEmpty();
         verify(notificationPersistencePort, never()).save(any());
+    }
+
+    @Test
+    void prepareByEventSkipsChannelsDisabledGlobally() {
+        when(notificationSubscriptionPersistencePort.findByUserId("user-1"))
+                .thenReturn(Optional.of(NotificationSubscription.createDefault("user-1", CLOCK)));
+        when(notificationTemplatePersistencePort.findByEventChannelLocale(eq(EVENT), any(), anyString()))
+                .thenAnswer(invocation -> Optional.of(template(invocation.getArgument(1))));
+        echoSave();
+
+        NotificationChannelPolicy emailOnly = channel -> channel == NotificationChannel.EMAIL;
+        List<Notification> prepared = service(emailOnly).prepareByEvent(
+                byEvent(List.of(NotificationChannel.EMAIL, NotificationChannel.SMS)));
+
+        assertThat(prepared).hasSize(1);
+        assertThat(prepared.get(0).getChannel()).isEqualTo(NotificationChannel.EMAIL);
+    }
+
+    @Test
+    void prepareDirectRejectsGloballyDisabledChannel() {
+        NotificationChannelPolicy emailOnly = channel -> channel == NotificationChannel.EMAIL;
+        NotificationCommands.SendDirectByEvent command = new NotificationCommands.SendDirectByEvent(
+                "user-1", EVENT, NotificationCategory.SECURITY, NotificationChannel.SMS,
+                "0912345678", "vi-VN", null, Map.of());
+
+        assertThatThrownBy(() -> service(emailOnly).prepareDirect(command))
+                .isInstanceOf(NotificationException.class)
+                .hasMessageContaining("SMS");
     }
 
     @Test

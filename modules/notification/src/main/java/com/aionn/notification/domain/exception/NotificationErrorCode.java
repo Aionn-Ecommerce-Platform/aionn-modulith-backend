@@ -19,6 +19,7 @@ public enum NotificationErrorCode {
 
     PROVIDER_NOT_FOUND("NTF_301", "Notification provider not found"),
     PROVIDER_NOT_ACTIVE("NTF_302", "Notification provider is not active"),
+    CHANNEL_DISABLED("NTF_303", "Notification channel is disabled"),
 
     DEVICE_TOKEN_NOT_FOUND("NTF_401", "Device token not found"),
     RECIPIENT_NOT_FOUND("NTF_402", "Notification recipient not found"),
