@@ -1,6 +1,9 @@
 resource "aws_sns_topic" "alarms" {
-  name              = "${local.name}-alarms"
-  kms_master_key_id = "alias/aws/sns"
+  name = "${local.name}-alarms"
+  # CloudWatch alarm actions cannot publish to a topic encrypted with the
+  # AWS-managed alias/aws/sns key because its policy cannot be edited. This
+  # topic only carries alarm metadata, so it stays unencrypted; use a
+  # customer-managed KMS key instead if alarm payloads ever need encryption.
 }
 
 resource "aws_sns_topic_subscription" "email" {
