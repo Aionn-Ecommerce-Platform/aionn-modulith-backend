@@ -147,11 +147,10 @@ data "aws_iam_policy_document" "github_deploy" {
   }
 
   statement {
-    sid     = "ReadCommandResult"
-    actions = ["ssm:GetCommandInvocation"]
-    resources = [
-      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:*"
-    ]
+    sid = "ReadCommandResult"
+    # GetCommandInvocation does not support resource-level permissions.
+    actions   = ["ssm:GetCommandInvocation"]
+    resources = ["*"]
   }
 }
 
