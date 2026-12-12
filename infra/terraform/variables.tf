@@ -54,6 +54,31 @@ variable "ec2_instance_type" {
   }
 }
 
+variable "postgres_host_override" {
+  description = "Optional PostgreSQL host. Point the backend at a restored demo baseline without replacing EC2."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "ucp_instance_type" {
+  description = "EC2 instance type used by the standalone UCP adapter."
+  type        = string
+  default     = "t3.micro"
+
+  validation {
+    condition     = contains(["t3.micro", "t3.small"], var.ucp_instance_type)
+    error_message = "Use t3.micro or t3.small for the UCP adapter."
+  }
+}
+
+variable "ucp_container_image" {
+  description = "Initial UCP image; releases update the SSM parameter afterwards."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
 variable "ec2_root_volume_size" {
   description = "EC2 gp3 root volume size in GiB."
   type        = number

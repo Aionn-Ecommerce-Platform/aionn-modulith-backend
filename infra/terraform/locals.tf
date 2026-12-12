@@ -14,10 +14,6 @@ locals {
     SPRING_PROFILES_ACTIVE        = "prod"
     SERVER_PORT                   = "8080"
     FLYWAY_ENABLED                = "true"
-    POSTGRES_HOST                 = aws_db_instance.postgres.address
-    POSTGRES_LOCAL_PORT           = tostring(aws_db_instance.postgres.port)
-    POSTGRES_DB                   = aws_db_instance.postgres.db_name
-    POSTGRES_USER                 = aws_db_instance.postgres.username
     REDIS_HOST                    = aws_elasticache_replication_group.redis.primary_endpoint_address
     REDIS_LOCAL_PORT              = "6379"
     SPRING_DATA_REDIS_SSL_ENABLED = "true"
