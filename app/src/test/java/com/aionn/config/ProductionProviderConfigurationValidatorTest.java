@@ -59,6 +59,18 @@ class ProductionProviderConfigurationValidatorTest {
     }
 
     @Test
+    void allowsLocalOriginsWhenTheDemoFlagIsEnabled() {
+        MockEnvironment environment = completeEnvironment()
+                .withProperty("security.cors.allowed-origins", "http://localhost:3000")
+                .withProperty("chat.websocket.allowed-origins", "http://localhost:3000");
+        ProductionProviderConfigurationValidator validator =
+                new ProductionProviderConfigurationValidator(environment);
+        org.springframework.test.util.ReflectionTestUtils.setField(validator, "allowLocalOrigins", true);
+
+        assertDoesNotThrow(validator::validate);
+    }
+
+    @Test
     void allowsLoggingProvidersWhenNotificationChannelsAreDisabled() {
         MockEnvironment environment = completeEnvironment()
                 .withProperty("notification.channels.email.enabled", "false")

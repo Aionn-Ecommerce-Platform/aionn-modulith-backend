@@ -1,6 +1,7 @@
 package com.aionn.config;
 
 import com.aionn.identity.application.policy.TokenConstants;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -14,6 +15,14 @@ import java.util.List;
 public class ProductionProviderConfigurationValidator {
 
     private final Environment environment;
+
+    /**
+     * Shared demo environments also serve the storefront from localhost while
+     * developers test the deployed API, so local origins are allowed only when
+     * this explicit opt-in is set.
+     */
+    @Value("${aionn.demo.allow-local-origins:false}")
+    private boolean allowLocalOrigins;
 
     public ProductionProviderConfigurationValidator(Environment environment) {
         this.environment = environment;
@@ -68,9 +77,13 @@ public class ProductionProviderConfigurationValidator {
         rejectLocalhost(errors, "payment.invoice.base-url");
         rejectLocalhost(errors, "payment.provider.vnpay.return-url");
         rejectLocalhost(errors, "payment.provider.vnpay.frontend-return-url");
-        rejectLocalhost(errors, "chat.websocket.allowed-origins");
+        if (!allowLocalOrigins) {
+            rejectLocalhost(errors, "chat.websocket.allowed-origins");
+        }
         require(errors, "SECURITY_CORS_ALLOWED_ORIGINS", "security.cors.allowed-origins");
-        rejectLocalhost(errors, "security.cors.allowed-origins");
+        if (!allowLocalOrigins) {
+            rejectLocalhost(errors, "security.cors.allowed-origins");
+        }
 
         if ("opensearch".equalsIgnoreCase(environment.getProperty("catalog.search.provider", "opensearch"))) {
             require(errors, "CATALOG_SEARCH_OPENSEARCH_HOST", "catalog.search.opensearch.host");
