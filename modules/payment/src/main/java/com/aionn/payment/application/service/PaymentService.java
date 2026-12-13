@@ -223,6 +223,13 @@ public class PaymentService {
                 || current.getStatus().isTerminal()) {
             return current;
         }
+        boolean stopped = providerRouter.route(current.getGateway())
+                .cancel(current.getTransactionNo());
+        if (!stopped) {
+            // The provider may still capture (already succeeded or not cancellable).
+            // Leave the payment pending and let reconciliation/webhooks decide.
+            return current;
+        }
         String failureReason = reason == null || reason.isBlank()
                 ? "Customer did not complete the payment authentication"
                 : reason;

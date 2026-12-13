@@ -733,6 +733,7 @@ class PaymentServiceTest {
                                 .thenReturn(new PaymentProviderClient.ProviderStatus(
                                                 "requires_action", new BigDecimal("100"), "VND",
                                                 "pi_cancel", null, null));
+                when(providerClient.cancel("pi_cancel")).thenReturn(true);
 
                 Payment result = service.cancel("p-cancel", "u1", "closed 3ds modal");
 
@@ -740,5 +741,26 @@ class PaymentServiceTest {
                 assertThat(result.getErrorCode()).isEqualTo("PAYMENT_ABANDONED");
                 verify(integrationEventPublisher).publishPaymentFailed(
                                 "p-cancel", "o-cancel", "PAYMENT_ABANDONED", "closed 3ds modal");
+        }
+
+        @Test
+        void cancelLeavesPaymentPendingWhenProviderCannotStopTheCapture() {
+                Payment payment = Payment.initiate("p-cancel-2", "o-cancel-2", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-cancel-2", fixedInstant);
+                payment.recordTransactionNo("pi_cancel_2", fixedInstant);
+                when(paymentPersistencePort.findById("p-cancel-2")).thenReturn(Optional.of(payment));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.fetchStatus("pi_cancel_2"))
+                                .thenReturn(new PaymentProviderClient.ProviderStatus(
+                                                "requires_action", new BigDecimal("100"), "VND",
+                                                "pi_cancel_2", null, null));
+                when(providerClient.cancel("pi_cancel_2")).thenReturn(false);
+
+                Payment result = service.cancel("p-cancel-2", "u1", "closed 3ds modal");
+
+                assertThat(result.getStatus()).isNotEqualTo(PaymentStatus.FAILED);
+                verify(integrationEventPublisher, never()).publishPaymentFailed(
+                                any(), any(), any(), any());
         }
 }

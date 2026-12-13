@@ -185,6 +185,31 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
     }
 
     @Override
+    public boolean cancel(String transactionNo) {
+        if (transactionNo == null || transactionNo.isBlank()) {
+            return true;
+        }
+        try {
+            PaymentIntent intent = PaymentIntent.retrieve(transactionNo,
+                    RequestOptions.builder().setApiKey(properties.apiKey()).build());
+            String status = intent.getStatus();
+            if ("succeeded".equals(status)) {
+                return false;
+            }
+            if ("canceled".equals(status)) {
+                return true;
+            }
+            PaymentIntent canceled = intent.cancel(
+                    RequestOptions.builder().setApiKey(properties.apiKey()).build());
+            return canceled != null && "canceled".equals(canceled.getStatus());
+        } catch (StripeException ex) {
+            log.warn("Stripe cancel failed for {}: {}", transactionNo, ex.getMessage());
+            throw new PaymentException(PaymentErrorCode.PAYMENT_GATEWAY_ERROR,
+                    "Stripe cancel failed: " + ex.getMessage());
+        }
+    }
+
+    @Override
     public PaymentProviderClient.Refund refund(RefundRequest request) {
         if (request.transactionNo() == null || request.transactionNo().isBlank()) {
             return new PaymentProviderClient.Refund(false, null,

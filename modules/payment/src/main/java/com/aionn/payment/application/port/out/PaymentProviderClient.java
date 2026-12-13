@@ -61,6 +61,14 @@ public interface PaymentProviderClient {
                 return null;
         }
 
+        /**
+         * Stops an in-flight authorization so a later completion cannot capture.
+         * Returns {@code true} when the provider confirms it is no longer payable.
+         */
+        default boolean cancel(String transactionNo) {
+                return false;
+        }
+
         record RefundRequest(
                         String paymentId,
                         String transactionNo,
