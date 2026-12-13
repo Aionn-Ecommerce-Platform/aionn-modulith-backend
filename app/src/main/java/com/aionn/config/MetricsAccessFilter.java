@@ -4,7 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -16,12 +16,12 @@ import java.security.MessageDigest;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
+@RequiredArgsConstructor
 public class MetricsAccessFilter extends OncePerRequestFilter {
 
     private static final String HEADER = "X-Metrics-Token";
 
-    @Value("${metrics.scrape-token:}")
-    private String expectedToken;
+    private final MetricsProperties metricsProperties;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -34,6 +34,7 @@ public class MetricsAccessFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
+        String expectedToken = metricsProperties.scrapeToken();
         String actual = request.getHeader(HEADER);
         if (expectedToken == null || expectedToken.isBlank() || actual == null
                 || !MessageDigest.isEqual(expectedToken.getBytes(StandardCharsets.UTF_8),

@@ -4,9 +4,9 @@ import com.aionn.identity.application.port.out.security.PasswordHasherPort;
 import com.aionn.identity.application.port.out.user.UserPersistencePort;
 import com.aionn.identity.domain.model.IdentityUser;
 import com.aionn.identity.domain.valueobject.UserRole;
+import com.aionn.identity.infrastructure.config.properties.BootstrapAdminProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -30,11 +30,10 @@ class AdminBootstrapInitializerTest {
         when(users.findByIdentity("admin@example.test")).thenReturn(Optional.empty());
         when(users.findByIdentity("sys_admin")).thenReturn(Optional.empty());
 
-        AdminBootstrapInitializer initializer = new AdminBootstrapInitializer(users, hasher, CLOCK);
-        ReflectionTestUtils.setField(initializer, "email", "admin@example.test");
-        ReflectionTestUtils.setField(initializer, "password", "secret-password");
-        ReflectionTestUtils.setField(initializer, "username", "sys_admin");
-        ReflectionTestUtils.setField(initializer, "displayName", "System Administrator");
+        AdminBootstrapInitializer initializer = new AdminBootstrapInitializer(users, hasher,
+                new BootstrapAdminProperties("admin@example.test", "secret-password",
+                        "sys_admin", "System Administrator"),
+                CLOCK);
 
         initializer.run(null);
 
@@ -56,11 +55,10 @@ class AdminBootstrapInitializerTest {
         existing.updatePasswordHash("existing-hash");
         when(users.findByIdentity("admin@example.test")).thenReturn(Optional.of(existing));
 
-        AdminBootstrapInitializer initializer = new AdminBootstrapInitializer(users, hasher, CLOCK);
-        ReflectionTestUtils.setField(initializer, "email", "admin@example.test");
-        ReflectionTestUtils.setField(initializer, "password", "secret-password");
-        ReflectionTestUtils.setField(initializer, "username", "sys_admin");
-        ReflectionTestUtils.setField(initializer, "displayName", "System Administrator");
+        AdminBootstrapInitializer initializer = new AdminBootstrapInitializer(users, hasher,
+                new BootstrapAdminProperties("admin@example.test", "secret-password",
+                        "sys_admin", "System Administrator"),
+                CLOCK);
 
         initializer.run(null);
 

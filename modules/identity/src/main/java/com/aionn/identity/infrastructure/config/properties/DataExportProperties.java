@@ -11,5 +11,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties(prefix = "identity.data-export")
 public record DataExportProperties(
+        @DefaultValue("5000") int delayMs,
         @DefaultValue("10") int batchSize) {
 }

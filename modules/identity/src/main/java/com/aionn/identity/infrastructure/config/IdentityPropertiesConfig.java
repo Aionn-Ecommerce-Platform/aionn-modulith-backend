@@ -6,6 +6,7 @@ import com.aionn.identity.infrastructure.config.properties.AgentProperties;
 import com.aionn.identity.infrastructure.config.properties.AuthCookieProperties;
 import com.aionn.identity.infrastructure.config.properties.AuthProperties;
 import com.aionn.identity.infrastructure.config.properties.AuthSessionProperties;
+import com.aionn.identity.infrastructure.config.properties.BootstrapAdminProperties;
 import com.aionn.identity.infrastructure.config.properties.CloudinaryProperties;
 import com.aionn.identity.infrastructure.config.properties.ConsentProperties;
 import com.aionn.identity.infrastructure.config.properties.DataExportProperties;
@@ -27,6 +28,7 @@ import org.springframework.context.annotation.Configuration;
                 AuthCookieProperties.class,
                 AuthProperties.class,
                 AuthSessionProperties.class,
+                BootstrapAdminProperties.class,
                 CloudinaryProperties.class,
                 ConsentProperties.class,
                 DataExportProperties.class,
