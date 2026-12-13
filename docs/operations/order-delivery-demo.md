@@ -76,7 +76,9 @@ Gửi 2 webhook:
 1. `PICKED_UP` → đơn chuyển `SHIPPED`.
 2. `DELIVERED` → đơn chuyển `COMPLETED`.
 
-Body giống trên, chỉ đổi `"type": "PICKED_UP"` rồi `"type": "DELIVERED"`.
+Body giống trên, nhưng dùng `X-Event-Id` khác nhau cho từng trạng thái
+(ví dụ `demo-picked-up-{orderId}` rồi `demo-delivered-{orderId}`), nếu không
+webhook thứ hai sẽ bị coi là trùng và bị bỏ qua.
 
 ## 5. Giao thất bại / hoàn hàng
 

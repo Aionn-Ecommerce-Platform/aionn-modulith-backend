@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,7 +35,10 @@ class JdbcCompensationTaskAdapterTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(sql.capture(), eq("task-1"), eq("RESERVATION_RELEASE"), eq("res-1"),
-                eq("user-1"), eq("order-1"), eq("aborted"));
+                eq("user-1"), eq("order-1"), eq("aborted"), isNull(), isNull());
+        assertThat(sql.getValue())
+                .contains("amount")
+                .contains("currency");
         assertThat(sql.getValue())
                 .contains("INSERT INTO ordering_compensation_tasks")
                 .contains("ON CONFLICT (task_id) DO UPDATE")

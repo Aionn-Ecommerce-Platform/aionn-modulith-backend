@@ -993,7 +993,8 @@ public class OrderService {
     private void refund(RefundRequest request) {
         enqueueCompensation(new CompensationTaskPort.Task(
                 request.taskId(), CompensationTaskPort.Type.REFUND, request.paymentId(),
-                request.userId(), request.orderId(), request.reason(), 0));
+                request.userId(), request.orderId(), request.reason(), 0,
+                request.amount(), request.currency()));
         try {
             paymentGateway.refund(request.paymentId(), request.amount(), request.currency(),
                     request.reason(), request.idempotencyKey());
@@ -1382,7 +1383,7 @@ public class OrderService {
         String idempotencyKey = "order:" + order.getOrderId() + ":refund:" + paymentId;
         enqueueCompensation(new CompensationTaskPort.Task(
                 taskId, CompensationTaskPort.Type.REFUND, paymentId,
-                order.getUserId(), order.getOrderId(), reason, 0));
+                order.getUserId(), order.getOrderId(), reason, 0, amount, currency));
         try {
             paymentGateway.refund(paymentId, amount, currency, reason, idempotencyKey);
             completeCompensation(taskId);

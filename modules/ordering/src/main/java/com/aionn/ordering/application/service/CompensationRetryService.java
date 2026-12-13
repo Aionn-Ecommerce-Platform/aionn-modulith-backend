@@ -8,6 +8,7 @@ import com.aionn.ordering.application.port.out.VoucherGateway;
 import com.aionn.ordering.application.policy.CompensationRetryPolicy;
 import com.aionn.contracts.port.promotion.FlashSaleQueryPort;
 import com.aionn.sharedkernel.util.RetryBackoff;
+import java.math.BigDecimal;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,8 +43,14 @@ public class CompensationRetryService {
                 case REFUND -> {
                     var order = orderPersistencePort.findById(task.orderId()).orElseThrow();
                     if (task.resourceId() != null) {
-                        paymentGateway.refund(task.resourceId(), order.getTotalAmount().amount(),
-                                order.getCurrency(), task.reason(),
+                        BigDecimal amount = task.amount() != null
+                                ? task.amount()
+                                : order.getTotalAmount().amount();
+                        String currency = task.currency() != null
+                                ? task.currency()
+                                : order.getCurrency();
+                        paymentGateway.refund(task.resourceId(), amount,
+                                currency, task.reason(),
                                 "order:" + order.getOrderId() + ":refund:" + task.resourceId());
                     }
                 }

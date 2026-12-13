@@ -93,7 +93,7 @@ public class PaymentController {
     public ResponseEntity<ApiResponse<PaymentResponse>> cancel(
             @CurrentUserId String userId,
             @PathVariable String paymentId,
-            @RequestBody(required = false) CancelPaymentRequest request) {
+            @RequestBody(required = false) @Valid CancelPaymentRequest request) {
         String reason = request == null ? null : request.reason();
         return ResponseEntity.ok(ApiResponse.success(
                 paymentDtoMapper.toResponse(cancelPaymentInputPort.execute(paymentId, userId, reason)),

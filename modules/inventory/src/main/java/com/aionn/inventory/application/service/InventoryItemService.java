@@ -15,6 +15,7 @@ import com.aionn.inventory.domain.exception.InventoryException;
 import com.aionn.inventory.domain.model.InventoryItem;
 import com.aionn.inventory.domain.model.StockAdjustment;
 import com.aionn.inventory.domain.model.Warehouse;
+import com.aionn.inventory.domain.valueobject.AdjustmentType;
 import com.aionn.inventory.domain.valueobject.InventoryItemKey;
 import com.aionn.inventory.application.dto.common.PageResult;
 import com.aionn.sharedkernel.application.port.EventPublisher;
@@ -101,6 +102,26 @@ public class InventoryItemService {
         stockAdjustmentPersistencePort.save(adjustment);
         eventPublisher.publish(adjustment.pullEvents());
 
+        eventPublisher.publish(item.pullEvents());
+        return saved;
+    }
+
+    /**
+     * Restock goods returned to a warehouse. The destination may not have a row
+     * for the SKU yet, so create and lock it before increasing the quantity.
+     */
+    public InventoryItem restockReturned(String ownerId, String skuId, String warehouseId,
+            int qty, String reason) {
+        ownerContext(ownerId, warehouseId);
+        InventoryItem item = inventoryItemPersistencePort.createIfAbsentAndLock(
+                new InventoryItemKey(skuId, warehouseId), clock.instant());
+        item.adjust(Math.abs(qty), AdjustmentType.MANUAL_INCREASE, reason, clock);
+        item.emitBreachIfApplicable(clock);
+        InventoryItem saved = inventoryItemPersistencePort.save(item);
+        StockAdjustment adjustment = StockAdjustment.manual(IdGenerator.ulid(), skuId, warehouseId,
+                Math.abs(qty), AdjustmentType.MANUAL_INCREASE, reason, clock);
+        stockAdjustmentPersistencePort.save(adjustment);
+        eventPublisher.publish(adjustment.pullEvents());
         eventPublisher.publish(item.pullEvents());
         return saved;
     }

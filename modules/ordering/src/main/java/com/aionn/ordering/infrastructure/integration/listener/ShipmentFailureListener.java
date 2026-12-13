@@ -30,6 +30,7 @@ public class ShipmentFailureListener {
             } catch (RuntimeException ex) {
                 log.error("Could not cancel/refund order {} after final delivery failure",
                         event.orderId(), ex);
+                throw ex;
             }
         }
     }
@@ -42,6 +43,7 @@ public class ShipmentFailureListener {
             orderService.handleCarrierReturn(event.orderId(), event.shipmentId(), event.reason());
         } catch (RuntimeException ex) {
             log.error("Could not cancel/refund order {} after carrier return", event.orderId(), ex);
+            throw ex;
         }
     }
 

@@ -179,8 +179,8 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
                     null);
         } catch (StripeException ex) {
             log.warn("Stripe status lookup failed for {}: {}", transactionNo, ex.getMessage());
-            return new PaymentProviderClient.ProviderStatus(
-                    "error", null, null, transactionNo, "STRIPE_ERROR", ex.getMessage());
+            throw new PaymentException(PaymentErrorCode.PAYMENT_GATEWAY_ERROR,
+                    "Stripe status lookup failed: " + ex.getMessage());
         }
     }
 

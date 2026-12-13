@@ -167,9 +167,6 @@ public class Merchant extends AggregateRoot {
      */
     public List<String> missingOnboardingFields() {
         List<String> missing = new ArrayList<>();
-        if (isBlank(pickupAddress)) {
-            missing.add("pickupAddress");
-        }
         if (isBlank(contactPhone)) {
             missing.add("contactPhone");
         }

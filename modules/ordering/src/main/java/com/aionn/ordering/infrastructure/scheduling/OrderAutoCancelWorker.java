@@ -41,6 +41,10 @@ public class OrderAutoCancelWorker {
     public void cancelOneExpired(String orderId) {
         Order order = orderPersistencePort.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND));
+        if (order.getStatus() != com.aionn.ordering.domain.valueobject.OrderStatus.PENDING) {
+            log.info("Auto-cancel skipped order {} because it is now {}", orderId, order.getStatus());
+            return;
+        }
         order.autoCancel("PAYMENT_TIMEOUT", clock.instant());
         Order saved = orderPersistencePort.save(order);
         eventPublisher.publish(order.pullEvents());

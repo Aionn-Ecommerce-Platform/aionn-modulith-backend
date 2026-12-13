@@ -9,6 +9,7 @@ import com.aionn.ordering.application.port.out.integration.OrderingIntegrationEv
 import com.aionn.ordering.domain.exception.OrderingException;
 import com.aionn.ordering.domain.model.Order;
 import com.aionn.ordering.domain.model.OrderItem;
+import com.aionn.ordering.domain.valueobject.OrderStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,7 @@ class OrderAutoCancelWorkerTest {
         Order savedOrder = mock(Order.class);
 
         when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.PENDING);
         when(clock.instant()).thenReturn(now);
         when(order.items()).thenReturn(List.of(item1, item2));
         when(item1.reservationId()).thenReturn("res-1");
@@ -119,6 +121,7 @@ class OrderAutoCancelWorkerTest {
         Order savedOrder = mock(Order.class);
 
         when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.PENDING);
         when(clock.instant()).thenReturn(now);
         when(order.items()).thenReturn(List.of(item1, item2));
         when(item1.reservationId()).thenReturn("res-1");
@@ -144,6 +147,7 @@ class OrderAutoCancelWorkerTest {
         Order savedOrder = mock(Order.class);
 
         when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.PENDING);
         when(clock.instant()).thenReturn(now);
         when(order.items()).thenReturn(List.of(item1, item2));
         when(item1.reservationId()).thenReturn("res-1");
@@ -173,6 +177,7 @@ class OrderAutoCancelWorkerTest {
         Order savedOrder = mock(Order.class);
 
         when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.PENDING);
         when(clock.instant()).thenReturn(now);
         when(order.items()).thenReturn(List.of());
         when(order.pullEvents()).thenReturn(List.of());
@@ -193,6 +198,7 @@ class OrderAutoCancelWorkerTest {
         Order savedOrder = mock(Order.class);
 
         when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.PENDING);
         when(clock.instant()).thenReturn(now);
         when(order.items()).thenReturn(List.of());
         when(order.pullEvents()).thenReturn(List.of());
@@ -216,6 +222,7 @@ class OrderAutoCancelWorkerTest {
         Order savedOrder = mock(Order.class);
 
         when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.PENDING);
         when(clock.instant()).thenReturn(now);
         when(order.items()).thenReturn(List.of());
         when(order.pullEvents()).thenReturn(List.of());
@@ -230,6 +237,20 @@ class OrderAutoCancelWorkerTest {
                 eq("PAYMENT_TIMEOUT"),
                 eq("Payment timeout"),
                 eq(CancellationKind.AUTO_CANCELLED));
+    }
+
+    @Test
+    void skipsAnOrderThatIsNoLongerPending() {
+        String orderId = "order-2";
+        Order order = mock(Order.class);
+        when(orderPersistencePort.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
+        when(order.getStatus()).thenReturn(OrderStatus.SHIPPED);
+
+        worker.cancelOneExpired(orderId);
+
+        verify(order, never()).autoCancel(anyString(), any());
+        verify(orderPersistencePort, never()).save(any(Order.class));
+        verifyNoInteractions(integrationEventPublisher);
     }
 }
 

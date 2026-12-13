@@ -1,9 +1,7 @@
 package com.aionn.inventory.infrastructure.integration.inventory;
 
 import com.aionn.contracts.port.inventory.InventoryRestockPort;
-import com.aionn.inventory.application.dto.inventory.command.ManualAdjustmentCommand;
 import com.aionn.inventory.application.service.InventoryItemService;
-import com.aionn.inventory.domain.valueobject.AdjustmentType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,9 +17,7 @@ public class InventoryRestockAdapter implements InventoryRestockPort {
             if (line.qty() <= 0) {
                 continue;
             }
-            inventoryItemService.manualAdjustment(new ManualAdjustmentCommand(
-                    ownerId, line.skuId(), warehouseId, line.qty(),
-                    AdjustmentType.MANUAL_INCREASE, reason));
+            inventoryItemService.restockReturned(ownerId, line.skuId(), warehouseId, line.qty(), reason);
         }
     }
 }

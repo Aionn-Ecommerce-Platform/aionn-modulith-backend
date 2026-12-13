@@ -201,8 +201,8 @@ public class PaymentService {
             return confirm(new ConfirmPaymentCommand(
                     paymentId,
                     status.transactionNo() == null ? payment.getTransactionNo() : status.transactionNo(),
-                    payment.getAmount().amount(),
-                    payment.getAmount().currency()));
+                    status.amount() == null ? payment.getAmount().amount() : status.amount(),
+                    status.currency() == null ? payment.getAmount().currency() : status.currency()));
         }
         if ("requires_payment_method".equals(status.status())
                 || "canceled".equals(status.status())) {

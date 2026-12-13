@@ -19,25 +19,29 @@ public class JdbcCompensationTaskAdapter implements CompensationTaskPort {
     public void enqueue(Task task) {
         jdbc.update("""
                 INSERT INTO ordering_compensation_tasks
-                    (task_id, task_type, resource_id, user_id, order_id, reason)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (task_id, task_type, resource_id, user_id, order_id, reason, amount, currency)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (task_id) DO UPDATE SET
                     status = CASE WHEN ordering_compensation_tasks.status = 'COMPLETED'
                                   THEN 'COMPLETED' ELSE 'PENDING' END,
+                    amount = EXCLUDED.amount,
+                    currency = EXCLUDED.currency,
                     next_attempt_at = NOW(), updated_at = NOW()
                 """, task.taskId(), task.type().name(), task.resourceId(), task.userId(), task.orderId(),
-                task.reason());
+                task.reason(), task.amount(), task.currency());
     }
 
     @Override
     public Optional<Task> findById(String taskId) {
         return jdbc.query("""
-                SELECT task_id, task_type, resource_id, user_id, order_id, reason, attempts
+                SELECT task_id, task_type, resource_id, user_id, order_id, reason, attempts,
+                       amount, currency
                   FROM ordering_compensation_tasks
                  WHERE task_id = ? AND status IN ('PENDING', 'FAILED')
                 """, (rs, row) -> new Task(rs.getString("task_id"), Type.valueOf(rs.getString("task_type")),
                         rs.getString("resource_id"), rs.getString("user_id"), rs.getString("order_id"),
-                        rs.getString("reason"), rs.getInt("attempts")), taskId).stream().findFirst();
+                        rs.getString("reason"), rs.getInt("attempts"),
+                        rs.getBigDecimal("amount"), rs.getString("currency")), taskId).stream().findFirst();
     }
 
     @Override
