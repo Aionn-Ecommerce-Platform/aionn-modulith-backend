@@ -40,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WarehouseControllerBranchWebTest {
 
     @Mock private CreateWarehouseInputPort createWarehouseInputPort;
+    @Mock private UpdateWarehouseAddressInputPort updateWarehouseAddressInputPort;
     @Mock private ChangeWarehouseStatusInputPort changeWarehouseStatusInputPort;
     @Mock private AdjustWarehousePriorityInputPort adjustWarehousePriorityInputPort;
     @Mock private SuspendWarehouseInputPort suspendWarehouseInputPort;
@@ -56,6 +57,7 @@ class WarehouseControllerBranchWebTest {
     void setUp() {
         WarehouseController controller = new WarehouseController(
                 createWarehouseInputPort,
+                updateWarehouseAddressInputPort,
                 changeWarehouseStatusInputPort,
                 adjustWarehousePriorityInputPort,
                 suspendWarehouseInputPort,

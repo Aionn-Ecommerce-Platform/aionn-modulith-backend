@@ -29,6 +29,12 @@ public final class WarehouseEvents {
             Instant occurredAt) implements InventoryEvent {
     }
 
+    public record WarehousePickupAddressUpdated(
+            String warehouseId,
+            String merchantId,
+            Instant occurredAt) implements InventoryEvent {
+    }
+
     public record WarehouseSuspended(
             String warehouseId,
             String adminId,

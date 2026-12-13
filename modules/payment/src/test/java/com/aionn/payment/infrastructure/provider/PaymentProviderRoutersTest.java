@@ -180,6 +180,20 @@ class PaymentProviderRoutersTest {
     }
 
     @Test
+    void resilientClientShouldDelegateCancel() {
+        CircuitBreakerRegistry cbRegistry = CircuitBreakerRegistry.ofDefaults();
+        RetryRegistry retryRegistry = RetryRegistry.ofDefaults();
+        ResilientPaymentProviderClient resilient = new ResilientPaymentProviderClient(
+                stripeClient, retryRegistry, cbRegistry, metrics);
+        when(stripeClient.cancel("pi_123")).thenReturn(true);
+
+        boolean cancelled = resilient.cancel("pi_123");
+
+        assertTrue(cancelled);
+        verify(metrics).providerOutcome("stripe", "cancel", "success");
+    }
+
+    @Test
     void resilientClientShouldDelegateGenerateInvoice() {
         CircuitBreakerRegistry cbRegistry = CircuitBreakerRegistry.ofDefaults();
         RetryRegistry retryRegistry = RetryRegistry.ofDefaults();

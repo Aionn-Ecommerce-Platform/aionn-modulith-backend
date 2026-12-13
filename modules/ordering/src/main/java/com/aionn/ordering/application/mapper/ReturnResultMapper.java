@@ -16,6 +16,8 @@ public interface ReturnResultMapper {
     @Mapping(target = "reasonType", expression = "java(orderReturn.getReasonType().name())")
     @Mapping(target = "refundStatus", expression = "java(orderReturn.getRefundStatus().name())")
     @Mapping(target = "evidenceUrls", expression = "java(orderReturn.evidenceUrls())")
+    @Mapping(target = "recipientName", ignore = true)
+    @Mapping(target = "recipientPhone", ignore = true)
     ReturnResult toResult(OrderReturn orderReturn);
 
     @Mapping(target = "refundAmount", expression = "java(orderReturn.getRefundAmount() == null ? null : orderReturn.getRefundAmount().amount())")

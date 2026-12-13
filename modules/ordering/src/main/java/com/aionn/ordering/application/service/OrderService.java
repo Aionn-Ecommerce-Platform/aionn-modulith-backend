@@ -114,8 +114,15 @@ public class OrderService {
                 command.shippingAddressSnapshot(), command.idempotencyKey(), command.note(),
                 command.shippingService());
 
-        if (result.getStatus() == OrderStatus.APPROVED) {
-            transactionTemplate.executeWithoutResult(status -> removePurchasedItemsFromCart(command.userId(), lines));
+        // Remove purchased lines as soon as the order exists. Waiting for the
+        // asynchronous payment approval left the cart stale in the UI and let a
+        // second checkout submit items that were no longer in the server cart.
+        // An idempotent replay of a cancelled/rejected order did not purchase
+        // anything, so keep the re-added lines in that case.
+        if (result.getStatus() != OrderStatus.CANCELLED
+                && result.getStatus() != OrderStatus.REJECTED) {
+            transactionTemplate.executeWithoutResult(status ->
+                    removePurchasedItemsFromCart(command.userId(), lines));
         }
 
         return result;
@@ -147,7 +154,13 @@ public class OrderService {
                 command.currency(),
                 command.shippingAddressSnapshot(), command.idempotencyKey(), command.note(),
                 command.shippingService());
-        transactionTemplate.executeWithoutResult(status -> removePurchasedItemsFromCart(command.userId(), lines));
+        boolean purchased = placement.orders().stream()
+                .anyMatch(o -> o.getStatus() != OrderStatus.CANCELLED
+                        && o.getStatus() != OrderStatus.REJECTED);
+        if (purchased) {
+            transactionTemplate.executeWithoutResult(status ->
+                    removePurchasedItemsFromCart(command.userId(), lines));
+        }
         return placement;
     }
 
@@ -888,6 +901,10 @@ public class OrderService {
     public record GroupPlacement(String groupId, List<Order> orders) {
     }
 
+    private record CarrierReturnOutcome(Order order, String taskId, String paymentId,
+            BigDecimal refundAmount, String currency, String reason) {
+    }
+
     public Order approvePayment(String orderId, String paymentId) {
         return approvePayment(orderId, paymentId, null, null);
     }
@@ -992,7 +1009,8 @@ public class OrderService {
     private void refund(RefundRequest request) {
         enqueueCompensation(new CompensationTaskPort.Task(
                 request.taskId(), CompensationTaskPort.Type.REFUND, request.paymentId(),
-                request.userId(), request.orderId(), request.reason(), 0));
+                request.userId(), request.orderId(), request.reason(), 0,
+                request.amount(), request.currency()));
         try {
             paymentGateway.refund(request.paymentId(), request.amount(), request.currency(),
                     request.reason(), request.idempotencyKey());
@@ -1381,7 +1399,7 @@ public class OrderService {
         String idempotencyKey = "order:" + order.getOrderId() + ":refund:" + paymentId;
         enqueueCompensation(new CompensationTaskPort.Task(
                 taskId, CompensationTaskPort.Type.REFUND, paymentId,
-                order.getUserId(), order.getOrderId(), reason, 0));
+                order.getUserId(), order.getOrderId(), reason, 0, amount, currency));
         try {
             paymentGateway.refund(paymentId, amount, currency, reason, idempotencyKey);
             completeCompensation(taskId);
@@ -1485,6 +1503,83 @@ public class OrderService {
         eventPublisher.publish(order.pullEvents());
         integrationEventPublisher.publishOrderShipped(saved.getOrderId(), shipmentId);
         return saved;
+    }
+
+    /**
+     * Handles a carrier return (or a delivery failure that exhausted retries):
+     * the order is cancelled and a prepaid order is refunded automatically.
+     * COD orders are only cancelled because no money was collected.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void handleCarrierReturn(String orderId, String shipmentId, String reason) {
+        CarrierReturnOutcome outcome = transactionTemplate.execute(status -> {
+            Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
+            if (order == null) {
+                log.warn("Ignoring carrier return for unknown order {}", orderId);
+                return null;
+            }
+            if (order.getStatus() == OrderStatus.CANCELLED
+                    || order.getStatus() == OrderStatus.REJECTED
+                    || order.getStatus() == OrderStatus.COMPLETED) {
+                return null;
+            }
+            if (order.getStatus() != OrderStatus.PREPARING
+                    && order.getStatus() != OrderStatus.SHIPPED) {
+                log.info("Ignoring carrier return for order {} in status {}",
+                        orderId, order.getStatus());
+                return null;
+            }
+            String returnReason = reason == null || reason.isBlank()
+                    ? "Carrier returned shipment"
+                    : reason;
+            order.cancel("RETURNED_TO_SENDER", returnReason, clock.instant());
+            Order persisted = orderPersistencePort.save(order);
+            eventPublisher.publish(order.pullEvents());
+            integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(),
+                    "RETURNED_TO_SENDER", returnReason,
+                    OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
+
+            boolean cod = persisted.getPaymentMethodId() == null
+                    || "COD".equalsIgnoreCase(persisted.getPaymentMethodId());
+            if (cod || persisted.getPaymentId() == null || persisted.getTotalAmount() == null) {
+                return new CarrierReturnOutcome(persisted, null, null, null, null, null);
+            }
+            BigDecimal refundAmount = persisted.getTotalAmount().amount();
+            if (persisted.getShippingFee() != null) {
+                refundAmount = refundAmount.subtract(persisted.getShippingFee().amount());
+            }
+            if (refundAmount.signum() <= 0) {
+                return new CarrierReturnOutcome(persisted, null, null, null, null, null);
+            }
+            String paymentId = persisted.getPaymentId();
+            String refundReason = "carrier return: " + reason;
+            String taskId = "refund:" + persisted.getOrderId() + ":" + paymentId;
+            // Persist the refund intent in the same transaction as the
+            // cancellation so a crash can never lose the refund.
+            compensationTaskPort.enqueue(new CompensationTaskPort.Task(
+                    taskId, CompensationTaskPort.Type.REFUND, paymentId,
+                    persisted.getUserId(), persisted.getOrderId(), refundReason, 0,
+                    refundAmount, persisted.getCurrency()));
+            return new CarrierReturnOutcome(persisted, taskId, paymentId, refundAmount,
+                    persisted.getCurrency(), refundReason);
+        });
+        if (outcome == null) {
+            return;
+        }
+        if (outcome.taskId() != null) {
+            String idempotencyKey = "order:" + outcome.order().getOrderId()
+                    + ":refund:" + outcome.paymentId();
+            try {
+                paymentGateway.refund(outcome.paymentId(), outcome.refundAmount(),
+                        outcome.currency(), outcome.reason(), idempotencyKey);
+                completeCompensation(outcome.taskId());
+            } catch (RuntimeException ex) {
+                log.warn("Refund for carrier-returned order {} failed; retry task {} remains pending",
+                        orderId, outcome.taskId(), ex);
+            }
+        }
+        log.warn("Order {} was returned by carrier (shipment {}); stock restock requires manual handling",
+                orderId, shipmentId);
     }
 
     private void commitReservationsBestEffort(Order order) {

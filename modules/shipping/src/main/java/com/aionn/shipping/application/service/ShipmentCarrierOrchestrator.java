@@ -92,7 +92,8 @@ public class ShipmentCarrierOrchestrator {
                         pickup.districtCode(),
                         pickup.provinceCode(),
                         "VN"))
-                .orElse(null);
+                .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_INVALID_STATE,
+                        "Warehouse " + warehouseId + " has no valid pickup address"));
     }
 
     public Shipment fetchLabel(FetchLabelCommand command) {

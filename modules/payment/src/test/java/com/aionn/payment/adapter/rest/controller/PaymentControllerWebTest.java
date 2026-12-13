@@ -8,6 +8,8 @@ import com.aionn.payment.application.port.in.payment.GetPaymentForUserInputPort;
 import com.aionn.payment.application.port.in.payment.InitiatePaymentInputPort;
 import com.aionn.payment.application.port.in.payment.ListPaymentsByOrderInputPort;
 import com.aionn.payment.application.port.in.payment.RefundPaymentInputPort;
+import com.aionn.payment.application.port.in.payment.SyncPaymentInputPort;
+import com.aionn.payment.application.port.in.payment.CancelPaymentInputPort;
 import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import org.mockito.Mockito;
 
@@ -64,6 +66,10 @@ class PaymentControllerWebTest {
     @Mock
     private com.aionn.payment.application.port.in.payment.ListAdminPaymentsInputPort listAdminPaymentsInputPort;
     @Mock
+    private SyncPaymentInputPort syncPaymentInputPort;
+    @Mock
+    private CancelPaymentInputPort cancelPaymentInputPort;
+    @Mock
     private PaymentDtoMapper paymentDtoMapper;
     @Mock
     private OrderQueryPort orderQueryPort;
@@ -80,6 +86,8 @@ class PaymentControllerWebTest {
                 getPaymentForUserInputPort,
                 listPaymentsByOrderInputPort,
                 listAdminPaymentsInputPort,
+                syncPaymentInputPort,
+                cancelPaymentInputPort,
                 paymentDtoMapper,
                 orderQueryPort,
                 merchantQueryPort
@@ -219,6 +227,55 @@ class PaymentControllerWebTest {
                 .andExpect(jsonPath("$.data.status").value("REFUNDED"));
 
         verify(refundPaymentInputPort).execute(any(RefundPaymentCommand.class));
+    }
+
+    @Test
+    void syncReturnsUpdatedPayment() throws Exception {
+        PaymentResult result = sampleResult("pay-7", "PAID");
+        PaymentResponse response = sampleResponse("pay-7", "PAID");
+        when(syncPaymentInputPort.execute("pay-7", "user-123")).thenReturn(result);
+        when(paymentDtoMapper.toResponse(result)).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/payments/pay-7/sync"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentId").value("pay-7"))
+                .andExpect(jsonPath("$.data.status").value("PAID"));
+
+        verify(syncPaymentInputPort).execute("pay-7", "user-123");
+    }
+
+    @Test
+    void cancelWithoutBodyReturnsCancelledPayment() throws Exception {
+        PaymentResult result = sampleResult("pay-8", "CANCELLED");
+        PaymentResponse response = sampleResponse("pay-8", "CANCELLED");
+        when(cancelPaymentInputPort.execute("pay-8", "user-123", null)).thenReturn(result);
+        when(paymentDtoMapper.toResponse(result)).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/payments/pay-8/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+
+        verify(cancelPaymentInputPort).execute("pay-8", "user-123", null);
+    }
+
+    @Test
+    void cancelWithReasonPassesReasonToPort() throws Exception {
+        PaymentResult result = sampleResult("pay-9", "CANCELLED");
+        PaymentResponse response = sampleResponse("pay-9", "CANCELLED");
+        when(cancelPaymentInputPort.execute("pay-9", "user-123", "changed mind")).thenReturn(result);
+        when(paymentDtoMapper.toResponse(result)).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/payments/pay-9/cancel")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "reason": "changed mind"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentId").value("pay-9"));
+
+        verify(cancelPaymentInputPort).execute("pay-9", "user-123", "changed mind");
     }
 
     @Test

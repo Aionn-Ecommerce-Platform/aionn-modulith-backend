@@ -18,7 +18,7 @@ public enum OrderStatus {
             case PENDING -> next == APPROVED || next == CANCELLED || next == REJECTED;
             case APPROVED -> next == PREPARING || next == CANCELLED || next == REJECTED;
             case PREPARING -> next == SHIPPED || next == CANCELLED;
-            case SHIPPED -> next == COMPLETED;
+            case SHIPPED -> next == COMPLETED || next == CANCELLED;
             case COMPLETED, CANCELLED, REJECTED -> false;
         };
     }

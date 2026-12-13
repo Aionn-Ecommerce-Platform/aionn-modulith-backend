@@ -9,6 +9,7 @@ import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.catalog.application.port.out.merchant.MerchantPersistencePort;
 import com.aionn.catalog.application.port.out.observability.CatalogMetricsPort;
 import com.aionn.contracts.port.identity.AddressLookupPort;
+import com.aionn.contracts.port.identity.KycVerificationPort;
 import com.aionn.contracts.port.identity.UserRoleCommandPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.catalog.domain.exception.CatalogErrorCode;
@@ -41,6 +42,7 @@ public class MerchantService {
     private final EventPublisher eventPublisher;
     private final OrderQueryPort orderQueryPort;
     private final AddressLookupPort addressLookupPort;
+    private final KycVerificationPort kycVerificationPort;
     private final UserRoleCommandPort userRoleCommandPort;
     private final CatalogMetricsPort metricsPort;
     private final Clock clock;
@@ -52,6 +54,10 @@ public class MerchantService {
         if (!command.acceptSellerTerms()) {
             throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
                     "Seller terms must be accepted");
+        }
+        if (!kycVerificationPort.isApproved(command.ownerId())) {
+            throw new CatalogException(CatalogErrorCode.INVALID_ARGUMENT,
+                    "KYC verification must be approved before registering as a merchant");
         }
         String businessType = normalizeBusinessType(command.businessType());
         String taxCode = trimToNull(command.taxCode());
@@ -80,7 +86,7 @@ public class MerchantService {
                 province.name(),
                 businessType,
                 taxCode,
-                command.pickupAddress().trim(),
+                trimToNull(command.pickupAddress()),
                 command.contactPhone().trim(),
                 now,
                 clock);

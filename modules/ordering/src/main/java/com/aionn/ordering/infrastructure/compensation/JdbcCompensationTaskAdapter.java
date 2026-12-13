@@ -19,32 +19,40 @@ public class JdbcCompensationTaskAdapter implements CompensationTaskPort {
     public void enqueue(Task task) {
         jdbc.update("""
                 INSERT INTO ordering_compensation_tasks
-                    (task_id, task_type, resource_id, user_id, order_id, reason)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (task_id, task_type, resource_id, user_id, order_id, reason, amount, currency, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN 'PENDING' ELSE 'AMOUNT_PENDING' END)
                 ON CONFLICT (task_id) DO UPDATE SET
                     status = CASE WHEN ordering_compensation_tasks.status = 'COMPLETED'
-                                  THEN 'COMPLETED' ELSE 'PENDING' END,
+                                  THEN 'COMPLETED'
+                                  WHEN EXCLUDED.amount IS NOT NULL THEN 'AMOUNT_PENDING'
+                                  ELSE 'PENDING' END,
+                    amount = EXCLUDED.amount,
+                    currency = EXCLUDED.currency,
                     next_attempt_at = NOW(), updated_at = NOW()
                 """, task.taskId(), task.type().name(), task.resourceId(), task.userId(), task.orderId(),
-                task.reason());
+                task.reason(), task.amount(), task.currency(), task.amount());
     }
 
     @Override
     public Optional<Task> findById(String taskId) {
         return jdbc.query("""
-                SELECT task_id, task_type, resource_id, user_id, order_id, reason, attempts
+                SELECT task_id, task_type, resource_id, user_id, order_id, reason, attempts,
+                       amount, currency
                   FROM ordering_compensation_tasks
-                 WHERE task_id = ? AND status IN ('PENDING', 'FAILED')
+                 WHERE task_id = ?
+                   AND status IN ('PENDING', 'FAILED', 'AMOUNT_PENDING', 'AMOUNT_FAILED')
                 """, (rs, row) -> new Task(rs.getString("task_id"), Type.valueOf(rs.getString("task_type")),
                         rs.getString("resource_id"), rs.getString("user_id"), rs.getString("order_id"),
-                        rs.getString("reason"), rs.getInt("attempts")), taskId).stream().findFirst();
+                        rs.getString("reason"), rs.getInt("attempts"),
+                        rs.getBigDecimal("amount"), rs.getString("currency")), taskId).stream().findFirst();
     }
 
     @Override
     public List<String> findRetryableIds(Instant now, int maxAttempts, int limit) {
         return jdbc.queryForList("""
                 SELECT task_id FROM ordering_compensation_tasks
-                 WHERE status IN ('PENDING', 'FAILED') AND attempts < ? AND next_attempt_at <= ?
+                 WHERE status IN ('PENDING', 'FAILED', 'AMOUNT_PENDING', 'AMOUNT_FAILED')
+                   AND attempts < ? AND next_attempt_at <= ?
                  ORDER BY next_attempt_at, task_id LIMIT ?
                 """, String.class, maxAttempts, Timestamp.from(now), limit);
     }
@@ -60,7 +68,12 @@ public class JdbcCompensationTaskAdapter implements CompensationTaskPort {
     @Override
     public void markFailed(String taskId, String error, Instant nextAttemptAt, boolean deadLetter) {
         jdbc.update("""
-                UPDATE ordering_compensation_tasks SET status = ?, attempts = attempts + 1,
+                UPDATE ordering_compensation_tasks SET
+                    status = CASE
+                        WHEN ? = 'DEAD_LETTER' THEN 'DEAD_LETTER'
+                        WHEN amount IS NOT NULL THEN 'AMOUNT_FAILED'
+                        ELSE 'FAILED' END,
+                    attempts = attempts + 1,
                     last_error = ?, next_attempt_at = ?, updated_at = NOW() WHERE task_id = ?
                 """, deadLetter ? "DEAD_LETTER" : "FAILED", error, Timestamp.from(nextAttemptAt), taskId);
     }

@@ -694,4 +694,73 @@ class PaymentServiceTest {
                                 .extracting("errorCode")
                                 .isEqualTo(PaymentErrorCode.PAYMENT_DUPLICATE.getCode());
         }
+
+        @Test
+        void syncMarksPaymentPaidWhenProviderReportsSucceeded() {
+                Payment payment = Payment.initiate("p-sync", "o-sync", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-sync", fixedInstant);
+                payment.recordTransactionNo("pi_sync", fixedInstant);
+                when(paymentPersistencePort.findById("p-sync")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.lockById("p-sync")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.save(any(Payment.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.fetchStatus("pi_sync"))
+                                .thenReturn(new PaymentProviderClient.ProviderStatus(
+                                                "succeeded", new BigDecimal("100"), "VND",
+                                                "pi_sync", null, null));
+
+                Payment result = service.sync("p-sync", "u1");
+
+                assertThat(result.getStatus()).isEqualTo(PaymentStatus.PAID);
+                assertThat(result.getTransactionNo()).isEqualTo("pi_sync");
+                verify(transactionLedgerPersistencePort).save(any());
+        }
+
+        @Test
+        void cancelFailsPaymentThatStillAwaitsAuthentication() {
+                Payment payment = Payment.initiate("p-cancel", "o-cancel", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-cancel", fixedInstant);
+                payment.recordTransactionNo("pi_cancel", fixedInstant);
+                when(paymentPersistencePort.findById("p-cancel")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.lockById("p-cancel")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.save(any(Payment.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.fetchStatus("pi_cancel"))
+                                .thenReturn(new PaymentProviderClient.ProviderStatus(
+                                                "requires_action", new BigDecimal("100"), "VND",
+                                                "pi_cancel", null, null));
+                when(providerClient.cancel("pi_cancel")).thenReturn(true);
+
+                Payment result = service.cancel("p-cancel", "u1", "closed 3ds modal");
+
+                assertThat(result.getStatus()).isEqualTo(PaymentStatus.FAILED);
+                assertThat(result.getErrorCode()).isEqualTo("PAYMENT_ABANDONED");
+                verify(integrationEventPublisher).publishPaymentFailed(
+                                "p-cancel", "o-cancel", "PAYMENT_ABANDONED", "closed 3ds modal");
+        }
+
+        @Test
+        void cancelLeavesPaymentPendingWhenProviderCannotStopTheCapture() {
+                Payment payment = Payment.initiate("p-cancel-2", "o-cancel-2", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-cancel-2", fixedInstant);
+                payment.recordTransactionNo("pi_cancel_2", fixedInstant);
+                when(paymentPersistencePort.findById("p-cancel-2")).thenReturn(Optional.of(payment));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.fetchStatus("pi_cancel_2"))
+                                .thenReturn(new PaymentProviderClient.ProviderStatus(
+                                                "requires_action", new BigDecimal("100"), "VND",
+                                                "pi_cancel_2", null, null));
+                when(providerClient.cancel("pi_cancel_2")).thenReturn(false);
+
+                Payment result = service.cancel("p-cancel-2", "u1", "closed 3ds modal");
+
+                assertThat(result.getStatus()).isNotEqualTo(PaymentStatus.FAILED);
+                verify(integrationEventPublisher, never()).publishPaymentFailed(
+                                any(), any(), any(), any());
+        }
 }

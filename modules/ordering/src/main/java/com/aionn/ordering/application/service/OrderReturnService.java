@@ -35,6 +35,7 @@ import com.aionn.ordering.domain.valueobject.OrderStatus;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.sharedkernel.domain.vo.Money;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.inventory.InventoryRestockPort;
 import com.aionn.sharedkernel.util.IdGenerator;
 import com.aionn.sharedkernel.util.RetryBackoff;
 import lombok.RequiredArgsConstructor;
@@ -64,6 +65,7 @@ public class OrderReturnService {
     private final OrderDefaultsPolicy orderDefaultsPolicy;
     private final OrderingAnalyticsPolicy analyticsPolicy;
     private final PaymentGateway paymentGateway;
+    private final InventoryRestockPort inventoryRestockPort;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -172,16 +174,19 @@ public class OrderReturnService {
                 Money requested = command.refundAmount() == null
                         ? r.getRefundAmount()
                         : Money.of(command.refundAmount(), currency);
-                ensureSameApproval(r, requested, command.returnWarehouseId());
+                ensureSameApproval(r, requested,
+                        effectiveReturnWarehouse(command.returnWarehouseId(), r, order));
                 return r;
             }
             Money refundAmount = resolveRefundAmount(r, order, command.refundAmount(), currency);
-            r.approve(refundAmount, command.returnWarehouseId(), clock.instant());
+            r.approve(refundAmount,
+                    effectiveReturnWarehouse(command.returnWarehouseId(), r, order),
+                    clock.instant());
             OrderReturn persisted = orderReturnPersistencePort.save(r);
             eventPublisher.publish(r.pullEvents());
             return persisted;
         });
-        return attemptRefund(saved.getReturnId(), RETURN_REFUND_REASON, false);
+        return saved;
     }
 
     public OrderReturn reject(RejectReturnCommand command) {
@@ -208,12 +213,17 @@ public class OrderReturnService {
         return saved;
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderReturn confirmItemReceived(ConfirmItemReceivedCommand command) {
-        OrderReturn r = ownedByOwner(command.returnId(), command.ownerId());
-        r.confirmReceived(command.itemCondition(), clock.instant());
-        OrderReturn saved = orderReturnPersistencePort.save(r);
-        eventPublisher.publish(r.pullEvents());
-        return saved;
+        OrderReturn saved = transactionTemplate.execute(status -> {
+            OrderReturn r = ownedByOwner(command.returnId(), command.ownerId());
+            r.confirmReceived(command.itemCondition(), clock.instant());
+            OrderReturn persisted = orderReturnPersistencePort.save(r);
+            eventPublisher.publish(r.pullEvents());
+            return persisted;
+        });
+        restockReturnedItems(saved);
+        return attemptRefund(saved.getReturnId(), RETURN_REFUND_REASON, false);
     }
 
     @Transactional(readOnly = true)
@@ -356,9 +366,8 @@ public class OrderReturnService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderReturn adminApprove(String returnId, BigDecimal refundAmount,
             String currency, String returnWarehouseId) {
-        OrderReturn saved = transactionTemplate.execute(
+        return transactionTemplate.execute(
                 status -> approveReturn(returnId, refundAmount, currency, returnWarehouseId));
-        return attemptRefund(saved.getReturnId(), RETURN_REFUND_REASON, false);
     }
 
     private OrderReturn approveReturn(String returnId, BigDecimal refundAmount,
@@ -375,14 +384,33 @@ public class OrderReturnService {
             Money requested = refundAmount == null
                     ? r.getRefundAmount()
                     : Money.of(refundAmount, effectiveCurrency);
-            ensureSameApproval(r, requested, returnWarehouseId);
+            ensureSameApproval(r, requested,
+                    effectiveReturnWarehouse(returnWarehouseId, r, order));
             return r;
         }
         Money refund = resolveApprovedRefund(r, order, refundAmount, effectiveCurrency);
-        r.approve(refund, returnWarehouseId, clock.instant());
+        r.approve(refund, effectiveReturnWarehouse(returnWarehouseId, r, order), clock.instant());
         OrderReturn persisted = orderReturnPersistencePort.save(r);
         eventPublisher.publish(r.pullEvents());
         return persisted;
+    }
+
+    private String effectiveReturnWarehouse(String requested, OrderReturn r, Order order) {
+        if (requested != null && !requested.isBlank()) {
+            return requested;
+        }
+        if (order == null) {
+            return null;
+        }
+        List<String> skus = orderReturnItemPersistencePort.findByReturnId(r.getReturnId()).stream()
+                .map(OrderReturnItemPersistencePort.Item::skuId)
+                .toList();
+        return order.getItems().stream()
+                .filter(item -> skus.isEmpty() || skus.contains(item.skuId()))
+                .map(OrderItem::warehouseId)
+                .filter(id -> id != null && !id.isBlank())
+                .findFirst()
+                .orElse(null);
     }
 
     private String resolveCurrency(Order order, String currency) {
@@ -427,9 +455,16 @@ public class OrderReturnService {
             throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
                     "Refund amount exceeds the selected return items");
         }
-        if (amount.compareTo(order.getTotalAmount().amount()) > 0) {
+        BigDecimal paidGoods = order.getTotalAmount().amount();
+        if (order.getShippingFee() != null) {
+            paidGoods = paidGoods.subtract(order.getShippingFee().amount());
+        }
+        if (paidGoods.signum() < 0) {
+            paidGoods = BigDecimal.ZERO;
+        }
+        if (amount.compareTo(paidGoods) > 0) {
             throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
-                    "Refund amount exceeds the order total");
+                    "Refund amount exceeds the paid goods value");
         }
         return Money.of(amount, currency);
     }
@@ -447,6 +482,10 @@ public class OrderReturnService {
     private OrderReturn attemptRefund(String returnId, String reason, boolean ignoreMaxAttempts) {
         OrderReturn r = transactionTemplate.execute(status -> orderReturnPersistencePort.findById(returnId)
                 .orElseThrow(() -> new OrderingException(OrderingErrorCode.RETURN_NOT_FOUND)));
+        // Refunds are only allowed after the merchant has received the goods.
+        if (r.getStatus() != ReturnStatus.ITEM_RECEIVED) {
+            return r;
+        }
         if (!ignoreMaxAttempts && !r.refundCanBeAttempted(clock.instant(), refundRetryPolicy.maxAttempts())) {
             return r;
         }
@@ -515,13 +554,46 @@ public class OrderReturnService {
         return saved;
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderReturn adminConfirmItemReceived(String returnId, String itemCondition) {
-        OrderReturn r = orderReturnPersistencePort.findById(returnId)
-                .orElseThrow(() -> new OrderingException(OrderingErrorCode.RETURN_NOT_FOUND));
-        r.confirmReceived(itemCondition, clock.instant());
-        OrderReturn saved = orderReturnPersistencePort.save(r);
-        eventPublisher.publish(r.pullEvents());
-        return saved;
+        OrderReturn saved = transactionTemplate.execute(status -> {
+            OrderReturn r = orderReturnPersistencePort.findById(returnId)
+                    .orElseThrow(() -> new OrderingException(OrderingErrorCode.RETURN_NOT_FOUND));
+            r.confirmReceived(itemCondition, clock.instant());
+            OrderReturn persisted = orderReturnPersistencePort.save(r);
+            eventPublisher.publish(r.pullEvents());
+            return persisted;
+        });
+        restockReturnedItems(saved);
+        return attemptRefund(saved.getReturnId(), RETURN_REFUND_REASON, false);
+    }
+
+    private void restockReturnedItems(OrderReturn r) {
+        if (r.getReturnWarehouseId() == null || r.getReturnWarehouseId().isBlank()) {
+            log.warn("Return {} has no warehouse; skipping automatic restock", r.getReturnId());
+            return;
+        }
+        List<OrderReturnItemPersistencePort.Item> items =
+                orderReturnItemPersistencePort.findByReturnId(r.getReturnId());
+        if (items.isEmpty()) {
+            return;
+        }
+        String ownerId = merchantQueryPort.findOwnerIdByMerchantId(r.getMerchantId()).orElse(null);
+        if (ownerId == null) {
+            log.warn("Cannot resolve merchant owner for return {}; skipping automatic restock",
+                    r.getReturnId());
+            return;
+        }
+        try {
+            inventoryRestockPort.restock(ownerId, r.getReturnWarehouseId(),
+                    items.stream()
+                            .map(item -> new InventoryRestockPort.Line(item.skuId(), item.qty()))
+                            .toList(),
+                    "return received: " + r.getReturnId());
+        } catch (RuntimeException ex) {
+            log.error("Could not restock items for return {}; manual adjustment required",
+                    r.getReturnId(), ex);
+        }
     }
 
     private OrderReturn ownedByOwner(String returnId, String merchantId) {

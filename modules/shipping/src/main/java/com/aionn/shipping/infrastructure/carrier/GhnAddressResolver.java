@@ -37,6 +37,17 @@ public class GhnAddressResolver {
     private static final String PROVINCE_NEW_PATH = "/shiip/public-api/v3/master-data/province/all";
     private static final String WARD_NEW_PATH = "/shiip/public-api/v3/master-data/ward/all-by-province-id";
 
+    /**
+     * Legacy three-level wards that the 2025 reorganisation replaced with new
+     * two-level wards. Identity still stores the legacy catalogue, so map the
+     * common central wards to their new GHN names before falling back to the
+     * old district name.
+     */
+    private static final Map<String, String> NEW_WARD_ALIASES = Map.of(
+            "bennghe", "saigon",
+            "benthanh", "benthanh",
+            "tandinh", "tandinh");
+
     private final GhnProperties properties;
     private final AddressLookupPort addressLookupPort;
     private final ObjectMapper objectMapper;
@@ -126,7 +137,10 @@ public class GhnAddressResolver {
                 .orElseThrow(() -> noMatch("province", vn.provinceName(), vn.provinceCode(), null));
         int provinceId = province.get("_id").asInt();
         List<JsonNode> wards = wardsNew(provinceId);
-        Optional<JsonNode> ward = matchByPrimaryThenAlias(wards, "name", normalize(vn.wardName()))
+        String wardTarget = normalize(vn.wardName());
+        String wardAlias = NEW_WARD_ALIASES.get(wardTarget);
+        Optional<JsonNode> ward = matchByPrimaryThenAlias(
+                wards, "name", wardAlias != null ? wardAlias : wardTarget)
                 .or(() -> matchByPrimaryThenAlias(wards, "name", normalize(vn.districtName())));
         if (ward.isEmpty()) {
             throw noMatch("ward", vn.wardName(), vn.wardCode(),

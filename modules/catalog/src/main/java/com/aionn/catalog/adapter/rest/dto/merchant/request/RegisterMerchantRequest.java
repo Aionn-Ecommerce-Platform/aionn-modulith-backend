@@ -9,7 +9,7 @@ public record RegisterMerchantRequest(
         @NotBlank @Size(max = 10) String provinceCode,
         @NotBlank @Size(max = 20) String businessType,
         @Size(max = 50) String taxCode,
-        @NotBlank @Size(max = 500) String pickupAddress,
+        @Size(max = 500) String pickupAddress,
         @NotBlank @Size(max = 30) String contactPhone,
         boolean acceptSellerTerms) {
 }

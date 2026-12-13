@@ -75,6 +75,7 @@ class OrderReturnServiceTest {
     @Mock private OrderDefaultsPolicy orderDefaultsPolicy;
     @Mock private OrderingAnalyticsPolicy analyticsPolicy;
     @Mock private PaymentGateway paymentGateway;
+    @Mock private com.aionn.contracts.port.inventory.InventoryRestockPort inventoryRestockPort;
     @Mock private Clock clock;
     @Mock private TransactionTemplate transactionTemplate;
 
@@ -98,7 +99,8 @@ class OrderReturnServiceTest {
         service = new OrderReturnService(
                 orderPersistencePort, orderReturnPersistencePort, orderReturnItemPersistencePort, eventPublisher,
                 merchantQueryPort, returnWindowPolicy, refundRetryPolicy,
-                orderDefaultsPolicy, analyticsPolicy, paymentGateway, clock, transactionTemplate);
+                orderDefaultsPolicy, analyticsPolicy, paymentGateway, inventoryRestockPort,
+                clock, transactionTemplate);
     }
 
     @Test
@@ -268,6 +270,23 @@ class OrderReturnServiceTest {
     }
 
     @Test
+    void approveUsesFulfillmentWarehouseWhenNoneIsProvided() {
+        OrderReturn r = requestedReturn();
+        when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
+        when(orderReturnPersistencePort.save(r)).thenReturn(r);
+        when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.of(completedOrder()));
+        when(orderReturnItemPersistencePort.findByReturnId(RETURN_ID)).thenReturn(List.of(
+                new OrderReturnItemPersistencePort.Item("sku-1", 1,
+                        BigDecimal.valueOf(150), BigDecimal.valueOf(150))));
+
+        OrderReturn result = service.approve(
+                new ApproveReturnCommand(RETURN_ID, MERCHANT_ID, BigDecimal.valueOf(150),
+                        "VND", null));
+
+        assertEquals("wh-1", result.getReturnWarehouseId());
+    }
+
+    @Test
     void approveUsesSelectedItemsTotalWhenAmountIsMissing() {
         OrderReturn r = requestedReturn();
         when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
@@ -359,16 +378,15 @@ class OrderReturnServiceTest {
         var result = service.approve(cmd);
 
         assertEquals(ReturnStatus.APPROVED, result.getStatus());
-        assertEquals(ReturnRefundStatus.REFUNDED,
-                result.getRefundStatus());
-        verify(orderReturnPersistencePort, times(2)).save(r);
+        assertEquals(ReturnRefundStatus.PENDING, result.getRefundStatus());
+        verify(orderReturnPersistencePort, times(1)).save(r);
     }
 
     @Test
     void confirmItemReceivedChangesStateOnReturn() {
         OrderReturn r = new OrderReturn(RETURN_ID, ORDER_ID, USER_ID, MERCHANT_ID,
-                "broken", null, null, null, "wh-1", null,
-                ReturnStatus.APPROVED, Instant.now(), null, null);
+                "broken", null, Money.of(BigDecimal.valueOf(100), "VND"), "wh-1", null,
+                null, ReturnStatus.APPROVED, Instant.now(), null, null);
         when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
         when(orderReturnPersistencePort.save(r)).thenReturn(r);
 
@@ -377,6 +395,28 @@ class OrderReturnServiceTest {
                         RETURN_ID, MERCHANT_ID, "GOOD"));
 
         assertEquals(ReturnStatus.ITEM_RECEIVED, result.getStatus());
+    }
+
+    @Test
+    void confirmItemReceivedRestocksReturnedItems() {
+        OrderReturn r = new OrderReturn(RETURN_ID, ORDER_ID, USER_ID, MERCHANT_ID,
+                "broken", null, Money.of(BigDecimal.valueOf(100), "VND"), "wh-1", null,
+                null, ReturnStatus.APPROVED, Instant.now(), null, null);
+        when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
+        when(orderReturnPersistencePort.save(r)).thenReturn(r);
+        when(orderReturnItemPersistencePort.findByReturnId(RETURN_ID)).thenReturn(List.of(
+                new OrderReturnItemPersistencePort.Item("sku-1", 2,
+                        BigDecimal.valueOf(50), BigDecimal.valueOf(100))));
+        when(merchantQueryPort.findOwnerIdByMerchantId(MERCHANT_ID))
+                .thenReturn(Optional.of("owner-1"));
+
+        service.confirmItemReceived(
+                new ConfirmItemReceivedCommand(RETURN_ID, MERCHANT_ID, "GOOD"));
+
+        verify(inventoryRestockPort).restock(eq("owner-1"), eq("wh-1"),
+                eq(List.of(new com.aionn.contracts.port.inventory.InventoryRestockPort.Line(
+                        "sku-1", 2))),
+                eq("return received: return-1"));
     }
 
     @Test
@@ -517,11 +557,11 @@ class OrderReturnServiceTest {
     }
 
     @Test
-    void triggerRefundIfPaidExecutesPaymentGatewayRefund() {
+    void refundRunsOnlyAfterItemReceived() {
         OrderReturn r = requestedReturn();
         when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
         when(orderReturnPersistencePort.save(r)).thenReturn(r);
-        
+
         Order order = completedOrder();
         // set paymentId on order using reflection
         try {
@@ -535,13 +575,16 @@ class OrderReturnServiceTest {
         when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
         service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "VND", "wh-1");
+        verify(paymentGateway, never()).refund(any(), any(), any(), any(), any());
+
+        service.adminConfirmItemReceived(RETURN_ID, "GOOD");
 
         verify(paymentGateway).refund("payment-123", BigDecimal.valueOf(100), "VND",
                 "return refund", "return:return-1:refund");
     }
 
     @Test
-    void repeatedApprovalDoesNotRepeatCompletedRefund() {
+    void repeatedApprovalDoesNotRefundBeforeItemReceived() {
         OrderReturn orderReturn = requestedReturn();
         when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(orderReturn));
         when(orderReturnPersistencePort.save(orderReturn)).thenReturn(orderReturn);
@@ -558,10 +601,8 @@ class OrderReturnServiceTest {
         service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "VND", "wh-1");
         service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "VND", "wh-1");
 
-        verify(paymentGateway).refund(
-                "payment-123", BigDecimal.valueOf(100), "VND",
-                "return refund", "return:return-1:refund");
-        verify(orderReturnPersistencePort, times(2)).save(orderReturn);
+        verify(paymentGateway, never()).refund(any(), any(), any(), any(), any());
+        verify(orderReturnPersistencePort, times(1)).save(orderReturn);
     }
 
     @Test
@@ -581,7 +622,8 @@ class OrderReturnServiceTest {
         doThrow(new IllegalStateException("provider timeout")).doNothing()
                 .when(paymentGateway).refund(any(), any(), any(), any(), any());
 
-        var failed = service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "VND", "wh-1");
+        service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "VND", "wh-1");
+        var failed = service.adminConfirmItemReceived(RETURN_ID, "GOOD");
         assertEquals(ReturnRefundStatus.FAILED,
                 failed.getRefundStatus());
         assertEquals(1, failed.getRefundAttempts());
@@ -759,12 +801,11 @@ class OrderReturnServiceTest {
         OrderReturn r = alreadyApproved("VND", "wh-1");
         when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
         when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.of(completedOrder()));
-        when(orderReturnPersistencePort.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         OrderReturn result = service.adminApprove(RETURN_ID, BigDecimal.valueOf(100), "vnd", "wh-1");
 
         assertEquals(ReturnStatus.APPROVED, result.getStatus());
-        assertEquals(ReturnRefundStatus.REFUNDED, result.getRefundStatus());
+        assertEquals(ReturnRefundStatus.PENDING, result.getRefundStatus());
     }
 
     @Test
@@ -798,13 +839,14 @@ class OrderReturnServiceTest {
     }
 
     @Test
-    void approvingAReturnWithoutAPaymentReferenceMarksItRefundedDirectly() {
+    void receivingAReturnWithoutAPaymentReferenceMarksItRefundedDirectly() {
         OrderReturn r = requestedReturn();
         when(orderReturnPersistencePort.findById(RETURN_ID)).thenReturn(Optional.of(r));
         when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.empty());
         when(orderReturnPersistencePort.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        OrderReturn result = service.adminApprove(RETURN_ID, BigDecimal.valueOf(50), "VND", "wh-1");
+        service.adminApprove(RETURN_ID, BigDecimal.valueOf(50), "VND", "wh-1");
+        OrderReturn result = service.adminConfirmItemReceived(RETURN_ID, "GOOD");
 
         assertEquals(ReturnRefundStatus.REFUNDED, result.getRefundStatus());
         verify(paymentGateway, never()).refund(any(), any(), any(), any(), any());
@@ -819,7 +861,8 @@ class OrderReturnServiceTest {
         doThrow(new IllegalStateException("gateway down")).when(paymentGateway)
                 .refund(any(), any(), any(), any(), any());
 
-        OrderReturn result = service.adminApprove(RETURN_ID, BigDecimal.valueOf(50), "VND", "wh-1");
+        service.adminApprove(RETURN_ID, BigDecimal.valueOf(50), "VND", "wh-1");
+        OrderReturn result = service.adminConfirmItemReceived(RETURN_ID, "GOOD");
 
         assertEquals(ReturnRefundStatus.FAILED, result.getRefundStatus());
         assertEquals(1, result.getRefundAttempts());

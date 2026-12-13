@@ -1,6 +1,8 @@
 package com.aionn.shipping.infrastructure.integration;
 
 import com.aionn.shipping.domain.model.Shipment;
+import com.aionn.shipping.domain.exception.ShippingErrorCode;
+import com.aionn.shipping.domain.exception.ShippingException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -154,7 +156,8 @@ public class ShippingFulfillmentAdapter implements ShippingFulfillmentPort {
                         pickup.districtCode(),
                         pickup.provinceCode(),
                         "VN"))
-                .orElse(null);
+                .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_INVALID_STATE,
+                        "Warehouse " + warehouseId + " has no valid pickup address"));
     }
 
     private ShipmentAddress toShipmentAddress(Address addr) {

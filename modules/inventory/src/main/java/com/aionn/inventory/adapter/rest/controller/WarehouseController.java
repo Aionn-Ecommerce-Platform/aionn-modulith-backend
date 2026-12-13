@@ -4,6 +4,7 @@ import com.aionn.inventory.adapter.rest.dto.warehouse.request.AdjustPriorityRequ
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.AdminReasonRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.ChangeWarehouseStatusRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.CreateWarehouseRequest;
+import com.aionn.inventory.adapter.rest.dto.warehouse.request.UpdateWarehouseAddressRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.response.WarehouseResponse;
 import com.aionn.inventory.adapter.rest.dto.warehouse.response.WarehouseStatsResponse;
 import com.aionn.inventory.adapter.rest.mapper.warehouse.WarehouseDtoMapper;
@@ -20,6 +21,7 @@ import com.aionn.inventory.application.port.in.warehouse.LiftWarehouseSuspension
 import com.aionn.inventory.application.port.in.warehouse.ListWarehousesByAdminInputPort;
 import com.aionn.inventory.application.port.in.warehouse.ListWarehousesByOwnerInputPort;
 import com.aionn.inventory.application.port.in.warehouse.SuspendWarehouseInputPort;
+import com.aionn.inventory.application.port.in.warehouse.UpdateWarehouseAddressInputPort;
 import com.aionn.platform.web.response.ApiResponse;
 import com.aionn.platform.web.response.PageMetadata;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +50,7 @@ import java.util.List;
 public class WarehouseController {
 
         private final CreateWarehouseInputPort createWarehouseInputPort;
+        private final UpdateWarehouseAddressInputPort updateWarehouseAddressInputPort;
         private final ChangeWarehouseStatusInputPort changeWarehouseStatusInputPort;
         private final AdjustWarehousePriorityInputPort adjustWarehousePriorityInputPort;
         private final SuspendWarehouseInputPort suspendWarehouseInputPort;
@@ -68,6 +71,19 @@ public class WarehouseController {
                 WarehouseResult result = createWarehouseInputPort.execute(
                                 dtoMapper.toCreateWarehouseCommand(merchantId, request));
                 return ApiResponse.createdResponse("Warehouse created", dtoMapper.toResponse(result));
+        }
+
+        @PutMapping("/{warehouseId}/address")
+        @PreAuthorize("isAuthenticated()")
+        @Operation(summary = "Update warehouse pickup address")
+        public ResponseEntity<ApiResponse<WarehouseResponse>> updateAddress(
+                        @CurrentMerchantId String merchantId,
+                        @PathVariable String warehouseId,
+                        @Valid @RequestBody UpdateWarehouseAddressRequest request) {
+                WarehouseResult result = updateWarehouseAddressInputPort.execute(
+                                dtoMapper.toUpdateAddressCommand(warehouseId, merchantId, request));
+                return ResponseEntity.ok(ApiResponse.success(
+                                dtoMapper.toResponse(result), "Warehouse address updated"));
         }
 
         @PutMapping("/{warehouseId}/status")
@@ -159,8 +175,7 @@ public class WarehouseController {
 
         @GetMapping("/admin")
         @PreAuthorize("hasAnyAuthority('ROLE_SYSTEM_ADMIN','ROLE_CS_ADMIN')")
-        @Operation(summary = "Admin — list all warehouses",
-                        description = "Paged warehouses across merchants, optionally filtered by status or search term")
+        @Operation(summary = "Admin — list all warehouses", description = "Paged warehouses across merchants, optionally filtered by status or search term")
         public ResponseEntity<ApiResponse<List<WarehouseResponse>>> listAllForAdmin(
                         @RequestParam(required = false) String status,
                         @RequestParam(required = false) String search,

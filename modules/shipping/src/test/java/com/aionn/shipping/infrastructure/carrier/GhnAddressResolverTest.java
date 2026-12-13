@@ -90,6 +90,22 @@ class GhnAddressResolverTest {
     // --- happy paths ----------------------------------------------------------
 
     @Test
+    void resolveNewMapsLegacyBenNgheWardToNewSaigonWard() {
+        when(addressLookupPort.resolve(any(), any(), any())).thenReturn(Optional.of(
+                new AddressLookupPort.ResolvedAddress("VN-HCM", "Hồ Chí Minh",
+                        "760", "Quận 1", "26740", "Phường Bến Nghé")));
+        stub.stub("/shiip/public-api/v3/master-data/province/all",
+                "{\"code\":200,\"data\":[{\"_id\":1000001,\"name\":\"Hồ Chí Minh\"}]}");
+        stub.stub("/shiip/public-api/v3/master-data/ward/all-by-province-id",
+                "{\"code\":200,\"data\":[{\"_id\":1003506,\"name\":\"Phường Sài Gòn\"}]}");
+
+        GhnAddressResolver.ResolvedGhnNew resolved = resolver.resolveNew(address());
+
+        assertThat(resolved.provinceName()).isEqualTo("Hồ Chí Minh");
+        assertThat(resolved.wardName()).isEqualTo("Phường Sài Gòn");
+    }
+
+    @Test
     void resolvesProvinceDistrictAndWardByCode() {
         vnResolves("Hà Nội", "VN-HN-HK", "Quận Hoàn Kiếm", "VN-HN-HK-PX", "Phường Phúc Xá");
         stubGhnMasterData(provinces(), districts(), wards());

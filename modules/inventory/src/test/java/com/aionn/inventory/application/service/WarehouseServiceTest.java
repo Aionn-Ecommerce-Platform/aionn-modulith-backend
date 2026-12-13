@@ -9,6 +9,7 @@ import com.aionn.inventory.domain.exception.InventoryErrorCode;
 import com.aionn.inventory.domain.exception.InventoryException;
 import com.aionn.inventory.domain.model.Warehouse;
 import com.aionn.inventory.domain.valueobject.WarehouseStatus;
+import com.aionn.contracts.port.shipping.WarehouseAddressValidationPort;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +39,8 @@ class WarehouseServiceTest {
     @Mock
     EventPublisher eventPublisher;
     @Mock
+    WarehouseAddressValidationPort addressValidationPort;
+    @Mock
     Clock clock;
 
     @InjectMocks
@@ -48,6 +51,8 @@ class WarehouseServiceTest {
     @BeforeEach
     void stubClock() {
         Mockito.lenient().when(clock.instant()).thenReturn(FIXED_NOW);
+        Mockito.lenient().when(addressValidationPort.validate(any(), any(), any()))
+                .thenReturn(Optional.empty());
     }
 
     @Test
@@ -55,11 +60,59 @@ class WarehouseServiceTest {
     void create_usesVerifiedMerchantId() {
         when(warehouseRepository.save(any(Warehouse.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        warehouseService.create(new CreateWarehouseCommand("M_1", "addr", 1));
+        warehouseService.create(new CreateWarehouseCommand("M_1", "addr", "Kho Test", "0901234567",
+                "79", "760", "26740", 1));
 
         ArgumentCaptor<Warehouse> captor = ArgumentCaptor.forClass(Warehouse.class);
         verify(warehouseRepository).save(captor.capture());
         assertEquals("M_1", captor.getValue().getMerchantId());
+    }
+
+    @Test
+    @DisplayName("updateAddress() replaces pickup details and saves")
+    void updateAddress_updatesPickupDetails() {
+        Warehouse warehouse = Warehouse.create("W_1", "M_1", "old addr", 1, FIXED);
+        when(warehouseRepository.findById("W_1")).thenReturn(Optional.of(warehouse));
+        when(warehouseRepository.save(any(Warehouse.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        warehouseService.updateAddress(new UpdateWarehouseAddressCommand("W_1", "M_1",
+                "39 Nguyen Thi Thap", "Kho Test", "0901234567", "79", "778", "27487"));
+
+        assertEquals("39 Nguyen Thi Thap", warehouse.getAddress());
+        assertEquals("Kho Test", warehouse.getPickupName());
+        assertEquals("27487", warehouse.getWardCode());
+        verify(warehouseRepository).save(warehouse);
+        verify(eventPublisher).publish(anyCollection());
+    }
+
+    @Test
+    @DisplayName("updateAddress() rejects codes the carrier cannot resolve")
+    void updateAddress_rejectsUnknownCodes() {
+        Warehouse warehouse = Warehouse.create("W_1", "M_1", "addr", 1, FIXED);
+        when(warehouseRepository.findById("W_1")).thenReturn(Optional.of(warehouse));
+        when(addressValidationPort.validate("99", "999", "99999"))
+                .thenReturn(Optional.of("GHN has no matching ward"));
+
+        InventoryException ex = assertThrows(InventoryException.class,
+                () -> warehouseService.updateAddress(new UpdateWarehouseAddressCommand("W_1", "M_1",
+                        "addr", "Kho Test", "0901234567", "99", "999", "99999")));
+
+        assertEquals(InventoryErrorCode.INVALID_ARGUMENT.getCode(), ex.getErrorCode());
+        verify(warehouseRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateAddress() rejects a warehouse owned by another merchant")
+    void updateAddress_rejectsForeignWarehouse() {
+        Warehouse victim = Warehouse.create("W_1", "M_victim", "addr", 1, FIXED);
+        when(warehouseRepository.findById("W_1")).thenReturn(Optional.of(victim));
+
+        InventoryException ex = assertThrows(InventoryException.class,
+                () -> warehouseService.updateAddress(new UpdateWarehouseAddressCommand("W_1", "M_attacker",
+                        "addr", "Kho Test", "0901234567", "79", "760", "26740")));
+
+        assertEquals(InventoryErrorCode.WAREHOUSE_FORBIDDEN.getCode(), ex.getErrorCode());
+        verify(warehouseRepository, never()).save(any());
     }
 
     @Test

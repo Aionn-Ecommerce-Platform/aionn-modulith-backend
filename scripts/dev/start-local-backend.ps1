@@ -10,7 +10,7 @@ $envFiles = @("common", "identity", "catalog", "inventory", "ordering", "payment
 foreach ($name in $envFiles) {
     $path = Join-Path $root "envs/$name.env"
     if (-not (Test-Path -LiteralPath $path)) { continue }
-    foreach ($line in Get-Content -LiteralPath $path) {
+    foreach ($line in Get-Content -LiteralPath $path -Encoding UTF8) {
         $line = $line.Trim()
         if (-not $line -or $line.StartsWith("#")) { continue }
         $separator = $line.IndexOf("=")

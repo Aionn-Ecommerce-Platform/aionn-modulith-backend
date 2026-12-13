@@ -20,7 +20,10 @@ public class InitiatePaymentUseCase implements InitiatePaymentInputPort {
         var initiation = paymentService.initiate(command);
         var result = paymentResultMapper.toResult(initiation.payment());
         if (initiation.redirectUrl() != null) {
-            return result.withRedirectUrl(initiation.redirectUrl());
+            result = result.withRedirectUrl(initiation.redirectUrl());
+        }
+        if (initiation.clientSecret() != null) {
+            result = result.withClientSecret(initiation.clientSecret());
         }
         return result;
     }
