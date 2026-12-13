@@ -35,14 +35,14 @@ class JdbcCompensationTaskAdapterTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(sql.capture(), eq("task-1"), eq("RESERVATION_RELEASE"), eq("res-1"),
-                eq("user-1"), eq("order-1"), eq("aborted"), isNull(), isNull());
+                eq("user-1"), eq("order-1"), eq("aborted"), isNull(), isNull(), isNull());
         assertThat(sql.getValue())
                 .contains("amount")
                 .contains("currency");
         assertThat(sql.getValue())
                 .contains("INSERT INTO ordering_compensation_tasks")
                 .contains("ON CONFLICT (task_id) DO UPDATE")
-                .contains("THEN 'COMPLETED' ELSE 'PENDING' END");
+                .contains("EXCLUDED.amount IS NOT NULL THEN 'AMOUNT_PENDING'");
     }
 
     @Test
@@ -54,7 +54,7 @@ class JdbcCompensationTaskAdapterTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), mapper.capture(), eq("task-1"));
-        assertThat(sql.getValue()).contains("status IN ('PENDING', 'FAILED')");
+        assertThat(sql.getValue()).contains("'AMOUNT_PENDING', 'AMOUNT_FAILED'");
 
         ResultSet row = mock(ResultSet.class);
         when(row.getString("task_id")).thenReturn("task-1");

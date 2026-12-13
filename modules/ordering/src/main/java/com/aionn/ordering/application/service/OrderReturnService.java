@@ -455,9 +455,16 @@ public class OrderReturnService {
             throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
                     "Refund amount exceeds the selected return items");
         }
-        if (amount.compareTo(order.getTotalAmount().amount()) > 0) {
+        BigDecimal paidGoods = order.getTotalAmount().amount();
+        if (order.getShippingFee() != null) {
+            paidGoods = paidGoods.subtract(order.getShippingFee().amount());
+        }
+        if (paidGoods.signum() < 0) {
+            paidGoods = BigDecimal.ZERO;
+        }
+        if (amount.compareTo(paidGoods) > 0) {
             throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT,
-                    "Refund amount exceeds the order total");
+                    "Refund amount exceeds the paid goods value");
         }
         return Money.of(amount, currency);
     }
