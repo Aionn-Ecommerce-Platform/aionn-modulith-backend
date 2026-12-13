@@ -230,6 +230,55 @@ class PaymentControllerWebTest {
     }
 
     @Test
+    void syncReturnsUpdatedPayment() throws Exception {
+        PaymentResult result = sampleResult("pay-7", "PAID");
+        PaymentResponse response = sampleResponse("pay-7", "PAID");
+        when(syncPaymentInputPort.execute("pay-7", "user-123")).thenReturn(result);
+        when(paymentDtoMapper.toResponse(result)).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/payments/pay-7/sync"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentId").value("pay-7"))
+                .andExpect(jsonPath("$.data.status").value("PAID"));
+
+        verify(syncPaymentInputPort).execute("pay-7", "user-123");
+    }
+
+    @Test
+    void cancelWithoutBodyReturnsCancelledPayment() throws Exception {
+        PaymentResult result = sampleResult("pay-8", "CANCELLED");
+        PaymentResponse response = sampleResponse("pay-8", "CANCELLED");
+        when(cancelPaymentInputPort.execute("pay-8", "user-123", null)).thenReturn(result);
+        when(paymentDtoMapper.toResponse(result)).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/payments/pay-8/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+
+        verify(cancelPaymentInputPort).execute("pay-8", "user-123", null);
+    }
+
+    @Test
+    void cancelWithReasonPassesReasonToPort() throws Exception {
+        PaymentResult result = sampleResult("pay-9", "CANCELLED");
+        PaymentResponse response = sampleResponse("pay-9", "CANCELLED");
+        when(cancelPaymentInputPort.execute("pay-9", "user-123", "changed mind")).thenReturn(result);
+        when(paymentDtoMapper.toResponse(result)).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/payments/pay-9/cancel")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "reason": "changed mind"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.paymentId").value("pay-9"));
+
+        verify(cancelPaymentInputPort).execute("pay-9", "user-123", "changed mind");
+    }
+
+    @Test
     void getReturnsPaymentForCurrentUser() throws Exception {
         PaymentResult result = sampleResult("pay-3", "PAID");
         PaymentResponse response = sampleResponse("pay-3", "PAID");
