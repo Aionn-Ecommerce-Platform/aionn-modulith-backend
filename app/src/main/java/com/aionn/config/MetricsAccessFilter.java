@@ -1,5 +1,6 @@
 package com.aionn.config;
 
+import com.aionn.platform.infrastructure.web.observability.MetricsProperties;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

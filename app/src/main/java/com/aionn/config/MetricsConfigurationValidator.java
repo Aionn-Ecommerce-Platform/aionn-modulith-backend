@@ -1,5 +1,6 @@
 package com.aionn.config;
 
+import com.aionn.platform.infrastructure.web.observability.MetricsProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
