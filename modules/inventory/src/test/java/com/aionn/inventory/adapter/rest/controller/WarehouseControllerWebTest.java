@@ -14,6 +14,7 @@ import com.aionn.inventory.adapter.rest.dto.warehouse.request.AdjustPriorityRequ
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.AdminReasonRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.ChangeWarehouseStatusRequest;
 import com.aionn.inventory.adapter.rest.dto.warehouse.request.CreateWarehouseRequest;
+import com.aionn.inventory.adapter.rest.dto.warehouse.request.UpdateWarehouseAddressRequest;
 import com.aionn.inventory.adapter.rest.exception.InventoryExceptionHandler;
 import com.aionn.inventory.adapter.rest.support.MockSecurityInterceptor;
 import com.aionn.inventory.adapter.rest.support.TestAuth;
@@ -55,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WarehouseControllerWebTest {
 
     @Mock private CreateWarehouseInputPort createWarehouseInputPort;
+    @Mock private UpdateWarehouseAddressInputPort updateWarehouseAddressInputPort;
     @Mock private ChangeWarehouseStatusInputPort changeWarehouseStatusInputPort;
     @Mock private AdjustWarehousePriorityInputPort adjustWarehousePriorityInputPort;
     @Mock private SuspendWarehouseInputPort suspendWarehouseInputPort;
@@ -72,6 +74,7 @@ class WarehouseControllerWebTest {
     void setUp() {
         WarehouseController controller = new WarehouseController(
                 createWarehouseInputPort,
+                updateWarehouseAddressInputPort,
                 changeWarehouseStatusInputPort,
                 adjustWarehousePriorityInputPort,
                 suspendWarehouseInputPort,
@@ -102,12 +105,30 @@ class WarehouseControllerWebTest {
                         .header("X-Merchant-Id", "M_1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new CreateWarehouseRequest("addr", 1))))
+                                new CreateWarehouseRequest("addr", "Kho Test", "0901234567",
+                                        "79", "760", "26740", 1))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.warehouseId").value("WH_1"))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
 
         verify(createWarehouseInputPort).execute(argThat(command -> "M_1".equals(command.merchantId())));
+    }
+
+    @Test
+    void updateAddressReturnsOkWithWarehouseResult() throws Exception {
+        when(updateWarehouseAddressInputPort.execute(any())).thenReturn(sample("WH_1", "ACTIVE", 1));
+
+        mockMvc.perform(put("/api/v1/inventory/warehouses/WH_1/address")
+                        .with(TestAuth.authUser("owner-1", "ROLE_MERCHANT"))
+                        .header("X-Merchant-Id", "M_1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new UpdateWarehouseAddressRequest("39 Nguyen Thi Thap", "Kho Test",
+                                        "0901234567", "79", "778", "27487"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.warehouseId").value("WH_1"));
+
+        verify(updateWarehouseAddressInputPort).execute(any());
     }
 
     @Test

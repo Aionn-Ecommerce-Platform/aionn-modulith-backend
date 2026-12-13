@@ -7,7 +7,9 @@ import java.util.Locale;
 
 public enum LegalDocumentType {
     TERMS_OF_SERVICE("terms"),
-    PRIVACY_POLICY("privacy");
+    PRIVACY_POLICY("privacy"),
+    SELLER_TERMS("seller-terms"),
+    RETURNS_POLICY("returns-policy");
 
     private final String slug;
 
@@ -29,6 +31,8 @@ public enum LegalDocumentType {
         return switch (normalized) {
             case "terms", "terms_of_service" -> TERMS_OF_SERVICE;
             case "privacy", "privacy_policy" -> PRIVACY_POLICY;
+            case "seller_terms", "seller-terms", "seller" -> SELLER_TERMS;
+            case "returns_policy", "returns-policy", "returns", "return_policy" -> RETURNS_POLICY;
             default -> throw invalid();
         };
     }

@@ -19,11 +19,23 @@ Password for every seeded account: `P@sswd123.`
 
 | Role | Login |
 |---|---|
-| System admin | `trananhtuan2005dh@gmail.com` |
+| System admin | `sys_admin_01@example.test` |
 | Buyer | `buyer_001@example.test` … `buyer_100@example.test` |
 | Seller | `merchant_005@example.test` (Elegance Fashion) |
 
 Seeded data: 10,000 products, 64,245 orders, 50 merchants, 95,245 order items.
+
+## Warehouse pickup addresses
+
+Merchant registration stores only the storefront province. The shipping origin
+lives on a warehouse and must carry a street address plus province/district/ward
+codes that GHN can resolve. Creating or editing a warehouse now rejects codes
+the carrier cannot map, instead of silently falling back to the platform GHN
+origin.
+
+Demo-only migration `V900.3.1` backfills the seeded warehouses with a resolvable
+HCMC pickup address. A merchant without a valid warehouse sees a setup banner in
+the console; the registration success page links straight to the warehouse form.
 
 ## Runtime flags that must stay
 
@@ -160,3 +172,5 @@ instance and storage price, so delete it when the demo ends.
   build, push to ECR, update the SSM parameter and restart the service.
 - `staging.tfvars` snapshots are versioned in
   `s3://aionn-staging-config-020272288314/terraform/staging/staging.tfvars`.
+- Demo đánh dấu đơn đã giao bằng webhook GHN (dùng cho báo cáo):
+  [order-delivery-demo.md](order-delivery-demo.md).

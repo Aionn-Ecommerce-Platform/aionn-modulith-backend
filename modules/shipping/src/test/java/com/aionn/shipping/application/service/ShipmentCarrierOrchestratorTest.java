@@ -114,6 +114,22 @@ class ShipmentCarrierOrchestratorTest {
     }
 
     @Test
+    void registerWithCarrierRejectsWarehouseWithoutPickupAddress() {
+        Shipment shipment = Shipment.request("S_1", "ORDER_1", "M_1", "U_1",
+                ADDRESS, DIMENSIONS, BigDecimal.ZERO, BigDecimal.valueOf(30000), "VND", "WH_1", FIXED);
+        when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment);
+        when(warehousePickupQueryPort.findPickupAddress("WH_1")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orchestrator.registerWithCarrier("S_1", "M_1"))
+                .isInstanceOf(ShippingException.class)
+                .hasMessageContaining("no valid pickup address")
+                .extracting("errorCode")
+                .isEqualTo(ShippingErrorCode.SHIPMENT_INVALID_STATE.getCode());
+
+        verifyNoInteractions(carrierClient);
+    }
+
+    @Test
     void registerWithCarrierIsIdempotentWhenAlreadyRegistered() {
         Shipment shipment = registeredShipment();
         when(shipmentService.loadShipmentForUpdate("S_1")).thenReturn(shipment);

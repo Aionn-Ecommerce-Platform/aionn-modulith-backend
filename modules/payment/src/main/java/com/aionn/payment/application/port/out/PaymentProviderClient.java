@@ -39,7 +39,26 @@ public interface PaymentProviderClient {
                         String transactionNo,
                         String authUrl,
                         String declineCode,
-                        String declineReason) {
+                        String declineReason,
+                        String clientSecret) {
+
+                public Authorization(boolean captured, String transactionNo, String authUrl,
+                                String declineCode, String declineReason) {
+                        this(captured, transactionNo, authUrl, declineCode, declineReason, null);
+                }
+        }
+
+        record ProviderStatus(
+                        String status,
+                        BigDecimal amount,
+                        String currency,
+                        String transactionNo,
+                        String errorCode,
+                        String errorReason) {
+        }
+
+        default ProviderStatus fetchStatus(String transactionNo) {
+                return null;
         }
 
         record RefundRequest(

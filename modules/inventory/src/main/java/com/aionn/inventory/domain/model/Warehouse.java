@@ -111,6 +111,31 @@ public class Warehouse extends AggregateRoot {
                 updatedAt));
     }
 
+    public void updatePickupAddress(String address, String pickupName, String pickupPhone,
+            String provinceCode, String districtCode, String wardCode, Clock clock) {
+        requireText(address, "address");
+        requireText(pickupName, "pickupName");
+        requireText(pickupPhone, "pickupPhone");
+        requireText(provinceCode, "provinceCode");
+        requireText(districtCode, "districtCode");
+        requireText(wardCode, "wardCode");
+        this.address = address.trim();
+        this.pickupName = pickupName.trim();
+        this.pickupPhone = pickupPhone.trim();
+        this.provinceCode = provinceCode.trim();
+        this.districtCode = districtCode.trim();
+        this.wardCode = wardCode.trim();
+        touch(clock);
+        registerEvent(new WarehouseEvents.WarehousePickupAddressUpdated(
+                warehouseId, merchantId, updatedAt));
+    }
+
+    private static void requireText(String value, String field) {
+        Guard.require(value != null && !value.isBlank(),
+                () -> new InventoryException(InventoryErrorCode.INVALID_ARGUMENT,
+                        field + " must not be blank"));
+    }
+
     public void suspend(String adminId, String reason, Clock clock) {
         Guard.require(status.canTransitionTo(WarehouseStatus.SUSPENDED),
                 () -> new InventoryException(InventoryErrorCode.WAREHOUSE_INVALID_TRANSITION,

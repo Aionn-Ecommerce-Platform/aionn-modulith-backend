@@ -8,6 +8,8 @@ import com.aionn.payment.application.port.in.payment.GetPaymentForUserInputPort;
 import com.aionn.payment.application.port.in.payment.InitiatePaymentInputPort;
 import com.aionn.payment.application.port.in.payment.ListPaymentsByOrderInputPort;
 import com.aionn.payment.application.port.in.payment.RefundPaymentInputPort;
+import com.aionn.payment.application.port.in.payment.SyncPaymentInputPort;
+import com.aionn.payment.application.port.in.payment.CancelPaymentInputPort;
 import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import org.mockito.Mockito;
 
@@ -64,6 +66,10 @@ class PaymentControllerWebTest {
     @Mock
     private com.aionn.payment.application.port.in.payment.ListAdminPaymentsInputPort listAdminPaymentsInputPort;
     @Mock
+    private SyncPaymentInputPort syncPaymentInputPort;
+    @Mock
+    private CancelPaymentInputPort cancelPaymentInputPort;
+    @Mock
     private PaymentDtoMapper paymentDtoMapper;
     @Mock
     private OrderQueryPort orderQueryPort;
@@ -80,6 +86,8 @@ class PaymentControllerWebTest {
                 getPaymentForUserInputPort,
                 listPaymentsByOrderInputPort,
                 listAdminPaymentsInputPort,
+                syncPaymentInputPort,
+                cancelPaymentInputPort,
                 paymentDtoMapper,
                 orderQueryPort,
                 merchantQueryPort

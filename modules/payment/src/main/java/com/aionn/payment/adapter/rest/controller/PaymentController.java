@@ -3,6 +3,7 @@ package com.aionn.payment.adapter.rest.controller;
 import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
 import com.aionn.payment.adapter.rest.dto.payment.request.InitiatePaymentRequest;
+import com.aionn.payment.adapter.rest.dto.payment.request.CancelPaymentRequest;
 import com.aionn.payment.adapter.rest.dto.payment.request.RefundRequest;
 import com.aionn.payment.adapter.rest.dto.payment.response.PaymentResponse;
 import com.aionn.payment.adapter.rest.mapper.payment.PaymentDtoMapper;
@@ -16,6 +17,8 @@ import com.aionn.payment.application.port.in.payment.InitiatePaymentInputPort;
 import com.aionn.payment.application.port.in.payment.ListAdminPaymentsInputPort;
 import com.aionn.payment.application.port.in.payment.ListPaymentsByOrderInputPort;
 import com.aionn.payment.application.port.in.payment.RefundPaymentInputPort;
+import com.aionn.payment.application.port.in.payment.SyncPaymentInputPort;
+import com.aionn.payment.application.port.in.payment.CancelPaymentInputPort;
 import com.aionn.payment.domain.exception.PaymentErrorCode;
 import com.aionn.payment.domain.exception.PaymentException;
 import com.aionn.platform.web.response.ApiResponse;
@@ -56,6 +59,8 @@ public class PaymentController {
     private final GetPaymentForUserInputPort getPaymentForUserInputPort;
     private final ListPaymentsByOrderInputPort listPaymentsByOrderInputPort;
     private final ListAdminPaymentsInputPort listAdminPaymentsInputPort;
+    private final SyncPaymentInputPort syncPaymentInputPort;
+    private final CancelPaymentInputPort cancelPaymentInputPort;
     private final PaymentDtoMapper paymentDtoMapper;
     private final OrderQueryPort orderQueryPort;
     private final MerchantQueryPort merchantQueryPort;
@@ -69,6 +74,30 @@ public class PaymentController {
         InitiatePaymentCommand command = paymentDtoMapper.toCommand(request, userId, request.idempotencyKey());
         return ApiResponse.createdResponse("Payment initiated",
                 paymentDtoMapper.toResponse(initiatePaymentInputPort.execute(command)));
+    }
+
+    @PostMapping("/{paymentId}/sync")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Sync payment status with the gateway")
+    public ResponseEntity<ApiResponse<PaymentResponse>> sync(
+            @CurrentUserId String userId,
+            @PathVariable String paymentId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                paymentDtoMapper.toResponse(syncPaymentInputPort.execute(paymentId, userId)),
+                "Payment status synced"));
+    }
+
+    @PostMapping("/{paymentId}/cancel")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Cancel an uncompleted payment")
+    public ResponseEntity<ApiResponse<PaymentResponse>> cancel(
+            @CurrentUserId String userId,
+            @PathVariable String paymentId,
+            @RequestBody(required = false) CancelPaymentRequest request) {
+        String reason = request == null ? null : request.reason();
+        return ResponseEntity.ok(ApiResponse.success(
+                paymentDtoMapper.toResponse(cancelPaymentInputPort.execute(paymentId, userId, reason)),
+                "Payment cancelled"));
     }
 
     @PostMapping("/{paymentId}/refund")

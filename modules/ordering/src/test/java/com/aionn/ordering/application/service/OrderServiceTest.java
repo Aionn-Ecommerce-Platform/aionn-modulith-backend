@@ -313,6 +313,51 @@ class OrderServiceTest {
     }
 
     @Test
+    void carrierReturnCancelsShippedOrderAndRefundsGoodsAmount() {
+        Instant now = Instant.parse("2026-07-18T12:00:00Z");
+        Order order = Order.place(ORDER_ID, USER_ID, MERCHANT_ID, "prop-1", "pm-card", "VND",
+                List.of(item()), address(), Money.of(BigDecimal.valueOf(300), "VND"),
+                Money.of(BigDecimal.valueOf(200), "VND"), now);
+        order.approve("pay-1", now);
+        order.confirmPreparation(now);
+        order.markShipped("ship-1", now);
+        when(orderPersistencePort.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
+        when(orderPersistencePort.save(ArgumentMatchers.any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        orderService.handleCarrierReturn(ORDER_ID, "ship-1", "returned to sender");
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals("RETURNED_TO_SENDER", order.getReasonCode());
+        verify(paymentGateway).refund(eq("pay-1"), eq(BigDecimal.valueOf(200)), eq("VND"),
+                eq("carrier return: returned to sender"), eq("order:order-1:refund:pay-1"));
+        verify(compensationTaskPort).markCompleted("refund:order-1:pay-1");
+        verify(integrationEventPublisher).publishOrderCancelled(eq(ORDER_ID),
+                eq("RETURNED_TO_SENDER"), eq("returned to sender"),
+                eq(OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED));
+    }
+
+    @Test
+    void carrierReturnCancelsCodOrderWithoutRefund() {
+        Instant now = Instant.parse("2026-07-18T12:00:00Z");
+        Order order = Order.place(ORDER_ID, USER_ID, MERCHANT_ID, "prop-1", "COD", "VND",
+                List.of(item()), address(), Money.of(BigDecimal.valueOf(300), "VND"),
+                Money.of(BigDecimal.valueOf(200), "VND"), now);
+        order.approve(null, now);
+        order.confirmPreparation(now);
+        order.markShipped("ship-1", now);
+        when(orderPersistencePort.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
+        when(orderPersistencePort.save(ArgumentMatchers.any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        orderService.handleCarrierReturn(ORDER_ID, "ship-1", "returned to sender");
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        verify(paymentGateway, never()).refund(anyString(), any(), anyString(), anyString(),
+                anyString());
+    }
+
+    @Test
     void cancelRejectsForeignUser() {
         when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.of(pendingOrder()));
 
@@ -620,6 +665,43 @@ class OrderServiceTest {
 
         assertEquals(OrderStatus.APPROVED, result.getStatus());
         assertEquals(BigDecimal.valueOf(25000), result.getShippingFee().amount());
+    }
+
+    @Test
+    void placeOrderClearsPurchasedCartLinesWhilePaymentIsPending() {
+        PlaceOrderCommand command =
+                new PlaceOrderCommand(
+                        USER_ID, "addr-1", "pm-1", "VND", address(), List.of("sku-1"), "STRIPE"
+                );
+
+        Instant now = Instant.now();
+        Cart cart = Cart.create("cart-1", USER_ID, now);
+        cart.addItem("sku-1", 2, now);
+        when(cartService.loadOwned(USER_ID)).thenReturn(cart);
+
+        CatalogPricingGateway.SkuPricing skuPricing = new CatalogPricingGateway.SkuPricing(
+                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "VND", true,
+                List.of(), null,
+                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null)
+        );
+        when(catalogPricingGateway.resolve(List.of("sku-1"))).thenReturn(Map.of("sku-1", skuPricing));
+
+        StockReservationGateway.Reservation reservation = new StockReservationGateway.Reservation(
+                "res-1", "sku-1", "wh-1", 2, BigDecimal.valueOf(100), "VND"
+        );
+        when(stockReservationGateway.reserveAll(anyString(), ArgumentMatchers.anyList(), eq(86400)))
+                .thenReturn(List.of(reservation));
+        when(shippingGateway.quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"), anyList(), any()))
+                .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.valueOf(25000), "VND"));
+        when(orderPersistencePort.save(ArgumentMatchers.any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order result = orderService.placeOrder(command);
+
+        // The payment is still pending, but the purchased lines must leave the
+        // cart now; otherwise the client submits them again from stale state.
+        assertEquals(OrderStatus.PENDING, result.getStatus());
+        assertTrue(cart.isEmpty());
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.aionn.identity.adapter.rest.support.client.AuthClientTypeArgumentReso
 import com.aionn.identity.adapter.rest.support.client.ClientUserAgentArgumentResolver;
 import com.aionn.identity.application.dto.consent.command.*;
 import com.aionn.identity.application.dto.consent.result.ConsentResult;
+import com.aionn.identity.application.policy.ConsentPolicy;
 import com.aionn.identity.application.port.in.consent.*;
 import com.aionn.identity.infrastructure.config.properties.AuthProperties;
 import com.aionn.platform.web.support.clientip.ClientIpArgumentResolver;
@@ -52,6 +53,8 @@ class ConsentControllerWebTest {
         @Mock
         private ConsentDtoMapper consentDtoMapper;
         @Mock
+        private ConsentPolicy consentPolicy;
+        @Mock
         private AuthProperties authProperties;
 
         private MockMvc mockMvc;
@@ -59,7 +62,7 @@ class ConsentControllerWebTest {
         @BeforeEach
         void setUp() {
                 ConsentController controller = new ConsentController(getMyConsentsQueryPort, agreeTermsInputPort,
-                                agreePrivacyInputPort, updateMarketingConsentInputPort, consentDtoMapper);
+                                agreePrivacyInputPort, updateMarketingConsentInputPort, consentDtoMapper, consentPolicy);
 
                 mockMvc = MockMvcBuilders.standaloneSetup(controller)
                                 .setControllerAdvice(new IdentityExceptionHandler())
@@ -72,6 +75,17 @@ class ConsentControllerWebTest {
                                                 new AuthClientTypeArgumentResolver(authProperties),
                                                 new MockAuthenticationArgumentResolver())
                                 .build();
+        }
+
+        @Test
+        void getVersionsReturnsCurrentPolicyVersions() throws Exception {
+                when(consentPolicy.termsVersion()).thenReturn("terms-v1");
+                when(consentPolicy.privacyVersion()).thenReturn("privacy-v1");
+
+                mockMvc.perform(get("/api/v1/consents/versions").with(user("user-123")))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.termsVersion").value("terms-v1"))
+                                .andExpect(jsonPath("$.data.privacyVersion").value("privacy-v1"));
         }
 
         @Test

@@ -93,7 +93,8 @@ public interface OrderReturnRepository extends JpaRepository<OrderReturnEntity, 
 
     @Query("""
         SELECT r.returnId FROM OrderReturnEntity r
-         WHERE r.refundStatus IN ('PENDING', 'FAILED')
+         WHERE r.status = 'ITEM_RECEIVED'
+           AND r.refundStatus IN ('PENDING', 'FAILED')
            AND r.refundAttempts < :maxAttempts
            AND (r.nextRefundAttemptAt IS NULL OR r.nextRefundAttemptAt <= :now)
          ORDER BY r.nextRefundAttemptAt ASC, r.returnId ASC

@@ -13,9 +13,13 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.Event;
 import com.stripe.model.Invoice;
 import com.stripe.model.PaymentIntent;
+import com.stripe.model.PaymentMethod;
+import com.stripe.model.Customer;
 import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
+import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.PaymentIntentCreateParams;
+import com.stripe.param.PaymentMethodAttachParams;
 import com.stripe.param.RefundCreateParams;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +71,14 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
     public Authorization authorize(AuthorizationRequest request) {
         long minorAmount = toMinorUnits(request.amount(), request.currency());
         try {
+            RequestOptions apiOptions = RequestOptions.builder()
+                    .setApiKey(properties.apiKey())
+                    .build();
+            RequestOptions idempotentOptions = RequestOptions.builder()
+                    .setApiKey(properties.apiKey())
+                    .setIdempotencyKey(request.idempotencyKey())
+                    .build();
+
             PaymentIntentCreateParams.Builder params = PaymentIntentCreateParams.builder()
                     .setAmount(minorAmount)
                     .setCurrency(request.currency().toLowerCase())
@@ -92,39 +104,83 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
                         });
             }
             if (request.paymentMethodToken() != null && !request.paymentMethodToken().isBlank()) {
-                params.setPaymentMethod(request.paymentMethodToken());
+                String token = request.paymentMethodToken();
+                if (token.startsWith("pm_")) {
+                    PaymentMethod paymentMethod = PaymentMethod.retrieve(token, apiOptions);
+                    if (paymentMethod.getCustomer() == null) {
+                        Customer customer = Customer.create(CustomerCreateParams.builder()
+                                .putMetadata("userId", request.userId())
+                                .build(), apiOptions);
+                        paymentMethod = paymentMethod.attach(PaymentMethodAttachParams.builder()
+                                .setCustomer(customer.getId())
+                                .build(), apiOptions);
+                    }
+                    params.setPaymentMethod(paymentMethod.getId());
+                    if (paymentMethod.getCustomer() != null) {
+                        params.setCustomer(paymentMethod.getCustomer());
+                    }
+                } else {
+                    params.setPaymentMethod(token);
+                }
+                // Saved-card charges are card-only; automatic payment methods would
+                // pull in redirect-based methods and require a return_url.
+                params.addPaymentMethodType("card");
             }
             if (request.returnUrl() != null && !request.returnUrl().isBlank()) {
                 params.setReturnUrl(request.returnUrl());
             }
-            RequestOptions options = RequestOptions.builder()
-                    .setApiKey(properties.apiKey())
-                    .setIdempotencyKey(request.idempotencyKey())
-                    .build();
 
-            PaymentIntent intent = PaymentIntent.create(params.build(), options);
+            PaymentIntent intent = PaymentIntent.create(params.build(), idempotentOptions);
 
             String status = intent.getStatus();
             log.info("Stripe authorize: orderId={} intent={} status={}",
                     request.orderId(), intent.getId(), status);
 
             return switch (status) {
-                case "succeeded" -> new Authorization(true, intent.getId(), null, null, null);
-                case "requires_action" -> new Authorization(false, intent.getId(),
-                        intent.getNextAction() != null && intent.getNextAction().getRedirectToUrl() != null
-                                ? intent.getNextAction().getRedirectToUrl().getUrl()
-                                : null,
-                        null, null);
+                case "succeeded" -> new Authorization(true, intent.getId(), null, null, null, null);
+                case "requires_action" -> {
+                    String redirectUrl = intent.getNextAction() != null
+                            && intent.getNextAction().getRedirectToUrl() != null
+                                    ? intent.getNextAction().getRedirectToUrl().getUrl()
+                                    : null;
+                    yield new Authorization(false, intent.getId(), redirectUrl, null, null,
+                            intent.getClientSecret());
+                }
                 case "requires_payment_method" -> new Authorization(false, intent.getId(), null,
-                        "STRIPE_CARD_DECLINED", "Card was declined");
+                        "STRIPE_CARD_DECLINED", "Card was declined", null);
                 default -> new Authorization(false, intent.getId(), null,
-                        "STRIPE_UNEXPECTED_STATUS", "Unexpected PaymentIntent status: " + status);
+                        "STRIPE_UNEXPECTED_STATUS", "Unexpected PaymentIntent status: " + status, null);
             };
         } catch (StripeException ex) {
             log.warn("Stripe authorize failed: {}", ex.getMessage());
             return new Authorization(false, null, null,
                     ex.getCode() == null ? "STRIPE_ERROR" : "STRIPE_" + ex.getCode().toUpperCase(),
                     ex.getMessage());
+        }
+    }
+
+    @Override
+    public PaymentProviderClient.ProviderStatus fetchStatus(String transactionNo) {
+        if (transactionNo == null || transactionNo.isBlank()) {
+            return null;
+        }
+        try {
+            PaymentIntent intent = PaymentIntent.retrieve(transactionNo,
+                    RequestOptions.builder().setApiKey(properties.apiKey()).build());
+            BigDecimal amount = intent.getAmount() == null
+                    ? null
+                    : fromMinorUnits(intent.getAmount(), intent.getCurrency());
+            return new PaymentProviderClient.ProviderStatus(
+                    intent.getStatus(),
+                    amount,
+                    intent.getCurrency() == null ? null : intent.getCurrency().toUpperCase(),
+                    intent.getId(),
+                    null,
+                    null);
+        } catch (StripeException ex) {
+            log.warn("Stripe status lookup failed for {}: {}", transactionNo, ex.getMessage());
+            return new PaymentProviderClient.ProviderStatus(
+                    "error", null, null, transactionNo, "STRIPE_ERROR", ex.getMessage());
         }
     }
 

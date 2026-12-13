@@ -114,9 +114,10 @@ public class OrderService {
                 command.shippingAddressSnapshot(), command.idempotencyKey(), command.note(),
                 command.shippingService());
 
-        if (result.getStatus() == OrderStatus.APPROVED) {
-            transactionTemplate.executeWithoutResult(status -> removePurchasedItemsFromCart(command.userId(), lines));
-        }
+        // Remove purchased lines as soon as the order exists. Waiting for the
+        // asynchronous payment approval left the cart stale in the UI and let a
+        // second checkout submit items that were no longer in the server cart.
+        transactionTemplate.executeWithoutResult(status -> removePurchasedItemsFromCart(command.userId(), lines));
 
         return result;
     }
@@ -1485,6 +1486,60 @@ public class OrderService {
         eventPublisher.publish(order.pullEvents());
         integrationEventPublisher.publishOrderShipped(saved.getOrderId(), shipmentId);
         return saved;
+    }
+
+    /**
+     * Handles a carrier return (or a delivery failure that exhausted retries):
+     * the order is cancelled and a prepaid order is refunded automatically.
+     * COD orders are only cancelled because no money was collected.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void handleCarrierReturn(String orderId, String shipmentId, String reason) {
+        Order cancelled = transactionTemplate.execute(status -> {
+            Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
+            if (order == null) {
+                log.warn("Ignoring carrier return for unknown order {}", orderId);
+                return null;
+            }
+            if (order.getStatus() == OrderStatus.CANCELLED
+                    || order.getStatus() == OrderStatus.REJECTED
+                    || order.getStatus() == OrderStatus.COMPLETED) {
+                return null;
+            }
+            if (order.getStatus() != OrderStatus.PREPARING
+                    && order.getStatus() != OrderStatus.SHIPPED) {
+                log.info("Ignoring carrier return for order {} in status {}",
+                        orderId, order.getStatus());
+                return null;
+            }
+            String returnReason = reason == null || reason.isBlank()
+                    ? "Carrier returned shipment"
+                    : reason;
+            order.cancel("RETURNED_TO_SENDER", returnReason, clock.instant());
+            Order persisted = orderPersistencePort.save(order);
+            eventPublisher.publish(order.pullEvents());
+            integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(),
+                    "RETURNED_TO_SENDER", returnReason,
+                    OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
+            return persisted;
+        });
+        if (cancelled == null) {
+            return;
+        }
+        boolean cod = cancelled.getPaymentMethodId() == null
+                || "COD".equalsIgnoreCase(cancelled.getPaymentMethodId());
+        if (!cod && cancelled.getPaymentId() != null && cancelled.getTotalAmount() != null) {
+            BigDecimal refundAmount = cancelled.getTotalAmount().amount();
+            if (cancelled.getShippingFee() != null) {
+                refundAmount = refundAmount.subtract(cancelled.getShippingFee().amount());
+            }
+            if (refundAmount.signum() > 0) {
+                refundIfPaid(cancelled, cancelled.getPaymentId(), refundAmount,
+                        cancelled.getCurrency(), "carrier return: " + reason);
+            }
+        }
+        log.warn("Order {} was returned by carrier (shipment {}); stock restock requires manual handling",
+                orderId, shipmentId);
     }
 
     private void commitReservationsBestEffort(Order order) {

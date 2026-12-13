@@ -100,6 +100,14 @@ public class Payment extends AggregateRoot {
                                 amount.amount(), amount.currency(), paidAt, now));
         }
 
+        public void recordTransactionNo(String transactionNo, Instant now) {
+                if (transactionNo == null || transactionNo.isBlank()) {
+                        return;
+                }
+                this.transactionNo = transactionNo;
+                this.updatedAt = now;
+        }
+
         public void markFailed(String errorCode, String reason, Instant now) {
                 ensureTransition(PaymentStatus.FAILED);
                 this.status = PaymentStatus.FAILED;

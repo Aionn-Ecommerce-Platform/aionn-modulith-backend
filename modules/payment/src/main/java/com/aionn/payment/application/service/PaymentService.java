@@ -169,7 +169,64 @@ public class PaymentService {
                     auth.declineCode(), auth.declineReason()));
             return new PaymentInitiation(failed, null);
         }
-        return new PaymentInitiation(saved, auth.authUrl());
+        if (auth.transactionNo() != null && !auth.transactionNo().isBlank()) {
+            String savedPaymentId = saved.getPaymentId();
+            saved = inTransaction(() -> {
+                Payment locked = paymentPersistencePort.lockById(savedPaymentId)
+                        .orElseThrow(() -> new PaymentException(
+                                PaymentErrorCode.PAYMENT_NOT_FOUND));
+                locked.recordTransactionNo(auth.transactionNo(), clock.instant());
+                return paymentPersistencePort.save(locked);
+            });
+        }
+        return new PaymentInitiation(saved, auth.authUrl(), auth.clientSecret());
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Payment sync(String paymentId, String userId) {
+        Payment payment = inTransaction(() -> required(paymentId));
+        if (!payment.getUserId().equals(userId)) {
+            throw new PaymentException(PaymentErrorCode.PAYMENT_FORBIDDEN);
+        }
+        if (payment.getStatus() == com.aionn.payment.domain.valueobject.PaymentStatus.PAID
+                || payment.getStatus().isTerminal()) {
+            return payment;
+        }
+        PaymentProviderClient.ProviderStatus status = providerRouter.route(payment.getGateway())
+                .fetchStatus(payment.getTransactionNo());
+        if (status == null || status.status() == null) {
+            return payment;
+        }
+        if ("succeeded".equals(status.status())) {
+            return confirm(new ConfirmPaymentCommand(
+                    paymentId,
+                    status.transactionNo() == null ? payment.getTransactionNo() : status.transactionNo(),
+                    payment.getAmount().amount(),
+                    payment.getAmount().currency()));
+        }
+        if ("requires_payment_method".equals(status.status())
+                || "canceled".equals(status.status())) {
+            return fail(new FailPaymentCommand(
+                    paymentId,
+                    status.errorCode() == null ? "STRIPE_PAYMENT_FAILED" : status.errorCode(),
+                    status.errorReason() == null ? "Payment was not completed" : status.errorReason()));
+        }
+        return payment;
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Payment cancel(String paymentId, String userId, String reason) {
+        // Reconcile with the gateway first; the customer may have completed the
+        // 3D Secure challenge even though the client reported an error.
+        Payment current = sync(paymentId, userId);
+        if (current.getStatus() == com.aionn.payment.domain.valueobject.PaymentStatus.PAID
+                || current.getStatus().isTerminal()) {
+            return current;
+        }
+        String failureReason = reason == null || reason.isBlank()
+                ? "Customer did not complete the payment authentication"
+                : reason;
+        return fail(new FailPaymentCommand(paymentId, "PAYMENT_ABANDONED", failureReason));
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

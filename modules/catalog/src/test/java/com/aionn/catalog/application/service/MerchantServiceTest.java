@@ -15,13 +15,16 @@ import com.aionn.catalog.domain.exception.CatalogException;
 import com.aionn.catalog.domain.model.Merchant;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.contracts.port.identity.AddressLookupPort;
+import com.aionn.contracts.port.identity.KycVerificationPort;
 import com.aionn.contracts.port.identity.UserRoleCommandPort;
 import com.aionn.contracts.port.ordering.OrderQueryPort;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Spy;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Clock;
@@ -50,6 +53,8 @@ class MerchantServiceTest {
         @Mock
         private AddressLookupPort addressLookupPort;
         @Mock
+        private KycVerificationPort kycVerificationPort;
+        @Mock
         private UserRoleCommandPort userRoleCommandPort;
         @Mock
         private CatalogMetricsPort metricsPort;
@@ -59,6 +64,11 @@ class MerchantServiceTest {
 
         @InjectMocks
         private MerchantService merchantService;
+
+        @BeforeEach
+        void allowKyc() {
+                Mockito.lenient().when(kycVerificationPort.isApproved(any())).thenReturn(true);
+        }
 
         @Test
         void registerPersistsAndPublishesEvent() {
@@ -73,6 +83,34 @@ class MerchantServiceTest {
                 verify(merchantPersistencePort).save(any(Merchant.class));
                 verify(userRoleCommandPort).ensureRole("owner-1", "MERCHANT");
                 verify(eventPublisher).publish(anyCollection());
+        }
+
+        @Test
+        void registerRejectsUnapprovedKyc() {
+                when(merchantPersistencePort.existsByOwnerId("owner-1")).thenReturn(false);
+                when(kycVerificationPort.isApproved("owner-1")).thenReturn(false);
+
+                assertThatThrownBy(() -> merchantService.register(registerCommand()))
+                                .isInstanceOf(CatalogException.class)
+                                .hasMessageContaining("KYC")
+                                .extracting("errorCode")
+                                .isEqualTo(CatalogErrorCode.INVALID_ARGUMENT.getCode());
+
+                verify(merchantPersistencePort, never()).save(any());
+        }
+
+        @Test
+        void registerAllowsMissingPickupAddress() {
+                when(merchantPersistencePort.existsByOwnerId("owner-1")).thenReturn(false);
+                when(addressLookupPort.resolveProvince("01"))
+                                .thenReturn(Optional.of(new AddressLookupPort.ResolvedProvince("01", "Ha Noi")));
+                when(merchantPersistencePort.save(any(Merchant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+                Merchant result = merchantService.register(new RegisterMerchantCommand(
+                                "owner-1", "Acme", null, "01", "INDIVIDUAL", null,
+                                null, "+84912345678", true));
+
+                assertThat(result.getPickupAddress()).isNull();
         }
 
         @Test

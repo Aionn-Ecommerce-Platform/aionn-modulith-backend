@@ -3,7 +3,9 @@ package com.aionn.identity.adapter.rest.controller;
 import com.aionn.identity.adapter.rest.dto.consent.request.MarketingConsentRequest;
 import com.aionn.identity.adapter.rest.dto.consent.request.TermsConsentRequest;
 import com.aionn.identity.adapter.rest.dto.consent.response.ConsentResponse;
+import com.aionn.identity.adapter.rest.dto.consent.response.ConsentVersionsResponse;
 import com.aionn.identity.adapter.rest.mapper.consent.ConsentDtoMapper;
+import com.aionn.identity.application.policy.ConsentPolicy;
 import com.aionn.platform.web.support.clientip.ClientIp;
 import com.aionn.identity.application.port.in.consent.AgreePrivacyInputPort;
 import com.aionn.identity.application.port.in.consent.AgreeTermsInputPort;
@@ -33,6 +35,15 @@ public class ConsentController {
 	private final AgreePrivacyInputPort agreePrivacyInputPort;
 	private final UpdateMarketingConsentInputPort updateMarketingConsentInputPort;
 	private final ConsentDtoMapper consentDtoMapper;
+	private final ConsentPolicy consentPolicy;
+
+	@GetMapping("/versions")
+	@Operation(summary = "Get current consent versions", description = "Current terms and privacy versions a user must accept")
+	public ResponseEntity<ApiResponse<ConsentVersionsResponse>> getVersions() {
+		return ResponseEntity.ok(ApiResponse.success(
+				new ConsentVersionsResponse(consentPolicy.termsVersion(), consentPolicy.privacyVersion()),
+				"Consent versions fetched"));
+	}
 
 	@GetMapping
 	@Operation(summary = "Get my consents", description = "Get terms, privacy, and marketing consent records for the authenticated user")

@@ -49,6 +49,11 @@ public class ResilientPaymentProviderClient implements PaymentProviderClient {
     }
 
     @Override
+    public ProviderStatus fetchStatus(String transactionNo) {
+        return execute("fetchStatus", true, () -> delegate.fetchStatus(transactionNo));
+    }
+
+    @Override
     public String generateInvoice(String paymentId, String orderId, BigDecimal amount, String currency) {
         return execute("generateInvoice", false,
                 () -> delegate.generateInvoice(paymentId, orderId, amount, currency));
