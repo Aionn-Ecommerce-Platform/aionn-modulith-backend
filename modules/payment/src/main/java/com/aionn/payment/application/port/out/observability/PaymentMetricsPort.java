@@ -13,4 +13,6 @@ public interface PaymentMetricsPort {
     void reconciliation(String gateway, int matched, int mismatched);
 
     void settlementReconciliation(long matched, long mismatched);
+
+    void timeoutOutcome(String gateway, String outcome);
 }

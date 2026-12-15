@@ -48,7 +48,7 @@ class PaymentTimeoutSchedulerTest {
     @Test
     void runExpiresStalePendingPayments() {
         Set<PaymentGatewayKind> gateways = Set.of(PaymentGatewayKind.STRIPE);
-        when(providerRouter.cancellableGateways()).thenReturn(gateways);
+        when(providerRouter.timeoutableGateways()).thenReturn(gateways);
         when(paymentPersistencePort.findExpirablePendingIds(NOW.minusSeconds(900), gateways, 25))
                 .thenReturn(List.of("p-1", "p-2"));
         when(worker.expireOne("p-1")).thenReturn(true);
@@ -64,7 +64,7 @@ class PaymentTimeoutSchedulerTest {
     @Test
     void runContinuesWhenOnePaymentFails() {
         Set<PaymentGatewayKind> gateways = Set.of(PaymentGatewayKind.STRIPE);
-        when(providerRouter.cancellableGateways()).thenReturn(gateways);
+        when(providerRouter.timeoutableGateways()).thenReturn(gateways);
         when(paymentPersistencePort.findExpirablePendingIds(
                 any(Instant.class), anyCollection(), anyInt()))
                 .thenReturn(List.of("p-1", "p-2"));
@@ -78,7 +78,7 @@ class PaymentTimeoutSchedulerTest {
 
     @Test
     void runHandlesRepositoryFailureGracefully() {
-        when(providerRouter.cancellableGateways()).thenReturn(Set.of(PaymentGatewayKind.STRIPE));
+        when(providerRouter.timeoutableGateways()).thenReturn(Set.of(PaymentGatewayKind.STRIPE));
         when(paymentPersistencePort.findExpirablePendingIds(
                 any(Instant.class), anyCollection(), anyInt()))
                 .thenThrow(new RuntimeException("database unavailable"));

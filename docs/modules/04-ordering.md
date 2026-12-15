@@ -111,15 +111,28 @@ with reason `RETURNED_TO_SENDER`. Prepaid refunds are limited to goods value
 compensation task is persisted with the cancellation so a restart cannot lose
 the refund intent.
 
+Cancellation is orchestrated by `OrderCancellationOrchestrator`. In the same
+transaction as the order cancellation it inserts durable command tasks for stock
+reservation, flash-sale and voucher release, pending payment cancellation and
+open-shipment cancellation; after commit it executes those tasks immediately.
+A task that fails or is interrupted remains `PENDING` in
+`ordering_compensation_tasks` and is retried by `CompensationRetryScheduler`.
+Refund intent for a cancelled prepaid order is also persisted in the
+cancellation transaction. Payment and Shipping outcome events remain triggers
+into Ordering's lifecycle handlers, while Ordering owns the order state
+transition and downstream compensation.
+
 ### Returns and refunds
 
 - Return requests are allowed within the configured window (default: 7 days
   after order completion), require at least one valid order item and evidence,
   and cannot exceed the remaining returnable quantity.
 - The merchant approves/rejects the request and selects a receiving warehouse.
-- Shipping can book the reverse pickup after approval by reading the return
-  through `ReturnLookupPort`. The merchant or admin confirms receipt in
-  Ordering; receipt is not inferred from the pickup shipment event.
+- Approval inserts a durable `RETURN_PICKUP_CREATE` task through
+  `OrderReturnOrchestrator` and calls `ShippingGateway.createReturnPickup` after
+  commit; failures are retried by `CompensationRetryScheduler`. The merchant or
+  admin confirms receipt in Ordering; receipt is not inferred from the pickup
+  shipment event.
 - On `ITEM_RECEIVED`, Ordering attempts restock and then attempts the refund.
   A stock failure is logged for manual reconciliation and does not block the
   refund attempt. Refunds are capped at paid goods value and exclude shipping.
@@ -233,7 +246,7 @@ erDiagram
 | `order_items` | Purchased SKU, quantity, unit-price/name/image snapshots, warehouse and reservation IDs. Composite PK `(order_id, sku_id)`; `order_id` references `orders`; quantity must be positive. |
 | `order_returns` | Return reason/evidence, selected warehouse, status and refund retry state. `return_id` is the PK; `order_id` references `orders`. A partial unique index allows one active return per order. |
 | `order_return_items` | Returned SKU quantities and calculated item refund amounts. Composite PK `(return_id, sku_id)`; `return_id` references `order_returns`; quantity must be positive. |
-| `ordering_compensation_tasks` | Durable retry intent for reservation/voucher/flash-sale release, stock commit, shipment registration and refunds. `task_id` is the PK; related user/order/resource IDs have no FKs. `V4.1` adds refund `amount` and `currency`. |
+| `ordering_compensation_tasks` | Durable retry intent for reservation/voucher/flash-sale release, payment cancellation, shipment cancellation, return pickup creation, stock commit, shipment registration and refunds. `task_id` is the PK; related user/order/resource IDs have no FKs. `V4.1` adds refund `amount` and `currency`. |
 | `order_placement_operations` | Idempotent placement claim/result keyed by `(user_id, idempotency_key)`; `order_id` is unique. IDs are stored without FKs. |
 
 ## Ports and events
@@ -249,7 +262,7 @@ The tables list active cross-module connections in this repository.
 | UCP Commerce API | `OrderPlacementPort` | — | Place a headless checkout through Ordering. |
 | Catalog, UCP Commerce API | `OrderSnapshotQueryPort` | — | Read an order snapshot without exposing Ordering entities. |
 | Catalog, Identity, Inventory, Notification, Payment, Recommendation, Shipping | `OrderQueryPort` | — | Read order summary, status, review eligibility or delivered lines. |
-| Shipping | `ReturnLookupPort` | — | Read an approved return before booking a reverse pickup. |
+| Shipping | `ReturnLookupPort` | - | Read approved return details while fulfilling a reverse pickup. |
 | Payment | — | `PaymentCapturedIntegrationEvent` | Approve the paid order. |
 | Payment | — | `PaymentFailedIntegrationEvent` | Cancel the failed order and release related allocations. |
 | Inventory | — | `StockCommittedIntegrationEvent` | Record the stock-commit audit event. |
@@ -272,31 +285,31 @@ The tables list active cross-module connections in this repository.
 | Inventory | `InventoryRestockPort` | — | Restock returned goods after receipt is confirmed. |
 | Promotion | `VoucherApplyPort` | — | Validate/apply and release voucher allocations. |
 | Promotion | `FlashSaleQueryPort` | — | Reserve/release flash-sale capacity. |
-| Payment | `PaymentInitiatePort` | — | Refund a paid order; retry intents are persisted as compensation tasks. |
-| Shipping | `ShippingFulfillmentPort` | — | Quote shipping, create/register shipments and query shipment state. |
+| Payment | `PaymentInitiatePort` | - | Refund a paid order and cancel pending payment attempts; retry intents are persisted as compensation tasks. |
+| Shipping | `ShippingFulfillmentPort` | - | Quote shipping, create/register shipments, query shipment state, cancel open shipments and create return pickups. |
 | Shipping | `ShipmentItemQueryPort` | — | Check delivered SKU quantities for review eligibility. |
 | Recommendation | `CartIntegrationEventPublisherPort` | `CartItemAddedIntegrationEvent` | Publish cart activity. |
 | Recommendation, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderPlacedIntegrationEvent` | Announce new order placement. |
 | Payment, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderApprovedIntegrationEvent` | Announce payment approval. |
 | UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderShippedIntegrationEvent` | Announce shipment/order dispatch. |
 | Catalog, Payment, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderCompletedIntegrationEvent` | Announce completed delivery. |
-| Payment, Promotion, Shipping, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderCancelledIntegrationEvent` | Announce cancellation and its reason; Payment cancels pending attempts. |
+| UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderCancelledIntegrationEvent` | Forward cancellation and its reason to UCP as a side effect. |
 
 ### Background work
 
 | Worker | Schedule / condition | Purpose |
 |---|---|---|
-| `OrderAutoCancelScheduler` | `ordering.auto-cancel.delay-ms` (default 60 s); enabled by default | Cancels `PENDING` orders older than `ordering.auto-cancel.timeout-minutes` (default 15), rechecking under a row lock. |
+| `OrderAutoCancelScheduler` | `ordering.auto-cancel.delay-ms` (default 60 s); enabled by default | Cancels `PENDING` orders older than `ordering.auto-cancel.timeout-minutes` (default 15), rechecking under a row lock and then running cancellation orchestration. |
 | `CompensationRetryScheduler` | `ordering.compensation.delay-ms` (default 30 s) | Retries persisted tasks using `ordering.compensation.max-attempts` and `batch-size`. |
 | `ReturnRefundRetryScheduler` | `ordering.return-refund.delay-ms` (default 30 s) | Retries eligible return refunds using `ordering.return.refund-max-attempts` and `refund-batch-size`. |
 | `ShipmentRegistrationReconciliationScheduler` | `ordering.shipment-reconcile.delay-ms` (default 60 s); enabled when unset | Rechecks `PREPARING` orders stale for 5 minutes, up to 100 per sweep, and re-enqueues missing shipment registration. |
 
 Order writes and their events use the shared transactional outbox. Placement
 claims are idempotent; retryable cross-module work is stored in
-`ordering_compensation_tasks`. Auto-cancelled orders and payment-failure
-cancellations publish `OrderCancelledIntegrationEvent`; Payment reconciles and
-cancels pending attempts, while late captures on cancelled orders produce refund
-compensation tasks.
+`ordering_compensation_tasks`. Cancellation commands to Payment, Promotion and
+Shipping are issued by `OrderCancellationOrchestrator`; `OrderCancelledIntegrationEvent`
+remains for side-effect consumers such as UCP. Late captures on cancelled orders
+produce refund compensation tasks.
 
 ## Configuration and tests
 
@@ -318,8 +331,8 @@ areas:
 | Area | Representative tests | What is covered |
 |---|---|---|
 | Cart and placement | `CartServiceTest`, `CartTest`, `CartPersistenceAdapterTest`, `OrderServiceTest`, `OrderingCartAdapterTest`, `ResilientCatalogPricingAdapterTest`, `ResilientStockReservationAdapterTest`, `VoucherApplyAdapterTest`, `ShippingFulfillmentAdapterTest` | Cart mutations/vouchers, cart ownership, idempotency and replay, group totals/currency, quote-before-reserve, stock/flash-sale/voucher compensation, cart clearing after placement, saved-address/checkout adapter mapping and carrier/stock failure translation. |
-| Order lifecycle | `OrderServiceTest`, `OrderTest`, `OrderingIntegrationListenersTest`, `OrderingIntegrationListenersBranchTest`, `OrderAutoCancelWorkerTest`, `OrderAutoCancelSchedulerTest`, `OrderIntegrationEventPublisherTest`, `OrderingIntegrationEventPublisherTest` | Payment captured/failed handling, payment-timeout reason mapping, shipment dispatch/delivery/return/cancel handling, all-shipments-delivered completion, carrier-return goods-only refund, COD cancellation without refund, stock commit on ship, auto-cancel races and order event payloads. |
-| Returns and refund workflow | `OrderReturnServiceTest`, `OrderReturnTest`, `OrderReturnPersistenceAdapterTest`, `OrderReturnControllerWebTest`, `AdminOrderReturnControllerWebTest` | Return window/evidence/reason rules, quantity caps, duplicate/foreign item rejection, approval/rejection, receipt-before-refund, restock invocation, refund retry after receipt, idempotent approval and controller validation/error mapping. |
-| Compensation and recovery | `CompensationRetryServiceTest`, `CompensationRetrySchedulerTest`, `JdbcCompensationTaskAdapterTest`, `CompensationDeadLetterMetricsTest`, `SpringCompensationRetryPolicyTest` | Every task type (reservation/voucher/flash-sale release, stock commit, shipment registration, refund), exponential backoff, dead-letter on final attempt, failure persistence and metrics. |
+| Order lifecycle | `OrderServiceTest`, `OrderCancellationOrchestratorTest`, `OrderTest`, `OrderingIntegrationListenersTest`, `OrderingIntegrationListenersBranchTest`, `OrderAutoCancelWorkerTest`, `OrderAutoCancelSchedulerTest`, `OrderIntegrationEventPublisherTest`, `OrderingIntegrationEventPublisherTest` | Payment captured/failed handling, payment-timeout reason mapping, shipment dispatch/delivery/return/cancel handling, all-shipments-delivered completion, carrier-return goods-only refund, COD cancellation without refund, stock commit on ship, cancellation participant commands and compensation tasks, auto-cancel races and order event payloads. |
+| Returns and refund workflow | `OrderReturnServiceTest`, `OrderReturnOrchestratorTest`, `OrderReturnTest`, `OrderReturnPersistenceAdapterTest`, `OrderReturnControllerWebTest`, `AdminOrderReturnControllerWebTest` | Return window/evidence/reason rules, quantity caps, duplicate/foreign item rejection, approval/rejection, orchestrated reverse pickup task, receipt-before-refund, restock invocation, refund retry after receipt, idempotent approval and controller validation/error mapping. |
+| Compensation and recovery | `CompensationRetryServiceTest`, `CompensationRetrySchedulerTest`, `JdbcCompensationTaskAdapterTest`, `CompensationDeadLetterMetricsTest`, `SpringCompensationRetryPolicyTest` | Every task type (reservation/voucher/flash-sale release, payment/shipment cancellation, return pickup creation, stock commit, shipment registration, refund), exponential backoff, dead-letter on final attempt, failure persistence and metrics. |
 | Persistence, adapters and policies | `OrderPersistenceAdapterTest`, `JdbcOrderPlacementOperationAdapterTest`, `OrderingOrderQueryAdapterTest`, `OrderingOrderSnapshotAdapterTest`, `OrderingOrderPlacementAdapterTest`, `OrderingCheckoutQuoteAdapterTest`, `OrderSnGeneratorTest`, policy tests | Entity/domain mapping, placement-operation persistence, query/snapshot/return-lookup mapping, UCP/headless placement, shipping quote calculation, order-number generation and configured limits/windows. |
 | REST controllers | `CartControllerWebTest`, `OrderControllerWebTest`, `OrderReturnControllerWebTest`, `AdminOrderReturnControllerWebTest` | Authentication/validation, response envelopes, order/return authorization and not-found/forbidden mapping across buyer, merchant and admin endpoints. |

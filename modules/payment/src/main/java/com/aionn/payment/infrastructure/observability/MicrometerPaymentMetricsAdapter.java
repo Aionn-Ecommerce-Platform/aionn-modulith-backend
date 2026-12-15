@@ -47,4 +47,10 @@ public class MicrometerPaymentMetricsAdapter implements PaymentMetricsPort {
         registry.counter("payment.settlement.reconciliation", "result", "matched").increment(matched);
         registry.counter("payment.settlement.reconciliation", "result", "mismatched").increment(mismatched);
     }
+
+    @Override
+    public void timeoutOutcome(String gateway, String outcome) {
+        registry.counter("payment.timeout.outcome",
+                GATEWAY_TAG, gateway, "outcome", outcome).increment();
+    }
 }

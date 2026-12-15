@@ -66,6 +66,16 @@ public class ShippingFulfillmentAdapter implements ShippingGateway {
         return shippingFulfillmentPort.allShipmentsDelivered(orderId);
     }
 
+    @Override
+    public void cancelOpenShipments(String orderId, String reason) {
+        shippingFulfillmentPort.cancelOpenShipments(orderId, reason);
+    }
+
+    @Override
+    public String createReturnPickup(String returnId) {
+        return shippingFulfillmentPort.createReturnPickup(returnId);
+    }
+
     private List<ShippingFulfillmentPort.Parcel> toPortParcels(List<Parcel> parcels) {
         if (parcels == null) {
             return List.of();

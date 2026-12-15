@@ -15,6 +15,8 @@ public interface PaymentInitiatePort {
 
     void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey);
 
+    int cancelPendingForOrder(String orderId, String reasonCode, String reason);
+
     record InitResult(String paymentId, String redirectUrl, boolean captured) {
     }
 }

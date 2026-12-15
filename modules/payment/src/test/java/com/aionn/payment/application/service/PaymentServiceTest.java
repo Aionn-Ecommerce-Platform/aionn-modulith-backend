@@ -836,6 +836,7 @@ class PaymentServiceTest {
                 when(paymentPersistencePort.save(any(Payment.class)))
                                 .thenAnswer(invocation -> invocation.getArgument(0));
                 when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.supportsCancellation()).thenReturn(true);
                 when(providerClient.fetchStatus("pi_timeout"))
                                 .thenReturn(new PaymentProviderClient.ProviderStatus(
                                                 "requires_action", new BigDecimal("100"), "VND",
@@ -863,6 +864,7 @@ class PaymentServiceTest {
                 when(invoiceStorage.storeInvoiceUrl("p-late", "o-late"))
                                 .thenReturn("https://invoice.example/late.pdf");
                 when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.supportsCancellation()).thenReturn(true);
                 when(providerClient.fetchStatus("pi_late"))
                                 .thenReturn(new PaymentProviderClient.ProviderStatus(
                                                 "succeeded", new BigDecimal("100"), "VND",
@@ -878,20 +880,84 @@ class PaymentServiceTest {
         }
 
         @Test
-        void expirePendingPaymentLeavesPendingWhenProviderCannotStop() {
+        void expirePendingPaymentLeavesPendingWhenProviderDoesNotSupportTimeout() {
                 Payment payment = Payment.initiate("p-timeout-2", "o-timeout-2", "u1", null,
                                 Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.VNPAY,
                                 "idem-timeout-2", fixedInstant);
                 payment.recordTransactionNo("vnp_timeout", fixedInstant);
                 when(paymentPersistencePort.findById("p-timeout-2")).thenReturn(Optional.of(payment));
                 when(providerRouter.route(PaymentGatewayKind.VNPAY)).thenReturn(providerClient);
-                when(providerClient.fetchStatus("vnp_timeout")).thenReturn(null);
-                when(providerClient.cancel("vnp_timeout")).thenReturn(false);
+                when(providerClient.supportsCancellation()).thenReturn(false);
+                when(providerClient.localExpiryWindow()).thenReturn(null);
 
                 Payment result = service.expirePendingPayment("p-timeout-2");
 
                 assertThat(result.getStatus()).isEqualTo(PaymentStatus.INITIATED);
                 verify(integrationEventPublisher, never()).publishPaymentFailed(
                                 any(), any(), any(), any());
+        }
+
+        @Test
+        void expirePendingPaymentKeepsVnpayPendingBeforeLocalExpiry() {
+                Payment payment = Payment.initiate("p-vnpay-wait", "o-vnpay-wait", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.VNPAY,
+                                "idem-vnpay-wait", fixedInstant.minus(java.time.Duration.ofMinutes(10)));
+                payment.recordTransactionNo("vnp_wait", fixedInstant.minus(java.time.Duration.ofMinutes(10)));
+                when(paymentPersistencePort.findById("p-vnpay-wait")).thenReturn(Optional.of(payment));
+                when(providerRouter.route(PaymentGatewayKind.VNPAY)).thenReturn(providerClient);
+                when(providerClient.localExpiryWindow()).thenReturn(java.time.Duration.ofMinutes(20));
+
+                Payment result = service.expirePendingPayment("p-vnpay-wait");
+
+                assertThat(result.getStatus()).isEqualTo(PaymentStatus.INITIATED);
+                verify(integrationEventPublisher, never()).publishPaymentFailed(
+                                any(), any(), any(), any());
+        }
+
+        @Test
+        void lateVnpayCaptureAfterTimeoutRecoversPaymentAndPublishesCaptured() {
+                Payment payment = Payment.initiate("p-vnpay-late", "o-vnpay-late", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.VNPAY,
+                                "idem-vnpay-late", fixedInstant);
+                payment.recordTransactionNo("vnp_late", fixedInstant);
+                payment.markFailed("PAYMENT_TIMEOUT", "Timed out", fixedInstant);
+                when(paymentPersistencePort.findById("p-vnpay-late")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.lockById("p-vnpay-late")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.save(any(Payment.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+                when(invoiceStorage.storeInvoiceUrl("p-vnpay-late", "o-vnpay-late"))
+                                .thenReturn("https://invoice.example/vnpay-late.pdf");
+
+                Payment result = service.confirm(new ConfirmPaymentCommand(
+                                "p-vnpay-late", "vnp_late_txn", new BigDecimal("100"), "VND"));
+
+                assertThat(result.getStatus()).isEqualTo(PaymentStatus.PAID);
+                assertThat(result.getErrorCode()).isNull();
+                verify(transactionLedgerPersistencePort).save(any());
+                verify(integrationEventPublisher).publishPaymentCaptured(
+                                eq("p-vnpay-late"), eq("o-vnpay-late"), eq("vnp_late_txn"),
+                                eq(new BigDecimal("100")), eq("VND"));
+        }
+
+        @Test
+        void expirePendingPaymentFailsVnpayAfterLocalExpiry() {
+                Payment payment = Payment.initiate("p-vnpay-expired", "o-vnpay-expired", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.VNPAY,
+                                "idem-vnpay-expired", fixedInstant.minus(java.time.Duration.ofMinutes(21)));
+                payment.recordTransactionNo("vnp_expired", fixedInstant.minus(java.time.Duration.ofMinutes(21)));
+                when(paymentPersistencePort.findById("p-vnpay-expired")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.lockById("p-vnpay-expired")).thenReturn(Optional.of(payment));
+                when(paymentPersistencePort.save(any(Payment.class)))
+                                .thenAnswer(invocation -> invocation.getArgument(0));
+                when(providerRouter.route(PaymentGatewayKind.VNPAY)).thenReturn(providerClient);
+                when(providerClient.localExpiryWindow()).thenReturn(java.time.Duration.ofMinutes(20));
+
+                Payment result = service.expirePendingPayment("p-vnpay-expired");
+
+                assertThat(result.getStatus()).isEqualTo(PaymentStatus.FAILED);
+                assertThat(result.getErrorCode()).isEqualTo("PAYMENT_TIMEOUT");
+                verify(integrationEventPublisher).publishPaymentFailed(
+                                eq("p-vnpay-expired"), eq("o-vnpay-expired"),
+                                eq("PAYMENT_TIMEOUT"), anyString());
         }
 }

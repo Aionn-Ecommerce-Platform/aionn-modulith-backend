@@ -13,6 +13,8 @@ public interface PaymentGateway {
 
     void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey);
 
+    void cancelPendingForOrder(String orderId, String reasonCode, String reason);
+
     record PaymentAuthorization(String paymentId, boolean approved, String declineReason) {
     }
 }

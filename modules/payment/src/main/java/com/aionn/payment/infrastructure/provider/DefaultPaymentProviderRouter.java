@@ -47,4 +47,12 @@ public class DefaultPaymentProviderRouter implements PaymentProviderRouter {
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
     }
+
+    @Override
+    public Set<PaymentGatewayKind> timeoutableGateways() {
+        return index.entrySet().stream()
+                .filter(entry -> entry.getValue().supportsTimeout())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+    }
 }

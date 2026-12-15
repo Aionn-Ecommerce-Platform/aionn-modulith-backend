@@ -87,6 +87,19 @@ public class ResilientShippingAdapter implements ShippingGateway {
         return execute("allShipmentsDelivered", () -> delegate.allShipmentsDelivered(orderId));
     }
 
+    @Override
+    public void cancelOpenShipments(String orderId, String reason) {
+        execute("cancelOpenShipments", () -> {
+            delegate.cancelOpenShipments(orderId, reason);
+            return null;
+        });
+    }
+
+    @Override
+    public String createReturnPickup(String returnId) {
+        return execute("createReturnPickup", () -> delegate.createReturnPickup(returnId));
+    }
+
     private <T> T execute(String operation, Supplier<T> action) {
         Supplier<T> decorated = Retry.decorateSupplier(retry,
                 CircuitBreaker.decorateSupplier(circuitBreaker, action));

@@ -79,17 +79,19 @@ observe `PAID` and do nothing.
 
 Cancellation first reconciles with the provider. If the provider cannot stop the
 intent, the payment remains non-terminal for a later webhook or sync instead of
-being marked failed locally. `OrderCancelledPaymentListener` consumes
-`OrderCancelledIntegrationEvent` and calls `PaymentService.cancelPendingForOrder`
-to reconcile and cancel pending attempts for that order; a provider failure
-propagates back to the outbox for retry.
+being marked failed locally. During order cancellation, Ordering calls
+`PaymentInitiatePort.cancelPendingForOrder`, which delegates to
+`PaymentService.cancelPendingForOrder` to reconcile and cancel pending attempts
+for that order; a provider failure becomes an Ordering compensation task.
 
 When `payment.timeout.enabled=true`, `PaymentTimeoutScheduler` looks for stale
-`INITIATED`/`PROCESSING` payments on gateways that support cancellation (for
-example Stripe) and payments without a provider transaction. It confirms any
-provider completion, cancels supported intents and marks the attempt `FAILED`
-with `PAYMENT_TIMEOUT`; payments without a transaction are failed directly.
-Other pending attempts remain for webhook/sync handling.
+`INITIATED`/`PROCESSING` payments on timeout-capable gateways and payments
+without a provider transaction. Stripe is reconciled and its intent is
+cancelled before failing. VNPay has no cancel API, so its payment is failed
+locally after the configured VNPay expiry plus a five-minute safety grace;
+payments without a transaction are failed directly. Other pending attempts
+remain for webhook/sync handling. A late VNPay success after the local timeout
+is treated as a late capture and routed through the refund path.
 
 ### Webhooks and provider security
 
@@ -260,10 +262,9 @@ erDiagram
 
 | Caller | Inbound port | Inbound event | Purpose |
 |---|---|---|---|
-| Ordering | `PaymentInitiatePort` | — | Initiate a gateway payment or refund through the payment module. |
+| Ordering | `PaymentInitiatePort` | — | Initiate a gateway payment, refund a paid order, or cancel pending payment attempts through the payment module. |
 | Ordering | — | `OrderApprovedIntegrationEvent` | Record the sale and add the merchant net amount to pending. |
 | Ordering | — | `OrderCompletedIntegrationEvent` | Move prepaid order funds from pending to available. |
-| Ordering | — | `OrderCancelledIntegrationEvent` | Cancel pending payment attempts for the cancelled order. |
 | Shipping | — | `ShipmentRegisteredIntegrationEvent` | Create a COD reconciliation record when the order is COD. |
 | Payment itself | — | `PaymentRefundedIntegrationEvent` | Allocate the refund against merchant balances. |
 
@@ -297,14 +298,14 @@ this codebase.
 | `payment.provider.stripe` | Enablement, API key and webhook secret. |
 | `payment.provider.vnpay` | Enablement, terminal code, hash secret, URLs, API version/command, currency, locale and expiry. |
 | `payment.auto-payout` | Enable flag, threshold, reserve percent/amount, currency, batch size and cron. Disabled by default. |
-| `payment.timeout` | Enable flag (default false), pending-payment timeout (15 min), polling delay (60 s) and batch size (100). |
+| `payment.timeout` | Enable flag (default true), pending-payment timeout (15 min), polling delay (60 s) and batch size (100). VNPay uses its configured expiry plus a five-minute grace. |
 | `payment.invoice` | Base URL used for generated invoice links. |
 | `payment.defaults`, `payment.analytics` | Default currency and analytics time zone/range limits. |
 
 | Worker | Schedule / condition | Purpose |
 |---|---|---|
 | `AutoPayoutScheduler` | Cron `0 0 2 * * *`; only when `payment.auto-payout.enabled=true` | Creates payout requests for eligible merchant balances. |
-| `PaymentTimeoutScheduler` | `payment.timeout.delay-ms` (default 60 s); only when `payment.timeout.enabled=true` | Expires stale pending attempts on cancellable gateways or without a provider transaction, marking them `PAYMENT_TIMEOUT`. |
+| `PaymentTimeoutScheduler` | `payment.timeout.delay-ms` (default 60 s); only when `payment.timeout.enabled=true` | Expires stale pending attempts on timeout-capable gateways or without a provider transaction, marking them `PAYMENT_TIMEOUT`; metrics expose `payment.timeout.outcome`. |
 | `SettlementReconciliationScheduler` | Daily at 04:11 server time | Compares merchant balances with settlement-ledger deltas and reports mismatches. |
 
 `ResilientPaymentProviderClient` wraps provider operations with retry and a
@@ -319,7 +320,7 @@ areas:
 
 | Area | Representative tests | What is covered |
 |---|---|---|
-| Payment initiation and lifecycle | `PaymentServiceTest`, `PaymentTest`, `PaymentStatusTest`, `PaymentPersistenceAdapterTest`, `PaymentControllerWebTest`, `PaymentIntegrationAdaptersTest`, `OrderCancelledPaymentListenerTest`, `PaymentTimeoutSchedulerTest`, `PaymentTimeoutWorkerTest` | Idempotency replay including concurrent insert race, ownership/order totals/group currency, saved-method verification, async redirect/auth URL, sync and cancel races, paid/failed transition locking, ledger written once, order-cancellation payment cleanup, pending-payment timeout/cancel behavior, invoice attachment failure tolerance, and exception mapping. |
+| Payment initiation and lifecycle | `PaymentServiceTest`, `PaymentTest`, `PaymentStatusTest`, `PaymentPersistenceAdapterTest`, `PaymentControllerWebTest`, `PaymentIntegrationAdaptersTest`, `PaymentTimeoutSchedulerTest`, `PaymentTimeoutWorkerTest` | Idempotency replay including concurrent insert race, ownership/order totals/group currency, saved-method verification, async redirect/auth URL, sync and cancel races, paid/failed transition locking, ledger written once, order-cancellation payment cleanup, pending-payment timeout/cancel behavior, invoice attachment failure tolerance, and exception mapping. |
 | Gateways and webhooks | `PaymentWebhookServiceTest`, `PaymentWebhookControllerWebTest`, `VnpayWebhookServiceTest`, `VnpayReturnControllerWebTest`, `VnpayPaymentProviderClientTest`, `StripePaymentProviderClientTest`, `PaymentProviderRoutersTest`, `DefaultPaymentProviderRouterTest` | Gateway selection, signature/parsing validation, ignorable Stripe events, VNPay return/IPN result codes, redirect encoding, provider request/response mapping and error handling. |
 | Stripe Connect | `StripeConnectAdapterTest`, `StripeConnectServiceTest`, `StripeConnectWebhookAdapterTest`, `StripeConnectWebhookServiceTest`, `StripeConnectControllerWebTest`, `StripeConnectWebhookControllerWebTest` | Express account/onboarding link creation, account capability sync, webhook verification/event filtering, merchant metadata mapping and controller authorization. |
 | Refunds and settlement | `PaymentServiceTest`, `SettlementServiceTest`, `ReconciliationServiceTest`, `SettlementBalanceReconciliationServiceTest`, `MerchantBalanceTest`, `TransactionLedgerTest`, `SettlementPersistenceAdaptersTest`, `TransactionLedgerPersistenceAdapterTest` | Refund idempotency/payload conflict/remaining-amount caps/provider decline, DEBIT ledger creation, commission rounding, pending-to-available moves, receivable handling, partial-refund allocation, COD payout release, duplicate-effect protection and balance reconciliation. |

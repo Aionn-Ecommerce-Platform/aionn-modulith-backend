@@ -61,6 +61,32 @@ class PaymentTest {
     }
 
     @Test
+    void markPaidAfterTimeoutRecoversOnlyTimedOutPayment() {
+        Payment p = Payment.initiate("p-timeout-recover", "o-1", "u-1", null,
+                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.VNPAY,
+                "idem-timeout-recover", FIXED_NOW);
+        p.markFailed("PAYMENT_TIMEOUT", "Timed out", FIXED_NOW);
+
+        p.markPaidAfterTimeout("vnp-late-txn", FIXED_NOW.plusSeconds(60));
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(p.getTransactionNo()).isEqualTo("vnp-late-txn");
+        assertThat(p.getErrorCode()).isNull();
+        assertThat(p.getFailedAt()).isNull();
+    }
+
+    @Test
+    void markPaidAfterTimeoutRejectsOtherFailures() {
+        Payment p = Payment.initiate("p-card-fail", "o-2", "u-2", null,
+                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                "idem-card-fail", FIXED_NOW);
+        p.markFailed("CARD_DECLINED", "declined", FIXED_NOW);
+
+        assertThatThrownBy(() -> p.markPaidAfterTimeout("pi-late", FIXED_NOW.plusSeconds(60)))
+                .isInstanceOf(PaymentException.class);
+    }
+
+    @Test
     void markFailedTransitionsToFailed() {
         Payment p = newPayment();
 

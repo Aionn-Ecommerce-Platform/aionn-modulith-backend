@@ -11,4 +11,8 @@ public interface PaymentProviderRouter {
     default Set<PaymentGatewayKind> cancellableGateways() {
         return Set.of();
     }
+
+    default Set<PaymentGatewayKind> timeoutableGateways() {
+        return Set.of();
+    }
 }

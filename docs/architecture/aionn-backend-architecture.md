@@ -513,9 +513,13 @@ index `1`.
 - Docker `awslogs` ships container logs to CloudWatch with 30-day retention.
 - Alarms: unhealthy ALB targets, EC2 CPU above 80%, RDS free storage below
   5 GiB. Alarm actions publish to SNS; email subscription is optional.
-- Business dashboards for checkout, payment, inventory, outbox and compensation
-  remain follow-up work; the outbox and compensation tables expose retry state
-  for operators.
+- `deploy/monitoring` provides Prometheus alerts and a provisioned Grafana
+  backend dashboard for HTTP health, order/payment lifecycle rates, payment
+  timeout outcomes, provider failures, and outbox/compensation dead letters.
+  Terraform starts both containers on the backend EC2 instance in production
+  and exposes Grafana through the ALB at `/grafana/`; the dashboard and alert
+  definitions remain in the repository and are embedded by user-data.
+  The outbox and compensation tables expose retry state for operators.
 
 ## 11. Security
 

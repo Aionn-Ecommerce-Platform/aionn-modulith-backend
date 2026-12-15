@@ -46,4 +46,9 @@ public class ResilientPaymentProviderRouter implements PaymentProviderRouter {
     public Set<PaymentGatewayKind> cancellableGateways() {
         return delegate.cancellableGateways();
     }
+
+    @Override
+    public Set<PaymentGatewayKind> timeoutableGateways() {
+        return delegate.timeoutableGateways();
+    }
 }

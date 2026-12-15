@@ -59,6 +59,14 @@ class ResilientPaymentAdapterTest {
     }
 
     @Test
+    void cancelPendingForOrderDelegatesAndRecordsMetricsOnSuccess() {
+        adapter.cancelPendingForOrder("ord-1", "PAYMENT_TIMEOUT", "Payment timeout");
+
+        verify(delegate).cancelPendingForOrder("ord-1", "PAYMENT_TIMEOUT", "Payment timeout");
+        verify(metrics).gatewayOutcome("payment", "success");
+    }
+
+    @Test
     void authorizeRecordsFailureMetricOnException() {
         doThrow(new RuntimeException("Gateway error"))
                 .when(delegate).authorize("ord-1", "usr-1", "pm-1", BigDecimal.TEN, "VND", "stripe");

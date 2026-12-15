@@ -57,3 +57,43 @@ groups:
         annotations:
           summary: Backend is not reachable by monitoring
           description: Check readiness, database, Redis and recent application logs.
+
+      - alert: OutboxDeadLetterPresent
+        expr: aionn_outbox_dead_letter_count{job="aionn-backend"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Outbox dead-letter events need recovery
+          description: At least one outbox event exhausted retries. Requeue it after preserving diagnostics.
+
+      - alert: CompensationDeadLetterPresent
+        expr: aionn_ordering_compensation_dead_letter_count{job="aionn-backend"} > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Ordering compensation tasks need recovery
+          description: At least one cancellation, refund, pickup or shipment task exhausted retries.
+
+      - alert: PaymentTimeoutErrors
+        expr: increase(payment_timeout_outcome_total{job="aionn-backend",outcome="error"}[10m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Payment timeout sweep is failing
+          description: Check payment provider availability, database access and the payment timeout worker logs.
+
+      - alert: PaymentProviderFailureRate
+        expr: |
+          sum(rate(payment_provider_outcome_total{job="aionn-backend",outcome="failure"}[5m]))
+          /
+          clamp_min(sum(rate(payment_provider_outcome_total{job="aionn-backend"}[5m])), 0.001)
+          > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Payment provider failures are above 20%
+          description: Check Stripe/VNPay connectivity and the payment provider circuit breakers.

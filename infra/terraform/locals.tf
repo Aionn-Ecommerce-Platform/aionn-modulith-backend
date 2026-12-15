@@ -10,6 +10,13 @@ locals {
   public_subnet_cidrs  = [cidrsubnet(var.vpc_cidr, 8, 0), cidrsubnet(var.vpc_cidr, 8, 1)]
   private_subnet_cidrs = [cidrsubnet(var.vpc_cidr, 8, 10), cidrsubnet(var.vpc_cidr, 8, 11)]
 
+  metrics_scrape_token = (
+    try(var.secret_values["METRICS_SCRAPE_TOKEN"], null) != null
+    && try(var.secret_values["METRICS_SCRAPE_TOKEN"], "") != ""
+    ? var.secret_values["METRICS_SCRAPE_TOKEN"]
+    : random_password.metrics_scrape_token.result
+  )
+
   runtime_environment = {
     SPRING_PROFILES_ACTIVE        = "prod"
     SERVER_PORT                   = "8080"

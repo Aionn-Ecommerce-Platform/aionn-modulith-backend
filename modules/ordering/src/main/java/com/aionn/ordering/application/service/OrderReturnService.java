@@ -66,6 +66,7 @@ public class OrderReturnService {
     private final OrderingAnalyticsPolicy analyticsPolicy;
     private final PaymentGateway paymentGateway;
     private final InventoryRestockPort inventoryRestockPort;
+    private final OrderReturnOrchestrator returnOrchestrator;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -176,6 +177,7 @@ public class OrderReturnService {
                         : Money.of(command.refundAmount(), currency);
                 ensureSameApproval(r, requested,
                         effectiveReturnWarehouse(command.returnWarehouseId(), r, order));
+                returnOrchestrator.scheduleReturnPickup(r);
                 return r;
             }
             Money refundAmount = resolveRefundAmount(r, order, command.refundAmount(), currency);
@@ -184,8 +186,10 @@ public class OrderReturnService {
                     clock.instant());
             OrderReturn persisted = orderReturnPersistencePort.save(r);
             eventPublisher.publish(r.pullEvents());
+            returnOrchestrator.scheduleReturnPickup(persisted);
             return persisted;
         });
+        returnOrchestrator.executeReturnPickup(saved.getReturnId());
         return saved;
     }
 
@@ -366,8 +370,10 @@ public class OrderReturnService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderReturn adminApprove(String returnId, BigDecimal refundAmount,
             String currency, String returnWarehouseId) {
-        return transactionTemplate.execute(
+        OrderReturn saved = transactionTemplate.execute(
                 status -> approveReturn(returnId, refundAmount, currency, returnWarehouseId));
+        returnOrchestrator.executeReturnPickup(saved.getReturnId());
+        return saved;
     }
 
     private OrderReturn approveReturn(String returnId, BigDecimal refundAmount,
@@ -386,12 +392,14 @@ public class OrderReturnService {
                     : Money.of(refundAmount, effectiveCurrency);
             ensureSameApproval(r, requested,
                     effectiveReturnWarehouse(returnWarehouseId, r, order));
+            returnOrchestrator.scheduleReturnPickup(r);
             return r;
         }
         Money refund = resolveApprovedRefund(r, order, refundAmount, effectiveCurrency);
         r.approve(refund, effectiveReturnWarehouse(returnWarehouseId, r, order), clock.instant());
         OrderReturn persisted = orderReturnPersistencePort.save(r);
         eventPublisher.publish(r.pullEvents());
+        returnOrchestrator.scheduleReturnPickup(persisted);
         return persisted;
     }
 

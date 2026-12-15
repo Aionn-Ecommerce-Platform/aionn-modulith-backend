@@ -33,7 +33,7 @@ public class PaymentTimeoutScheduler {
         try {
             Instant cutoff = clock.instant().minus(Duration.ofMinutes(properties.timeoutMinutes()));
             List<String> paymentIds = paymentPersistencePort.findExpirablePendingIds(
-                    cutoff, providerRouter.cancellableGateways(), properties.batchSize());
+                    cutoff, providerRouter.timeoutableGateways(), properties.batchSize());
             int expired = 0;
             for (String paymentId : paymentIds) {
                 try {

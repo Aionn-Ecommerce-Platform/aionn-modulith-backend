@@ -36,4 +36,9 @@ public class PaymentInitiateAdapter implements PaymentInitiatePort {
     public void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey) {
         paymentService.refund(new RefundPaymentCommand(paymentId, amount, currency, reason, idempotencyKey));
     }
+
+    @Override
+    public int cancelPendingForOrder(String orderId, String reasonCode, String reason) {
+        return paymentService.cancelPendingForOrder(orderId, reasonCode, reason);
+    }
 }

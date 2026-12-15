@@ -57,4 +57,13 @@ class DefaultPaymentProviderRouterTest {
 
         assertEquals(Set.of(PaymentGatewayKind.STRIPE), router.cancellableGateways());
     }
+
+    @Test
+    void timeoutableGatewaysReturnsProvidersWithTimeoutSupport() {
+        when(stripeClient.supportsTimeout()).thenReturn(true);
+        when(vnpayClient.supportsTimeout()).thenReturn(true);
+
+        assertEquals(Set.of(PaymentGatewayKind.STRIPE, PaymentGatewayKind.VNPAY),
+                router.timeoutableGateways());
+    }
 }

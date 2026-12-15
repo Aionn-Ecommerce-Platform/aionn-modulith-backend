@@ -82,10 +82,12 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-A shipment can be `OUTBOUND` or `RETURN`. Return pickups are created from an
-approved Ordering return, reuse the outbound shipment's customer address, and
-use the selected Inventory warehouse as the destination. Return-pickup status
-changes are stored for the return workflow but do not emit order-state events.
+A shipment can be `OUTBOUND` or `RETURN`. On return approval, Ordering calls
+`ShippingFulfillmentPort.createReturnPickup`; Shipping creates a `RETURN`
+pickup from the approved return, reuses the outbound shipment's customer
+address and uses the selected Inventory warehouse as the destination.
+Return-pickup status changes are stored for the return workflow but do not emit
+order-state events.
 
 The status poller, when enabled, queries active tracked shipments, maps GHN
 status to `ShipmentStatus`, updates shipment/event rows and publishes the same
@@ -201,10 +203,9 @@ erDiagram
 
 | Caller | Inbound port | Inbound event | Purpose |
 |---|---|---|---|
-| Ordering | `ShippingFulfillmentPort` | — | Quote, create/register shipments, query shipment state and cancel. |
+| Ordering | `ShippingFulfillmentPort` | — | Quote, create/register shipments, query shipment state, cancel open shipments and create return pickups. |
 | Ordering | `ShipmentItemQueryPort` | — | Return delivered SKU quantities for review eligibility. |
 | Inventory | `WarehouseAddressValidationPort` | — | Validate warehouse pickup geography against GHN. |
-| Ordering | — | `OrderCancelledIntegrationEvent` | Cancel open, cancellable outbound shipments with the carrier. |
 
 ### Outbound ports and events
 
@@ -249,7 +250,7 @@ areas:
 | Address resolution and quotes | `GhnAddressResolverTest`, `GhnCarrierClientTest`, `GhnShippingAddressResolverAdapterTest`, `GhnWarehouseAddressValidationAdapterTest`, `ParcelResolverTest`, `ParcelConsolidatorTest`, `ShippingAddressControllerWebTest`, `ValidateShippingAddressUseCaseTest` | GHN catalogue aliases, province/district/ward mapping and ambiguity rejection, pickup address validation (invalid vs carrier outage), parcel lookup/grouping/consolidation, fee/lead-time calls and malformed/non-2xx carrier responses. |
 | Shipment lifecycle and carrier orchestration | `ShipmentTest`, `ShipmentServiceTest`, `ShipmentCarrierOrchestratorTest`, `ShipmentPersistenceAdapterTest`, `ShippingFulfillmentAdapterTest`, `ShipmentItemQueryAdapterTest`, `ShipmentResultMapperTest`, `ShipmentDimensionsTest` | Per-consignment creation, COD/fee placement on the first shipment, idempotent registration/label/cancel, warehouse pickup origin, ownership/viewer checks, status transitions, event publication and persistence mapping. |
 | Webhooks and status polling | `GhnCarrierWebhookSecurityPolicyTest`, `ShippingWebhookControllerWebTest`, `ShipmentServiceTest`, `GhnStatusMapperTest`, `ShipmentStatusPollWorkerTest`, `ShipmentStatusApplierTest`, `ResilientCarrierClientTest` | Shared-secret and HMAC/timestamp validation, raw payload parsing, idempotency-port invocation, status application for callback types, retry/failure events, GHN mapping, poll worker isolation and carrier retry/circuit-breaker behavior (including separate poll breaker). |
-| Events and contracts | `ShippingIntegrationEventPublisherTest`, `OrderLifecycleListenerTest`, `ShippingFulfillmentAdapterTest`, `ShipmentItemQueryAdapterTest` | Outbound shipment event payloads, cancellation of open shipments on order cancellation, and contract adapter mapping. |
+| Events and contracts | `ShippingIntegrationEventPublisherTest`, `ShippingFulfillmentAdapterTest`, `ShipmentItemQueryAdapterTest` | Outbound shipment event payloads, cancellation of open shipments and return-pickup creation through `ShippingFulfillmentPort`, and contract adapter mapping. |
 | REST controllers and configuration | `ShipmentControllerWebTest`, `ShippingWebhookControllerWebTest`, `ShippingAddressControllerWebTest`, `GhnPropertiesTest`, `SpringShippingDefaultsPolicyTest` | Request validation, merchant/owner/viewer mapping, response envelopes and not-found/forbidden mapping; GHN property binding and default currency/weight policy. |
 
 ## Local delivery-state demo

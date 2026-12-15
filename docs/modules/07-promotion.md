@@ -102,8 +102,9 @@ Cloudinary-signed uploads.
   `MerchantFollowerPromotionListener` publishes
   `MerchantFollowerNotificationIntegrationEvent` for the merchant so
   Notification can alert followers.
-- `OrderLifecycleListener` releases vouchers reserved/applied to a cancelled
-  order.
+- Ordering's `OrderCancellationOrchestrator` calls `VoucherApplyPort.release`
+  to release vouchers reserved/applied to a cancelled order; a failure becomes a
+  `VOUCHER_RELEASE` compensation task.
 - `LateDeliveryCompensationListener` grants voucher `LATEDELIVERY15K` when
   `ShipmentDeliveredIntegrationEvent.lateDelivery()` is true, using
   `order-<orderId>` as the entitlement key for idempotency.
@@ -210,9 +211,8 @@ erDiagram
 
 | Caller | Inbound port | Inbound event | Purpose |
 |---|---|---|---|
-| Ordering | `VoucherApplyPort` | — | Apply/validate a voucher during checkout and release a voucher for an order. |
-| Ordering, Catalog, Recommendation | `FlashSaleQueryPort` | — | Read active offers/campaigns and reserve/release order allocations. |
-| Ordering | — | `OrderCancelledIntegrationEvent` | Release voucher entitlements reserved or applied to the cancelled order. |
+| Ordering | `VoucherApplyPort` | - | Apply/validate a voucher during checkout and release a voucher for a cancelled order. |
+| Ordering, Catalog, Recommendation | `FlashSaleQueryPort` | - | Read active offers/campaigns and reserve/release order allocations. |
 | Shipping | — | `ShipmentDeliveredIntegrationEvent` | Grant the late-delivery compensation voucher when delivery is late. |
 
 ### Outbound ports and events

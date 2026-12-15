@@ -77,3 +77,70 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now aionn-backend.service
+
+# Prometheus + Grafana run beside the backend so the provisioned dashboard and
+# business alerts are available in production. Grafana is exposed through the
+# ALB at the /grafana/ subpath.
+install -d -m 755 /opt/aionn/monitoring
+install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/datasources
+install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/dashboards
+install -d -m 755 /opt/aionn/monitoring/grafana/dashboards
+echo '${monitoring_prometheus_config}' | base64 -d > /opt/aionn/monitoring/prometheus.yml
+echo '${monitoring_alerts}' | base64 -d > /opt/aionn/monitoring/alerts.yml
+echo '${monitoring_datasource}' | base64 -d > /opt/aionn/monitoring/grafana/provisioning/datasources/prometheus.yml
+echo '${monitoring_dashboard_provider}' | base64 -d > /opt/aionn/monitoring/grafana/provisioning/dashboards/dashboards.yml
+echo '${monitoring_dashboard}' | base64 -d > /opt/aionn/monitoring/grafana/dashboards/aionn-backend.json
+chmod 644 /opt/aionn/monitoring/prometheus.yml /opt/aionn/monitoring/alerts.yml
+chmod -R a+rX /opt/aionn/monitoring/grafana
+
+RUNTIME_SECRET_JSON="$(aws secretsmanager get-secret-value \
+  --region "${aws_region}" \
+  --secret-id "${runtime_secret}" \
+  --query SecretString \
+  --output text)"
+METRICS_TOKEN="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.METRICS_SCRAPE_TOKEN // empty')"
+GRAFANA_ADMIN_PASSWORD="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.GRAFANA_ADMIN_PASSWORD // empty')"
+unset RUNTIME_SECRET_JSON
+if [ -n "$${METRICS_TOKEN}" ]; then
+  sed -i "s/change-me/$${METRICS_TOKEN}/g" /opt/aionn/monitoring/prometheus.yml
+fi
+
+docker network create aionn-monitoring 2>/dev/null || true
+for image in prom/prometheus:v3.5.0 grafana/grafana:12.2.0; do
+  for attempt in 1 2 3; do
+    if docker pull "$${image}"; then break; fi
+    sleep 5
+  done
+done
+docker rm -f prometheus aionn-grafana 2>/dev/null || true
+
+docker run -d \
+  --name prometheus \
+  --restart unless-stopped \
+  --network aionn-monitoring \
+  --add-host=host.docker.internal:host-gateway \
+  --memory=384m \
+  -p 127.0.0.1:9090:9090 \
+  -v /opt/aionn/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro \
+  -v /opt/aionn/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro \
+  -v aionn-prometheus-data:/prometheus \
+  prom/prometheus:v3.5.0 \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.retention.time=15d
+
+docker run -d \
+  --name aionn-grafana \
+  --restart unless-stopped \
+  --network aionn-monitoring \
+  --memory=384m \
+  -p 3001:3000 \
+  -e GF_SECURITY_ADMIN_USER=admin \
+  -e GF_SECURITY_ADMIN_PASSWORD="$${GRAFANA_ADMIN_PASSWORD}" \
+  -e GF_SERVER_ROOT_URL='${monitoring_root_url}' \
+  -e GF_SERVER_SERVE_FROM_SUB_PATH=true \
+  -e GF_USERS_ALLOW_SIGN_UP=false \
+  -e GF_AUTH_ANONYMOUS_ENABLED=false \
+  -v /opt/aionn/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro \
+  -v /opt/aionn/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro \
+  -v aionn-grafana-data:/var/lib/grafana \
+  grafana/grafana:12.2.0

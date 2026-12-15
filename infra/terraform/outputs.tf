@@ -32,6 +32,17 @@ output "backend_instance_parameter" {
   value       = aws_ssm_parameter.backend_instance_id.name
 }
 
+output "monitoring_url" {
+  description = "Public Grafana dashboard URL."
+  value       = var.monitoring_root_url
+}
+
+output "grafana_admin_password" {
+  description = "Initial Grafana admin password; rotate after first login."
+  value       = random_password.grafana_admin.result
+  sensitive   = true
+}
+
 output "github_deploy_role_arn" {
   description = "Role assumed by the backend GitHub Actions deploy workflow."
   value       = aws_iam_role.github_deploy.arn

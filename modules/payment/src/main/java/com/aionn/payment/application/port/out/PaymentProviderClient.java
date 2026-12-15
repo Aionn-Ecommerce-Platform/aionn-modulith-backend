@@ -74,6 +74,19 @@ public interface PaymentProviderClient {
                 return false;
         }
 
+        /** Whether this gateway participates in the pending-payment timeout sweep. */
+        default boolean supportsTimeout() {
+                return false;
+        }
+
+        /**
+         * Local expiry window for gateways without a cancel API. The payment is
+         * failed only after this window plus the scheduler's safety margin.
+         */
+        default java.time.Duration localExpiryWindow() {
+                return null;
+        }
+
         record RefundRequest(
                         String paymentId,
                         String transactionNo,

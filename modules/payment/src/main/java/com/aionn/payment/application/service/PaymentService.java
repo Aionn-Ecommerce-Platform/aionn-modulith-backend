@@ -255,16 +255,26 @@ public class PaymentService {
         if (current.getTransactionNo() == null || current.getTransactionNo().isBlank()) {
             return fail(new FailPaymentCommand(paymentId, "PAYMENT_TIMEOUT", timeoutReason));
         }
-        Payment synced = sync(paymentId, current.getUserId());
-        if (synced.getStatus() == PaymentStatus.PAID || synced.getStatus().isTerminal()) {
-            return synced;
+        PaymentProviderClient provider = providerRouter.route(current.getGateway());
+        if (provider.supportsCancellation()) {
+            Payment synced = sync(paymentId, current.getUserId());
+            if (synced.getStatus() == PaymentStatus.PAID || synced.getStatus().isTerminal()) {
+                return synced;
+            }
+            boolean stopped = provider.cancel(synced.getTransactionNo());
+            if (!stopped) {
+                return synced;
+            }
+            return fail(new FailPaymentCommand(paymentId, "PAYMENT_TIMEOUT", timeoutReason));
         }
-        boolean stopped = providerRouter.route(synced.getGateway())
-                .cancel(synced.getTransactionNo());
-        if (!stopped) {
-            return synced;
+        if (provider.localExpiryWindow() != null) {
+            Instant expiresAt = current.getCreatedAt().plus(provider.localExpiryWindow());
+            if (clock.instant().isBefore(expiresAt)) {
+                return current;
+            }
+            return fail(new FailPaymentCommand(paymentId, "PAYMENT_TIMEOUT", timeoutReason));
         }
-        return fail(new FailPaymentCommand(paymentId, "PAYMENT_TIMEOUT", timeoutReason));
+        return current;
     }
 
     private Payment cancelPendingPayment(String paymentId, String userId, String errorCode,
@@ -336,7 +346,12 @@ public class PaymentService {
             return new Confirmation(payment, false);
         }
         Instant now = clock.instant();
-        payment.markPaid(command.transactionNo(), now);
+        if (payment.getStatus() == PaymentStatus.FAILED
+                && "PAYMENT_TIMEOUT".equals(payment.getErrorCode())) {
+            payment.markPaidAfterTimeout(command.transactionNo(), now);
+        } else {
+            payment.markPaid(command.transactionNo(), now);
+        }
         Payment saved = paymentPersistencePort.save(payment);
         eventPublisher.publish(payment.pullEvents());
 

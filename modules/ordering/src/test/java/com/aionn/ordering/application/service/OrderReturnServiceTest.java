@@ -76,6 +76,7 @@ class OrderReturnServiceTest {
     @Mock private OrderingAnalyticsPolicy analyticsPolicy;
     @Mock private PaymentGateway paymentGateway;
     @Mock private com.aionn.contracts.port.inventory.InventoryRestockPort inventoryRestockPort;
+    @Mock private OrderReturnOrchestrator returnOrchestrator;
     @Mock private Clock clock;
     @Mock private TransactionTemplate transactionTemplate;
 
@@ -100,7 +101,7 @@ class OrderReturnServiceTest {
                 orderPersistencePort, orderReturnPersistencePort, orderReturnItemPersistencePort, eventPublisher,
                 merchantQueryPort, returnWindowPolicy, refundRetryPolicy,
                 orderDefaultsPolicy, analyticsPolicy, paymentGateway, inventoryRestockPort,
-                clock, transactionTemplate);
+                returnOrchestrator, clock, transactionTemplate);
     }
 
     @Test
@@ -380,6 +381,8 @@ class OrderReturnServiceTest {
         assertEquals(ReturnStatus.APPROVED, result.getStatus());
         assertEquals(ReturnRefundStatus.PENDING, result.getRefundStatus());
         verify(orderReturnPersistencePort, times(1)).save(r);
+        verify(returnOrchestrator).scheduleReturnPickup(result);
+        verify(returnOrchestrator).executeReturnPickup(result.getReturnId());
     }
 
     @Test
@@ -489,6 +492,8 @@ class OrderReturnServiceTest {
         var result = service.adminApprove(RETURN_ID, BigDecimal.valueOf(150), "VND", "wh-1");
 
         assertEquals(ReturnStatus.APPROVED, result.getStatus());
+        verify(returnOrchestrator).scheduleReturnPickup(result);
+        verify(returnOrchestrator).executeReturnPickup(result.getReturnId());
     }
 
     @Test
