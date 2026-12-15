@@ -98,6 +98,15 @@ groups:
           summary: Payment provider failures are above 20%
           description: Check Stripe/VNPay connectivity and the payment provider circuit breakers.
 
+      - alert: CircuitBreakerOpen
+        expr: max by (name) (resilience4j_circuitbreaker_state{job="aionn-backend",state=~"open|forced_open"}) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Resilience4j circuit breaker {{ $labels.name }} is open
+          description: Downstream calls through {{ $labels.name }} are being short-circuited. Check provider/network health and retry metrics.
+
       - alert: UcpDown
         expr: up{job="aionn-ucp"} == 0
         for: 2m

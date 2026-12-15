@@ -49,6 +49,31 @@ data "aws_iam_policy_document" "application" {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.config.arn}/monitoring/*"]
   }
+
+  statement {
+    sid = "CloudWatchLogsQueryControl"
+    actions = [
+      "logs:DescribeLogGroups",
+      "logs:GetQueryResults",
+      "logs:StopQuery"
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "ReadCloudWatchLogs"
+    actions = [
+      "logs:DescribeLogStreams",
+      "logs:FilterLogEvents",
+      "logs:GetLogEvents",
+      "logs:GetLogGroupFields",
+      "logs:StartQuery"
+    ]
+    resources = [
+      "${aws_cloudwatch_log_group.application.arn}:*",
+      "${aws_cloudwatch_log_group.ucp.arn}:*"
+    ]
+  }
 }
 
 resource "aws_iam_role_policy" "application" {
