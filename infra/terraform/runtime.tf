@@ -156,7 +156,8 @@ resource "aws_instance" "application" {
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/alerting/alerting.yml"),
-      file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json")
+      file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json"),
+      file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-ucp.json")
     ]))
   })
 
@@ -170,7 +171,8 @@ resource "aws_instance" "application" {
     aws_s3_object.monitoring_datasource,
     aws_s3_object.monitoring_dashboard_provider,
     aws_s3_object.monitoring_alerting,
-    aws_s3_object.monitoring_dashboard
+    aws_s3_object.monitoring_dashboard,
+    aws_s3_object.monitoring_dashboard_ucp
   ]
 
   tags = { Name = "${local.name}-backend" }

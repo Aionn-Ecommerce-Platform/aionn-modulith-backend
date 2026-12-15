@@ -50,6 +50,14 @@ resource "aws_security_group" "ucp" {
     security_groups = [aws_security_group.alb.id]
   }
 
+  ingress {
+    description     = "Prometheus scrape from backend instance"
+    from_port       = 8081
+    to_port         = 8081
+    protocol        = "tcp"
+    security_groups = [aws_security_group.application.id]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -160,7 +168,8 @@ resource "aws_secretsmanager_secret_version" "ucp_runtime" {
     UCP_MARKET_CURRENCY                       = "VND"
     UCP_SERVING_STOREFRONT_BASE_URL           = "https://tuantranpro.id.vn"
     UCP_WEBHOOK_SECRET                        = random_password.ucp_webhook.result
-    MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE = "health,info,metrics"
+    UCP_METRICS_TOKEN                         = local.metrics_scrape_token
+    MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE = "health,info,metrics,prometheus"
     FLYWAY_ENABLED                            = "true"
     JAVA_TOOL_OPTIONS                         = "-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError"
   })

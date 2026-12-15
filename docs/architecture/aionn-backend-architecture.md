@@ -513,14 +513,17 @@ index `1`.
 - Docker `awslogs` ships container logs to CloudWatch with 30-day retention.
 - Alarms: unhealthy ALB targets, EC2 CPU above 80%, RDS free storage below
   5 GiB. Alarm actions publish to SNS; email subscription is optional.
-- `deploy/monitoring` provides Prometheus alerts and a provisioned Grafana
-  backend dashboard for HTTP health, order/payment lifecycle rates, payment
-  timeout outcomes, provider failures, and outbox/compensation dead letters.
-  Terraform starts both containers on the backend EC2 instance in production
-  and exposes Grafana through the ALB at `/grafana/`; the dashboard and alert
-  definitions remain in the repository and are published to the private config
-  bucket for user-data to copy at boot. The outbox and compensation tables
-  expose retry state for operators.
+- `deploy/monitoring` provides Prometheus alerts and provisioned Grafana
+  dashboards for the backend (HTTP health, order/payment lifecycle rates,
+  payment timeout outcomes, provider failures, outbox/compensation dead letters)
+  and the UCP adapter (scrape health, request rates/latency, webhook outcomes,
+  JVM heap). Terraform starts Prometheus/Grafana on the backend EC2 instance in
+  production and exposes Grafana through the ALB at `/grafana/`; dashboards and
+  alert definitions remain in the repository and are published to the private
+  config bucket for user-data to copy at boot. Prometheus also scrapes the UCP
+  adapter over the private VPC at `/actuator/prometheus` using the shared
+  `X-Metrics-Token`. The outbox and compensation tables expose retry state for
+  operators.
 
 ## 11. Security
 

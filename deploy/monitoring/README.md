@@ -2,10 +2,12 @@
 
 Prometheus + Grafana for the backend (and optionally UCP).
 
-The same dashboard, alert definitions and Grafana alerting provisioning are
-uploaded to the private config S3 bucket by `infra/terraform`, and the backend
-EC2 user-data copies them into `/opt/aionn/monitoring` before starting the
-containers. Production serves Grafana through the ALB at
+The same dashboards (`aionn-backend` and `aionn-ucp`), alert definitions and
+Grafana alerting provisioning are uploaded to the private config S3 bucket by
+`infra/terraform`, and the backend EC2 user-data copies them into
+`/opt/aionn/monitoring` before starting the containers. Prometheus scrapes the
+UCP adapter privately over the VPC using the shared metrics token and exposes
+UCP protocol, latency, webhook and JVM panels. Production serves Grafana through the ALB at
 `var.monitoring_root_url` (default `https://api.tuantranpro.id.vn/grafana/`).
 Grafana SMTP uses the `NOTIFICATION_SMTP_*` credentials from the runtime
 secret, and alerts are routed to `var.monitoring_alert_email`. Terraform
@@ -26,6 +28,31 @@ Prometheus metrics are protected by `X-Metrics-Token`, configured with
 `METRICS_SCRAPE_TOKEN` on the backend.
 
 Swagger is disabled in the `prod` profile.
+
+## UCP requirements
+
+The UCP adapter exposes `/actuator/health`, `/actuator/health/readiness` and
+`/actuator/prometheus`. The scrape endpoint requires `X-Metrics-Token` matching
+`UCP_METRICS_TOKEN`; Prometheus reaches it over the private VPC on port 8081.
+Terraform stores the token in the UCP runtime secret and adds a security-group
+ingress rule from the backend instance.
+
+Applying Terraform changes to the UCP runtime secret does not automatically
+restart an existing UCP container because the container reads the secret at
+service start. After applying a monitoring change that adds or rotates
+`UCP_METRICS_TOKEN`, restart UCP through SSM and verify the scrape target:
+
+```powershell
+$instanceId = aws ssm get-parameter --name /aionn-staging/ucp-instance-id `
+  --region ap-southeast-1 --query Parameter.Value --output text
+$commandId = aws ssm send-command --instance-ids $instanceId `
+  --document-name AWS-RunShellScript `
+  --parameters 'commands=["systemctl restart aionn-ucp"]' `
+  --region ap-southeast-1 --query Command.CommandId --output text
+aws ssm wait command-executed --command-id $commandId `
+  --instance-id $instanceId --region ap-southeast-1
+# Confirm up{job="aionn-ucp"} == 1 in Prometheus or the Aionn UCP dashboard.
+```
 
 ## Run
 
@@ -56,6 +83,14 @@ failures, and outbox/compensation dead letters.
 - compensation dead letters > 0
 - payment timeout sweep errors
 - payment provider failure rate > 20%
+- UCP adapter down
+- UCP 5xx rate > 5%
+- UCP p95 latency > 1s
+- UCP webhook failure rate > 20%
 
-Add notification channels in Grafana/Alertmanager. CloudWatch also provides
-host-level alarms for unhealthy ALB targets, EC2 CPU and RDS free storage.
+Prometheus evaluates these rules independently from notification delivery. To
+send alert emails, connect Prometheus to an Alertmanager (for example Grafana's
+built-in Alertmanager) configured with the provisioned `aionn-email` contact
+point; notification delivery is optional deployment configuration and is not
+enabled by the rules files alone. CloudWatch also provides host-level alarms for
+unhealthy ALB targets, EC2 CPU and RDS free storage.
