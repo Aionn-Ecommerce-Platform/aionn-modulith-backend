@@ -22,12 +22,21 @@ The Sonar configuration in the root `build.gradle` is the source of truth for co
 ## 3. Test rules
 
 - Tests are deterministic. Use fixed clocks and stable identifiers when contracts assert exact values.
-- Tests never call the public internet.
+- Unit, controller, and integration tests never call public provider endpoints. Use test doubles or loopback servers. An explicitly selected E2E smoke test may call a sandbox provider; never use production credentials.
 - Injectable HTTP clients use an appropriate mock server. Clients owning their own HTTP transport - a JDK `HttpClient`, or a library client built on Apache HttpClient 5 - use a loopback server on an ephemeral port, because wire-level behaviour such as content-encoding negotiation cannot be reproduced by a mock.
-- Provider tests cover at least success, a business error in a successful HTTP response, non-2xx status, malformed response, and connection failure.
+- HTTP integration tests cover the outcomes relevant to that provider: success, provider-level errors (including error payloads returned with a successful HTTP status, where applicable), non-2xx responses, malformed payloads, and connection or timeout failures.
 - Controller authorization tests send otherwise valid input because validation may run before method security.
 - Use typed mocks and captors for generic APIs. Do not hide raw `Collection` or raw `Class` warnings with `@SuppressWarnings`.
 - Test names describe behavior and conditions, not internal use-case identifiers.
+
+### Critical business flows
+
+Tests for these flows should assert both the resulting state and important side effects:
+
+- **Payments:** successful and failed authentication, status reconciliation, cancellation races, duplicate webhooks, and idempotent retries.
+- **Returns/refunds:** approval limits, shipping exclusion, no refund before item receipt, restock after receipt, COD behavior, and refund retry.
+- **Carrier returns:** cancel only on a confirmed return, refund goods only, and preserve the original amount across compensation retries.
+- **Checkout/cart:** remove purchased lines after placement, preserve lines on failed or cancelled idempotent replays, and avoid duplicate orders on retry.
 
 ## 4. Test infrastructure
 
