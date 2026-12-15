@@ -51,11 +51,13 @@ data "aws_iam_policy_document" "application" {
   }
 
   statement {
-    sid     = "ListCloudWatchLogGroups"
-    actions = ["logs:DescribeLogGroups"]
-    resources = [
-      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:*"
+    sid = "CloudWatchLogsQueryControl"
+    actions = [
+      "logs:DescribeLogGroups",
+      "logs:GetQueryResults",
+      "logs:StopQuery"
     ]
+    resources = ["*"]
   }
 
   statement {
@@ -65,9 +67,7 @@ data "aws_iam_policy_document" "application" {
       "logs:FilterLogEvents",
       "logs:GetLogEvents",
       "logs:GetLogGroupFields",
-      "logs:GetQueryResults",
-      "logs:StartQuery",
-      "logs:StopQuery"
+      "logs:StartQuery"
     ]
     resources = [
       "${aws_cloudwatch_log_group.application.arn}:*",

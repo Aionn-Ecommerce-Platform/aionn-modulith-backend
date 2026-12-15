@@ -155,7 +155,7 @@ resource "aws_instance" "application" {
       local.monitoring_prometheus_config,
       file("${path.module}/../../deploy/monitoring/alerts.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml"),
-      file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/cloudwatch.yml"),
+      local.monitoring_cloudwatch_datasource,
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/alerting/alerting.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json"),

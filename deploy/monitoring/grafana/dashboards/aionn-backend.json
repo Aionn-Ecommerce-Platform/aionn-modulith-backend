@@ -911,7 +911,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "count(up{job=~\"aionn-(backend|ucp)\"} == 1)",
+          "expr": "sum(up{job=~\"aionn-(backend|ucp)\"})",
           "legendFormat": "services up",
           "range": true
         }

@@ -18,6 +18,11 @@ locals {
     "\"change-me\"",
     jsonencode(local.metrics_scrape_token)
   )
+  monitoring_cloudwatch_datasource = replace(
+    file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/cloudwatch.yml"),
+    "defaultRegion: ap-southeast-1",
+    "defaultRegion: ${var.aws_region}"
+  )
   monitoring_prometheus_config = join("", [
     local.monitoring_prometheus_base,
     "\n  - job_name: aionn-ucp\n",
@@ -62,7 +67,7 @@ resource "aws_s3_object" "monitoring_datasource" {
 resource "aws_s3_object" "monitoring_cloudwatch_datasource" {
   bucket                 = aws_s3_bucket.config.id
   key                    = "monitoring/grafana/provisioning/datasources/cloudwatch.yml"
-  content                = file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/cloudwatch.yml")
+  content                = local.monitoring_cloudwatch_datasource
   content_type           = "text/yaml; charset=utf-8"
   server_side_encryption = "AES256"
   tags                   = local.common_tags
