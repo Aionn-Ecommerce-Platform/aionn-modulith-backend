@@ -43,7 +43,8 @@ Grafana is provisioned with a read-only `CloudWatch Logs` datasource
 (`cloudwatch-logs`) for the existing `/ec2/aionn-staging/backend` and
 `/ec2/aionn-staging/ucp` log groups. Open **Explore**, select the CloudWatch
 Logs datasource, and query either log group without adding a log-shipping
-container. The backend EC2 role has read-only CloudWatch Logs permissions and
+container. The backend EC2 role has read-only CloudWatch Logs permissions,
+`cloudwatch:ListMetrics` so Grafana's datasource health check reports OK, and
 metadata hop limit 2 so the Grafana container can obtain instance-role
 credentials.
 
