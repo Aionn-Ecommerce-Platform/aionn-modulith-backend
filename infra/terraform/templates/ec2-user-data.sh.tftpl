@@ -84,6 +84,7 @@ systemctl enable --now aionn-backend.service
 install -d -m 755 /opt/aionn/monitoring
 install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/datasources
 install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/dashboards
+install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/alerting
 install -d -m 755 /opt/aionn/monitoring/grafana/dashboards
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/prometheus.yml" \
   /opt/aionn/monitoring/prometheus.yml --region "${aws_region}"
@@ -93,6 +94,8 @@ aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/d
   /opt/aionn/monitoring/grafana/provisioning/datasources/prometheus.yml --region "${aws_region}"
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/dashboards/dashboards.yml" \
   /opt/aionn/monitoring/grafana/provisioning/dashboards/dashboards.yml --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/alerting/alerting.yml" \
+  /opt/aionn/monitoring/grafana/provisioning/alerting/alerting.yml --region "${aws_region}"
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/dashboards/aionn-backend.json" \
   /opt/aionn/monitoring/grafana/dashboards/aionn-backend.json --region "${aws_region}"
 chmod 644 /opt/aionn/monitoring/prometheus.yml /opt/aionn/monitoring/alerts.yml
@@ -104,6 +107,17 @@ RUNTIME_SECRET_JSON="$(aws secretsmanager get-secret-value \
   --query SecretString \
   --output text)"
 GRAFANA_ADMIN_PASSWORD="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.GRAFANA_ADMIN_PASSWORD // empty')"
+SMTP_HOST="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.NOTIFICATION_SMTP_HOST // empty')"
+SMTP_PORT="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.NOTIFICATION_SMTP_PORT // "587"')"
+SMTP_USER="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.NOTIFICATION_SMTP_USERNAME // empty')"
+SMTP_PASSWORD="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.NOTIFICATION_SMTP_PASSWORD // empty')"
+SMTP_FROM_ADDRESS="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.NOTIFICATION_EMAIL_FROM // .NOTIFICATION_SMTP_USERNAME // empty')"
+SMTP_STARTTLS="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.NOTIFICATION_SMTP_STARTTLS // "true"')"
+if [ "$${SMTP_STARTTLS}" = "true" ] || [ "$${SMTP_STARTTLS}" = "1" ]; then
+  SMTP_STARTTLS_POLICY="MandatoryStartTLS"
+else
+  SMTP_STARTTLS_POLICY="OpportunisticStartTLS"
+fi
 unset RUNTIME_SECRET_JSON
 
 docker network create aionn-monitoring 2>/dev/null || true
@@ -141,6 +155,14 @@ docker run -d \
   -e GF_SERVER_SERVE_FROM_SUB_PATH=true \
   -e GF_USERS_ALLOW_SIGN_UP=false \
   -e GF_AUTH_ANONYMOUS_ENABLED=false \
+  -e GF_SMTP_ENABLED=true \
+  -e GF_SMTP_HOST="$${SMTP_HOST}:$${SMTP_PORT}" \
+  -e GF_SMTP_USER="$${SMTP_USER}" \
+  -e GF_SMTP_PASSWORD="$${SMTP_PASSWORD}" \
+  -e GF_SMTP_FROM_ADDRESS="$${SMTP_FROM_ADDRESS}" \
+  -e GF_SMTP_FROM_NAME='Aionn Monitoring' \
+  -e GF_SMTP_STARTTLS_POLICY="$${SMTP_STARTTLS_POLICY}" \
+  -e GRAFANA_ALERT_EMAIL='${monitoring_alert_email}' \
   -v /opt/aionn/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro \
   -v /opt/aionn/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro \
   -v aionn-grafana-data:/var/lib/grafana \

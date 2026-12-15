@@ -56,6 +56,15 @@ resource "aws_s3_object" "monitoring_dashboard_provider" {
   tags                   = local.common_tags
 }
 
+resource "aws_s3_object" "monitoring_alerting" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/grafana/provisioning/alerting/alerting.yml"
+  content                = file("${path.module}/../../deploy/monitoring/grafana/provisioning/alerting/alerting.yml")
+  content_type           = "text/yaml; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
 resource "aws_s3_object" "monitoring_dashboard" {
   bucket                 = aws_s3_bucket.config.id
   key                    = "monitoring/grafana/dashboards/aionn-backend.json"
