@@ -71,7 +71,7 @@ public class VnpayPaymentProviderClient implements PaymentProviderClient {
 
     @Override
     public Duration localExpiryWindow() {
-        return Duration.ofMinutes(properties.expireMinutes() + TIMEOUT_GRACE_MINUTES);
+        return Duration.ofMinutes((long) properties.expireMinutes() + TIMEOUT_GRACE_MINUTES);
     }
 
     @Override
