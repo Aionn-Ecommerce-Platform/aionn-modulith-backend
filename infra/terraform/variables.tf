@@ -127,6 +127,12 @@ variable "alarm_email" {
   nullable    = true
 }
 
+variable "monitoring_root_url" {
+  description = "External Grafana URL, including the /grafana/ subpath."
+  type        = string
+  default     = "https://api.tuantranpro.id.vn/grafana/"
+}
+
 variable "secret_values" {
   description = "Initial runtime secrets. Supply through a local ignored tfvars file only."
   type        = map(string)

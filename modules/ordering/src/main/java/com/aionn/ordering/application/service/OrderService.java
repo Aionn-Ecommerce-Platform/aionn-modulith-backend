@@ -87,6 +87,7 @@ public class OrderService {
     private final CompensationTaskPort compensationTaskPort;
     private final OrderPlacementOperationPort placementOperationPort;
     private final FlashSaleQueryPort flashSaleQueryPort;
+    private final OrderCancellationOrchestrator cancellationOrchestrator;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Order placeOrder(PlaceOrderCommand command) {
@@ -902,7 +903,8 @@ public class OrderService {
     }
 
     private record CarrierReturnOutcome(Order order, String taskId, String paymentId,
-            BigDecimal refundAmount, String currency, String reason) {
+            BigDecimal refundAmount, String currency, String reason,
+            List<CompensationTaskPort.Task> cancellationTasks) {
     }
 
     public Order approvePayment(String orderId, String paymentId) {
@@ -1007,7 +1009,7 @@ public class OrderService {
     }
 
     private void refund(RefundRequest request) {
-        enqueueCompensation(new CompensationTaskPort.Task(
+        compensationTaskPort.enqueue(new CompensationTaskPort.Task(
                 request.taskId(), CompensationTaskPort.Type.REFUND, request.paymentId(),
                 request.userId(), request.orderId(), request.reason(), 0,
                 request.amount(), request.currency()));
@@ -1101,7 +1103,7 @@ public class OrderService {
         if (shippingGateway.hasPickedUpShipment(command.orderId())) {
             throw new OrderingException(OrderingErrorCode.ORDER_ALREADY_PICKED_UP);
         }
-        Order saved = transactionTemplate.execute(status -> {
+        CancellationResult result = transactionTemplate.execute(status -> {
             Order order = ownedByUser(command.orderId(), command.userId());
             if (order.getStatus().isPickedUpByCarrier()) {
                 throw new OrderingException(OrderingErrorCode.ORDER_ALREADY_PICKED_UP);
@@ -1111,9 +1113,13 @@ public class OrderService {
             eventPublisher.publish(order.pullEvents());
             integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), "USER_CANCELLED",
                     command.reason(), OrderingIntegrationEventPublisherPort.CancellationKind.USER_CANCELLED);
-            return persisted;
+            enqueueRefundTaskIfPaid(persisted, persisted.getPaymentId(), null, null, "user cancellation");
+            List<CompensationTaskPort.Task> tasks = cancellationOrchestrator.scheduleCancellation(
+                    persisted, "USER_CANCELLED", command.reason(), "order-cancelled", true);
+            return new CancellationResult(persisted, tasks);
         });
-        releaseReservationsBestEffort(saved, "order-cancelled");
+        cancellationOrchestrator.executeScheduledCancellation(result.cancellationTasks());
+        Order saved = result.order();
         refundIfPaid(saved, saved.getPaymentId(), null, null, "user cancellation");
         return saved;
     }
@@ -1123,7 +1129,7 @@ public class OrderService {
         if (shippingGateway.hasPickedUpShipment(command.orderId())) {
             throw new OrderingException(OrderingErrorCode.ORDER_ALREADY_PICKED_UP);
         }
-        Order saved = transactionTemplate.execute(status -> {
+        CancellationResult result = transactionTemplate.execute(status -> {
             Order order = orderPersistencePort.findByIdForUpdate(command.orderId())
                     .orElseThrow(() -> new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND));
             if (order.getStatus().isPickedUpByCarrier()) {
@@ -1137,51 +1143,67 @@ public class OrderService {
                     OrderingIntegrationEventPublisherPort.CancellationKind.ADMIN_CANCELLED);
             log.info("Admin {} cancelled order {}: {}", command.adminId(),
                     persisted.getOrderId(), command.reason());
-            return persisted;
+            enqueueRefundTaskIfPaid(persisted, persisted.getPaymentId(), null, null, "admin cancellation");
+            List<CompensationTaskPort.Task> tasks = cancellationOrchestrator.scheduleCancellation(
+                    persisted, "ADMIN_OVERRIDE", command.reason(), "admin-cancelled", true);
+            return new CancellationResult(persisted, tasks);
         });
-        releaseReservationsBestEffort(saved, "admin-cancelled");
+        cancellationOrchestrator.executeScheduledCancellation(result.cancellationTasks());
+        Order saved = result.order();
         refundIfPaid(saved, saved.getPaymentId(), null, null, "admin cancellation");
         return saved;
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Order cancelOnPaymentFailure(String orderId, String errorCode, String reason) {
-        List<Order> savedOrders = transactionTemplate.execute(status -> {
+        String failureReason = reason == null || reason.isBlank() ? errorCode : reason;
+        PaymentFailureCancellation outcome = transactionTemplate.execute(status -> {
+            List<CompensationTaskPort.Task> tasks = new ArrayList<>();
             Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
             if (order == null) {
                 List<Order> group = orderPersistencePort.findByParentOrderIdForUpdate(orderId);
                 if (group == null || group.isEmpty()) {
                     throw new OrderingException(OrderingErrorCode.ORDER_NOT_FOUND);
                 }
-                List<Order> cancelled = new ArrayList<>(group.size());
+                List<Order> all = new ArrayList<>(group.size());
                 for (Order child : group) {
-                    cancelled.add(cancelSingleOnPaymentFailure(child, errorCode, reason));
+                    if (child.getStatus() == OrderStatus.PENDING) {
+                        Order cancelled = cancelSingleOnPaymentFailure(child, errorCode, reason);
+                        all.add(cancelled);
+                        tasks.addAll(schedulePaymentFailureCancellation(cancelled, failureReason, null));
+                    } else {
+                        all.add(cancelSingleOnPaymentFailure(child, errorCode, reason));
+                    }
                 }
-                return cancelled;
+                boolean wholeGroupCancelled = all.stream()
+                        .allMatch(o -> o.getStatus() == OrderStatus.CANCELLED
+                                || o.getStatus() == OrderStatus.REJECTED);
+                if (wholeGroupCancelled) {
+                    tasks.addAll(cancellationOrchestrator.scheduleVoucherRelease(
+                            all.get(0).getUserId(), orderId, "PAYMENT_FAILED"));
+                }
+                return new PaymentFailureCancellation(all, tasks);
             }
-            return List.of(cancelSingleOnPaymentFailure(order, errorCode, reason));
+            if (order.getStatus() == OrderStatus.PENDING) {
+                Order cancelled = cancelSingleOnPaymentFailure(order, errorCode, reason);
+                tasks.addAll(schedulePaymentFailureCancellation(cancelled, failureReason,
+                        cancelled.getOrderId()));
+                return new PaymentFailureCancellation(List.of(cancelled), tasks);
+            }
+            return new PaymentFailureCancellation(
+                    List.of(cancelSingleOnPaymentFailure(order, errorCode, reason)), List.of());
         });
-        for (Order saved : savedOrders) {
-            if (saved.getStatus() == OrderStatus.CANCELLED) {
-                releaseReservationsBestEffort(saved, "payment-failed");
-            }
-        }
-        boolean wholeGroupCancelled = savedOrders.stream()
-                .allMatch(order -> order.getStatus() == OrderStatus.CANCELLED
-                        || order.getStatus() == OrderStatus.REJECTED);
-        if (wholeGroupCancelled && savedOrders.stream()
-                .anyMatch(order -> order.getParentOrderId() != null)) {
-            releaseGroupVouchersBestEffort(savedOrders.get(0).getUserId(), orderId, "PAYMENT_FAILED");
-        }
-        return savedOrders.get(0);
+        cancellationOrchestrator.executeScheduledCancellation(outcome.cancellationTasks());
+        return outcome.all().get(0);
     }
 
-    private void releaseGroupVouchersBestEffort(String userId, String groupId, String reason) {
-        try {
-            voucherGateway.release(userId, groupId, reason);
-        } catch (RuntimeException ex) {
-            log.warn("Unable to release vouchers for checkout group {}: {}", groupId, ex.getMessage());
-        }
+    private List<CompensationTaskPort.Task> schedulePaymentFailureCancellation(Order saved,
+            String failureReason, String voucherOrderId) {
+        String reasonCode = saved.getReasonCode() == null
+                ? "PAYMENT_FAILED"
+                : saved.getReasonCode();
+        return cancellationOrchestrator.scheduleCancellation(
+                saved, reasonCode, failureReason, "payment-failed", true, voucherOrderId);
     }
 
     private Order cancelSingleOnPaymentFailure(Order order, String errorCode, String reason) {
@@ -1190,10 +1212,13 @@ public class OrderService {
                     order.getOrderId(), order.getStatus());
             return order;
         }
-        order.autoCancel("PAYMENT_FAILED", clock.instant());
+        String reasonCode = "PAYMENT_TIMEOUT".equalsIgnoreCase(errorCode)
+                ? "PAYMENT_TIMEOUT"
+                : "PAYMENT_FAILED";
+        order.autoCancel(reasonCode, clock.instant());
         Order persisted = orderPersistencePort.save(order);
         eventPublisher.publish(order.pullEvents());
-        integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), "PAYMENT_FAILED",
+        integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), reasonCode,
                 reason == null ? errorCode : reason,
                 OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
         return persisted;
@@ -1201,7 +1226,7 @@ public class OrderService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Order rejectByMerchant(RejectOrderCommand command) {
-        Order saved = transactionTemplate.execute(status -> {
+        CancellationResult result = transactionTemplate.execute(status -> {
             String merchantId = requireMerchantIdForOwner(command.ownerId());
             Order order = ownedByMerchant(command.orderId(), merchantId);
             order.rejectByMerchant(merchantId, command.reason(), clock.instant());
@@ -1209,27 +1234,15 @@ public class OrderService {
             eventPublisher.publish(order.pullEvents());
             integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), "MERCHANT_REJECTED",
                     command.reason(), OrderingIntegrationEventPublisherPort.CancellationKind.MERCHANT_REJECTED);
-            return persisted;
+            enqueueRefundTaskIfPaid(persisted, persisted.getPaymentId(), null, null, "merchant rejected");
+            List<CompensationTaskPort.Task> tasks = cancellationOrchestrator.scheduleCancellation(
+                    persisted, "MERCHANT_REJECTED", command.reason(), "merchant-rejected", true);
+            return new CancellationResult(persisted, tasks);
         });
-        releaseReservationsBestEffort(saved, "merchant-rejected");
+        cancellationOrchestrator.executeScheduledCancellation(result.cancellationTasks());
+        Order saved = result.order();
         refundIfPaid(saved, saved.getPaymentId(), null, null, "merchant rejected");
         return saved;
-    }
-
-    private void releaseReservationsBestEffort(Order order, String reason) {
-        releaseFlashSaleBestEffort(order.getOrderId());
-        for (OrderItem item : order.items()) {
-            if (item.reservationId() == null) {
-                continue;
-            }
-            try {
-                stockReservationGateway.release(item.reservationId(), reason);
-            } catch (RuntimeException ex) {
-                log.warn("Release of reservation {} ({}) failed: {}",
-                        item.reservationId(), reason, ex.getMessage());
-                enqueueReservationRelease(item.reservationId(), reason);
-            }
-        }
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -1393,20 +1406,35 @@ public class OrderService {
         if (paymentId == null) {
             return;
         }
-        BigDecimal amount = capturedAmount != null ? capturedAmount : order.getTotalAmount().amount();
-        String currency = capturedCurrency != null ? capturedCurrency : order.getCurrency();
-        String taskId = "refund:" + order.getOrderId() + ":" + paymentId;
+        CompensationTaskPort.Task task = refundTask(order, paymentId, capturedAmount,
+                capturedCurrency, reason);
         String idempotencyKey = "order:" + order.getOrderId() + ":refund:" + paymentId;
-        enqueueCompensation(new CompensationTaskPort.Task(
-                taskId, CompensationTaskPort.Type.REFUND, paymentId,
-                order.getUserId(), order.getOrderId(), reason, 0, amount, currency));
         try {
-            paymentGateway.refund(paymentId, amount, currency, reason, idempotencyKey);
-            completeCompensation(taskId);
+            paymentGateway.refund(paymentId, task.amount(), task.currency(), reason, idempotencyKey);
+            completeCompensation(task.taskId());
         } catch (RuntimeException ex) {
             log.warn("Refund for order {} payment {} failed; retry task {} remains pending",
-                    order.getOrderId(), paymentId, taskId, ex);
+                    order.getOrderId(), paymentId, task.taskId(), ex);
         }
+    }
+
+    private void enqueueRefundTaskIfPaid(Order order, String paymentId, BigDecimal capturedAmount,
+            String capturedCurrency, String reason) {
+        if (paymentId == null) {
+            return;
+        }
+        compensationTaskPort.enqueue(refundTask(order, paymentId, capturedAmount,
+                capturedCurrency, reason));
+    }
+
+    private CompensationTaskPort.Task refundTask(Order order, String paymentId,
+            BigDecimal capturedAmount, String capturedCurrency, String reason) {
+        BigDecimal amount = capturedAmount != null ? capturedAmount : order.getTotalAmount().amount();
+        String currency = capturedCurrency != null ? capturedCurrency : order.getCurrency();
+        return new CompensationTaskPort.Task(
+                "refund:" + order.getOrderId() + ":" + paymentId,
+                CompensationTaskPort.Type.REFUND, paymentId,
+                order.getUserId(), order.getOrderId(), reason, 0, amount, currency);
     }
 
     private void completeCompensation(String taskId) {
@@ -1512,6 +1540,9 @@ public class OrderService {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void handleCarrierReturn(String orderId, String shipmentId, String reason) {
+        String returnReason = reason == null || reason.isBlank()
+                ? "Carrier returned shipment"
+                : reason;
         CarrierReturnOutcome outcome = transactionTemplate.execute(status -> {
             Order order = orderPersistencePort.findByIdForUpdate(orderId).orElse(null);
             if (order == null) {
@@ -1529,27 +1560,29 @@ public class OrderService {
                         orderId, order.getStatus());
                 return null;
             }
-            String returnReason = reason == null || reason.isBlank()
-                    ? "Carrier returned shipment"
-                    : reason;
             order.cancel("RETURNED_TO_SENDER", returnReason, clock.instant());
             Order persisted = orderPersistencePort.save(order);
             eventPublisher.publish(order.pullEvents());
             integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(),
                     "RETURNED_TO_SENDER", returnReason,
                     OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
+            List<CompensationTaskPort.Task> cancellationTasks =
+                    cancellationOrchestrator.scheduleCancellation(persisted, "RETURNED_TO_SENDER",
+                            returnReason, null, false);
 
             boolean cod = persisted.getPaymentMethodId() == null
                     || "COD".equalsIgnoreCase(persisted.getPaymentMethodId());
             if (cod || persisted.getPaymentId() == null || persisted.getTotalAmount() == null) {
-                return new CarrierReturnOutcome(persisted, null, null, null, null, null);
+                return new CarrierReturnOutcome(persisted, null, null, null, null, null,
+                        cancellationTasks);
             }
             BigDecimal refundAmount = persisted.getTotalAmount().amount();
             if (persisted.getShippingFee() != null) {
                 refundAmount = refundAmount.subtract(persisted.getShippingFee().amount());
             }
             if (refundAmount.signum() <= 0) {
-                return new CarrierReturnOutcome(persisted, null, null, null, null, null);
+                return new CarrierReturnOutcome(persisted, null, null, null, null, null,
+                        cancellationTasks);
             }
             String paymentId = persisted.getPaymentId();
             String refundReason = "carrier return: " + reason;
@@ -1561,11 +1594,12 @@ public class OrderService {
                     persisted.getUserId(), persisted.getOrderId(), refundReason, 0,
                     refundAmount, persisted.getCurrency()));
             return new CarrierReturnOutcome(persisted, taskId, paymentId, refundAmount,
-                    persisted.getCurrency(), refundReason);
+                    persisted.getCurrency(), refundReason, cancellationTasks);
         });
         if (outcome == null) {
             return;
         }
+        cancellationOrchestrator.executeScheduledCancellation(outcome.cancellationTasks());
         if (outcome.taskId() != null) {
             String idempotencyKey = "order:" + outcome.order().getOrderId()
                     + ":refund:" + outcome.paymentId();
@@ -2051,6 +2085,13 @@ public class OrderService {
     }
 
     private record ShipmentTransition(Order order, boolean shipped) {
+    }
+
+    private record CancellationResult(Order order, List<CompensationTaskPort.Task> cancellationTasks) {
+    }
+
+    private record PaymentFailureCancellation(List<Order> all,
+            List<CompensationTaskPort.Task> cancellationTasks) {
     }
 
     private static final class DailyRevenueAccumulator {

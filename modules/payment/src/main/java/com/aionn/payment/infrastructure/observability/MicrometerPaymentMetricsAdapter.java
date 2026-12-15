@@ -1,6 +1,7 @@
 package com.aionn.payment.infrastructure.observability;
 
 import com.aionn.payment.application.port.out.observability.PaymentMetricsPort;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
 
@@ -13,6 +14,11 @@ public class MicrometerPaymentMetricsAdapter implements PaymentMetricsPort {
 
     public MicrometerPaymentMetricsAdapter(MeterRegistry registry) {
         this.registry = registry;
+        // Register a zero baseline so the first isolated timeout error is
+        // observable as an increase by Prometheus instead of starting at one.
+        Counter.builder("payment.timeout.outcome")
+                .tags(GATEWAY_TAG, "unknown", "outcome", "error")
+                .register(registry);
     }
 
     @Override
@@ -46,5 +52,11 @@ public class MicrometerPaymentMetricsAdapter implements PaymentMetricsPort {
     public void settlementReconciliation(long matched, long mismatched) {
         registry.counter("payment.settlement.reconciliation", "result", "matched").increment(matched);
         registry.counter("payment.settlement.reconciliation", "result", "mismatched").increment(mismatched);
+    }
+
+    @Override
+    public void timeoutOutcome(String gateway, String outcome) {
+        registry.counter("payment.timeout.outcome",
+                GATEWAY_TAG, gateway, "outcome", outcome).increment();
     }
 }

@@ -11,20 +11,20 @@ do not call SMTP, SMS or push providers directly.
 
 ```mermaid
 flowchart TB
-    Clients[Admin API / module ports / integration-event listeners] --> Intake[Notification adapters and event listeners]
+    Clients[Admin API / module callers / integration-event listeners] --> Intake[Notification adapters and event listeners]
     Intake --> App[Notification application services]
 
     subgraph Storage[Module-owned storage]
         DB[(Notification PostgreSQL)]
     end
 
-    subgraph Ports[Provider ports]
-        Senders[Email / SMS / push senders]
+    subgraph External[External dependencies]
+        Senders[SMTP / Twilio / push logging]
         STOMP[STOMP realtime]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Notification contract and integration events<br/>delivery port, security, chat, shipping, inventory, catalog events]
+        Contracts[Delivery, security, chat, shipping, inventory and catalog contracts]
     end
 
     App --> DB

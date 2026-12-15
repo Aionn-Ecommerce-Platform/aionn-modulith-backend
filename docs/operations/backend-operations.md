@@ -73,7 +73,8 @@ inbox receipts where applicable.
 Operationally:
 
 - Monitor outbox backlog age, retry counts, expired leases, dead letters and
-  event compatibility failures.
+  event compatibility failures. The repository monitoring stack includes
+  outbox/compensation dead-letter alerts and a Grafana backend dashboard.
 - Preserve diagnostic evidence before replaying or removing dead-letter events.
 - Do not call external providers while a database transaction is open. Persist
   retryable work and perform provider I/O after commit.

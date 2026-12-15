@@ -27,6 +27,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.Clock;
 import java.time.ZonedDateTime;
@@ -51,6 +52,7 @@ public class VnpayPaymentProviderClient implements PaymentProviderClient {
     private static final String VNP_TXN_REF = "vnp_TxnRef";
     private static final String VNP_SECURE_HASH = "vnp_SecureHash";
     private static final String DEFAULT_IP = "127.0.0.1";
+    private static final int TIMEOUT_GRACE_MINUTES = 5;
 
     private final VnpayProperties properties;
     private final ObjectMapper objectMapper;
@@ -60,6 +62,16 @@ public class VnpayPaymentProviderClient implements PaymentProviderClient {
     @Override
     public PaymentGatewayKind kind() {
         return PaymentGatewayKind.VNPAY;
+    }
+
+    @Override
+    public boolean supportsTimeout() {
+        return true;
+    }
+
+    @Override
+    public Duration localExpiryWindow() {
+        return Duration.ofMinutes((long) properties.expireMinutes() + TIMEOUT_GRACE_MINUTES);
     }
 
     @Override

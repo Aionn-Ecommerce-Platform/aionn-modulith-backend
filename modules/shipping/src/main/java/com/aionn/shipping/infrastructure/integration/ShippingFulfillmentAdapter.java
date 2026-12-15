@@ -13,10 +13,14 @@ import com.aionn.shipping.application.dto.shipment.command.CreateShipmentCommand
 import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentResult;
 import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort;
+import com.aionn.shipping.application.port.out.ShipmentPersistencePort;
+import com.aionn.shipping.application.service.ReturnPickupService;
 import com.aionn.shipping.application.service.ShipmentCarrierOrchestrator;
 import com.aionn.shipping.application.service.ShipmentService;
 import com.aionn.shipping.domain.valueobject.ShipmentAddress;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
 import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
+import com.aionn.contracts.port.ordering.ReturnLookupPort;
 import com.aionn.contracts.port.shipping.ShippingFulfillmentPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +36,10 @@ public class ShippingFulfillmentAdapter implements ShippingFulfillmentPort {
     private final ShipmentService shipmentService;
     private final RegisterShipmentInputPort registerShipmentInputPort;
     private final ShipmentCarrierOrchestrator shipmentCarrierOrchestrator;
+    private final ShipmentPersistencePort shipmentPersistencePort;
+    private final ReturnPickupService returnPickupService;
+    private final ReturnLookupPort returnLookupPort;
+    private final MerchantQueryPort merchantQueryPort;
     private final WarehousePickupQueryPort warehousePickupQueryPort;
 
     @Override
@@ -99,6 +107,26 @@ public class ShippingFulfillmentAdapter implements ShippingFulfillmentPort {
     @Override
     public boolean allShipmentsDelivered(String orderId) {
         return shipmentService.allShipmentsDelivered(orderId);
+    }
+
+    @Override
+    public void cancelOpenShipments(String orderId, String reason) {
+        for (Shipment shipment : shipmentPersistencePort.findByOrderId(orderId)) {
+            if (!shipment.isCancellable()) {
+                continue;
+            }
+            shipmentCarrierOrchestrator.cancelShipmentSystem(shipment.getShipmentId(), reason);
+        }
+    }
+
+    @Override
+    public String createReturnPickup(String returnId) {
+        ReturnLookupPort.ReturnSummary ret = returnLookupPort.findReturn(returnId)
+                .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND,
+                        "Return not found"));
+        String ownerId = merchantQueryPort.findOwnerIdByMerchantId(ret.merchantId())
+                .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN));
+        return returnPickupService.createForReturn(returnId, ownerId).getShipmentId();
     }
 
     private void compensate(List<Shipment> created, RuntimeException cause) {

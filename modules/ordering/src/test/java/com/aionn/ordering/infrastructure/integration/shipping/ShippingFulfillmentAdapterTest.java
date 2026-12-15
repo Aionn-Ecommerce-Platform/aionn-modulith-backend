@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -74,5 +75,19 @@ class ShippingFulfillmentAdapterTest {
         when(shippingFulfillmentPort.hasPickedUpShipment("ord-1")).thenReturn(true);
 
         assertTrue(adapter.hasPickedUpShipment("ord-1"));
+    }
+
+    @Test
+    void cancelOpenShipmentsDelegatesToPort() {
+        adapter.cancelOpenShipments("ord-1", "user cancelled");
+
+        verify(shippingFulfillmentPort).cancelOpenShipments("ord-1", "user cancelled");
+    }
+
+    @Test
+    void createReturnPickupDelegatesToPort() {
+        when(shippingFulfillmentPort.createReturnPickup("RET_1")).thenReturn("SHIP_1");
+
+        assertEquals("SHIP_1", adapter.createReturnPickup("RET_1"));
     }
 }

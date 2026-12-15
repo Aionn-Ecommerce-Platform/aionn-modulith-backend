@@ -4,10 +4,10 @@ import com.aionn.identity.application.port.out.security.PasswordHasherPort;
 import com.aionn.identity.application.port.out.user.UserPersistencePort;
 import com.aionn.identity.domain.model.IdentityUser;
 import com.aionn.identity.domain.valueobject.UserRole;
+import com.aionn.identity.infrastructure.config.properties.BootstrapAdminProperties;
 import com.aionn.sharedkernel.util.IdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -29,22 +29,15 @@ public class AdminBootstrapInitializer implements ApplicationRunner {
 
     private final UserPersistencePort userPersistencePort;
     private final PasswordHasherPort passwordHasherPort;
+    private final BootstrapAdminProperties bootstrapAdmin;
     private final Clock clock;
-
-    @Value("${bootstrap.admin.email:}")
-    private String email;
-
-    @Value("${bootstrap.admin.password:}")
-    private String password;
-
-    @Value("${bootstrap.admin.username:sys_admin}")
-    private String username;
-
-    @Value("${bootstrap.admin.display-name:System Administrator}")
-    private String displayName;
 
     @Override
     public void run(ApplicationArguments args) {
+        String email = bootstrapAdmin.email();
+        String password = bootstrapAdmin.password();
+        String username = bootstrapAdmin.username();
+        String displayName = bootstrapAdmin.displayName();
         boolean hasEmail = email != null && !email.isBlank();
         boolean hasPassword = password != null && !password.isBlank();
 

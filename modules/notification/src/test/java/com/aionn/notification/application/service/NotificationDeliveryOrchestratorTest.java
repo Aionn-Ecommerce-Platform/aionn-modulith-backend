@@ -347,7 +347,7 @@ class NotificationDeliveryOrchestratorTest {
 
         orchestrator().retryPending(10);
 
-        ArgumentCaptor<List<NotificationChannel>> channels = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<NotificationChannel>> channels = ArgumentCaptor.captor();
         verify(dispatchService).findRetryable(eq(10), channels.capture());
         assertThat(channels.getValue())
                 .doesNotContain(NotificationChannel.EMAIL)

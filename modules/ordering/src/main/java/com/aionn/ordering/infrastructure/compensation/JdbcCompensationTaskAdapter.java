@@ -26,6 +26,10 @@ public class JdbcCompensationTaskAdapter implements CompensationTaskPort {
                                   THEN 'COMPLETED'
                                   WHEN EXCLUDED.amount IS NOT NULL THEN 'AMOUNT_PENDING'
                                   ELSE 'PENDING' END,
+                    attempts = CASE WHEN ordering_compensation_tasks.status = 'DEAD_LETTER'
+                                    THEN 0 ELSE ordering_compensation_tasks.attempts END,
+                    last_error = CASE WHEN ordering_compensation_tasks.status = 'DEAD_LETTER'
+                                      THEN NULL ELSE ordering_compensation_tasks.last_error END,
                     amount = EXCLUDED.amount,
                     currency = EXCLUDED.currency,
                     next_attempt_at = NOW(), updated_at = NOW()

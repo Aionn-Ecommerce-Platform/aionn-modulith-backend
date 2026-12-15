@@ -20,18 +20,18 @@ flowchart TB
         Cache[(Two-tier cache)]
     end
 
-    subgraph Ports[Outbound ports]
-        Catalog[Catalog / Inventory / Ordering / Promotion ports]
+    subgraph External[External dependencies]
+        Catalog[Catalog / Inventory / Ordering / Promotion modules]
     end
 
     subgraph Shared[Shared contracts]
-        Events[Behavioral integration events and account deletion]
+        Contracts[Behavioral and account-deletion contracts]
     end
 
     App --> DB
     App --> Cache
     App --> Catalog
-    App --> Events
+    App --> Contracts
 ```
 
 ## Serving flow

@@ -2,6 +2,7 @@ package com.aionn.payment.infrastructure.persistence.adapter.payment;
 
 import java.util.List;
 
+import com.aionn.payment.application.port.out.PaymentPersistencePort;
 import com.aionn.payment.domain.model.Payment;
 import com.aionn.payment.infrastructure.persistence.entity.PaymentEntity;
 import com.aionn.payment.infrastructure.persistence.mapper.PaymentDomainMapper;
@@ -12,7 +13,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Optional;
+
+import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -92,5 +96,33 @@ class PaymentPersistenceAdapterTest {
 
         assertEquals(1, results.size());
         assertEquals(domain, results.get(0));
+    }
+
+    @Test
+    void shouldFindExpirablePendingForTimeoutGateways() {
+        Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
+        Instant createdAt = Instant.parse("2025-12-31T23:50:00Z");
+        when(paymentRepository.findExpirablePending(
+                eq(cutoff), eq(List.of("STRIPE")), eq(null), eq(null), any()))
+                .thenReturn(List.<Object[]>of(new Object[] {"p-1", createdAt}));
+
+        List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(
+                cutoff, List.of(PaymentGatewayKind.STRIPE), null, null, 20);
+
+        assertEquals(List.of(new PaymentPersistencePort.ExpirablePayment("p-1", createdAt)), results);
+    }
+
+    @Test
+    void shouldUseSentinelWhenNoGatewaySupportsTimeout() {
+        Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
+        Instant createdAt = Instant.parse("2025-12-31T23:50:00Z");
+        when(paymentRepository.findExpirablePending(
+                eq(cutoff), eq(List.of("")), eq(null), eq(null), any()))
+                .thenReturn(List.<Object[]>of(new Object[] {"p-no-txn", createdAt}));
+
+        List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(
+                cutoff, List.of(), null, null, 10);
+
+        assertEquals(List.of(new PaymentPersistencePort.ExpirablePayment("p-no-txn", createdAt)), results);
     }
 }

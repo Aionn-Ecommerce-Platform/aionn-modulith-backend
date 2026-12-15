@@ -42,7 +42,9 @@ class JdbcCompensationTaskAdapterTest {
         assertThat(sql.getValue())
                 .contains("INSERT INTO ordering_compensation_tasks")
                 .contains("ON CONFLICT (task_id) DO UPDATE")
-                .contains("EXCLUDED.amount IS NOT NULL THEN 'AMOUNT_PENDING'");
+                .contains("EXCLUDED.amount IS NOT NULL THEN 'AMOUNT_PENDING'")
+                .contains("ordering_compensation_tasks.status = 'DEAD_LETTER'")
+                .contains("THEN 0 ELSE ordering_compensation_tasks.attempts END");
     }
 
     @Test

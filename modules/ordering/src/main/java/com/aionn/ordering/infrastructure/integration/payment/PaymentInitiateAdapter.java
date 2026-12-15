@@ -31,4 +31,9 @@ public class PaymentInitiateAdapter implements PaymentGateway {
     public void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey) {
         paymentInitiatePort.refund(paymentId, amount, currency, reason, idempotencyKey);
     }
+
+    @Override
+    public void cancelPendingForOrder(String orderId, String reasonCode, String reason) {
+        paymentInitiatePort.cancelPendingForOrder(orderId, reasonCode, reason);
+    }
 }

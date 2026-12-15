@@ -5,6 +5,7 @@ import com.aionn.ordering.application.port.out.CompensationTaskPort.Task;
 import com.aionn.ordering.application.port.out.CompensationTaskPort.Type;
 import com.aionn.ordering.application.port.out.OrderPersistencePort;
 import com.aionn.ordering.application.port.out.PaymentGateway;
+import com.aionn.ordering.application.port.out.ShippingGateway;
 import com.aionn.ordering.application.port.out.StockReservationGateway;
 import com.aionn.ordering.application.port.out.VoucherGateway;
 import com.aionn.ordering.application.policy.CompensationRetryPolicy;
@@ -37,6 +38,7 @@ class CompensationRetryServiceTest {
     private final StockReservationGateway stockGateway = mock(StockReservationGateway.class);
     private final VoucherGateway voucherGateway = mock(VoucherGateway.class);
     private final PaymentGateway paymentGateway = mock(PaymentGateway.class);
+    private final ShippingGateway shippingGateway = mock(ShippingGateway.class);
     private final OrderPersistencePort orderPersistencePort = mock(OrderPersistencePort.class);
     private final FlashSaleQueryPort flashSaleQueryPort = mock(FlashSaleQueryPort.class);
     private final CompensationRetryPolicy retryPolicy = mock(CompensationRetryPolicy.class);
@@ -45,7 +47,7 @@ class CompensationRetryServiceTest {
 
     private final CompensationRetryService service =
             new CompensationRetryService(taskPort, stockGateway, voucherGateway, paymentGateway,
-                    orderPersistencePort, flashSaleQueryPort, retryPolicy, clock, orderService);
+                    shippingGateway, orderPersistencePort, flashSaleQueryPort, retryPolicy, clock, orderService);
 
     {
         when(retryPolicy.maxAttempts()).thenReturn(MAX_ATTEMPTS);
@@ -100,6 +102,43 @@ class CompensationRetryServiceTest {
     }
 
     @Test
+    void cancelsPendingPaymentAndCompletesTheTask() {
+        when(taskPort.findById("task-payment-cancel")).thenReturn(Optional.of(new Task(
+                "task-payment-cancel", Type.PAYMENT_CANCEL, "order-1", "user-1", "order-1",
+                "PAYMENT_TIMEOUT: Payment timeout", 0)));
+
+        service.retry("task-payment-cancel");
+
+        verify(paymentGateway).cancelPendingForOrder("order-1", "ORDER_CANCELLED",
+                "PAYMENT_TIMEOUT: Payment timeout");
+        verify(taskPort).markCompleted("task-payment-cancel");
+    }
+
+    @Test
+    void cancelsOpenShipmentsAndCompletesTheTask() {
+        when(taskPort.findById("task-shipment-cancel")).thenReturn(Optional.of(new Task(
+                "task-shipment-cancel", Type.SHIPMENT_CANCEL, "order-1", null, "order-1",
+                "Payment timeout", 0)));
+
+        service.retry("task-shipment-cancel");
+
+        verify(shippingGateway).cancelOpenShipments("order-1", "Payment timeout");
+        verify(taskPort).markCompleted("task-shipment-cancel");
+    }
+
+    @Test
+    void createsReturnPickupAndCompletesTheTask() {
+        when(taskPort.findById("return-pickup:return-1")).thenReturn(Optional.of(new Task(
+                "return-pickup:return-1", Type.RETURN_PICKUP_CREATE, "return-1", "user-1",
+                "order-1", "return-approved", 0)));
+
+        service.retry("return-pickup:return-1");
+
+        verify(shippingGateway).createReturnPickup("return-1");
+        verify(taskPort).markCompleted("return-pickup:return-1");
+    }
+
+    @Test
     void commitsTheStockReservationAndCompletesTheTask() {
         when(taskPort.findById("task-commit")).thenReturn(Optional.of(new Task(
                 "task-commit", Type.STOCK_COMMIT, "res-1", null, "order-1", "order-shipped", 0)));
@@ -137,6 +176,20 @@ class CompensationRetryServiceTest {
         verify(paymentGateway).refund("PAY_1", Money.of(120000, "VND").amount(), "VND",
                 "user cancellation", "order:order-1:refund:PAY_1");
         verify(taskPort).markCompleted("task-refund");
+    }
+
+    @Test
+    void refundsGroupTaskWithPersistedAmountWithoutRequiringOrderRow() {
+        when(taskPort.findById("refund:group:group-1:PAY_1")).thenReturn(Optional.of(new Task(
+                "refund:group:group-1:PAY_1", Type.REFUND, "PAY_1", "user-1", "group-1",
+                "duplicate payment capture", 0, Money.of(100, "VND").amount(), "VND")));
+
+        service.retry("refund:group:group-1:PAY_1");
+
+        verify(paymentGateway).refund("PAY_1", Money.of(100, "VND").amount(), "VND",
+                "duplicate payment capture", "group:group-1:refund:PAY_1");
+        verify(taskPort).markCompleted("refund:group:group-1:PAY_1");
+        verifyNoInteractions(orderPersistencePort);
     }
 
     @Test

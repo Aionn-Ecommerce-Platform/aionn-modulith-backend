@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 class MicrometerPaymentMetricsAdapterTest {
@@ -19,6 +20,13 @@ class MicrometerPaymentMetricsAdapterTest {
     }
 
     @Test
+    void registersZeroBaselineForTimeoutErrors() {
+        assertThat(registry.get("payment.timeout.outcome")
+                .tags("gateway", "unknown", "outcome", "error")
+                .counter().count()).isZero();
+    }
+
+    @Test
     void shouldIncrementCountersWithoutErrors() {
         assertDoesNotThrow(() -> {
             adapter.paymentLifecycle("AUTHORIZED");
@@ -27,6 +35,7 @@ class MicrometerPaymentMetricsAdapterTest {
             adapter.providerOutcome("VNPAY", "AUTHORIZE", "SUCCESS");
             adapter.reconciliation("STRIPE", 10, 2);
             adapter.settlementReconciliation(8, 2);
+            adapter.timeoutOutcome("VNPAY", "expired");
         });
     }
 }

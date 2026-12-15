@@ -56,6 +56,14 @@ public class ResilientPaymentAdapter implements PaymentGateway {
         });
     }
 
+    @Override
+    public void cancelPendingForOrder(String orderId, String reasonCode, String reason) {
+        execute("cancelPendingForOrder", () -> {
+            delegate.cancelPendingForOrder(orderId, reasonCode, reason);
+            return null;
+        });
+    }
+
     private <T> T execute(String operation, Supplier<T> action) {
         Supplier<T> decorated = Retry.decorateSupplier(retry,
                 CircuitBreaker.decorateSupplier(circuitBreaker, action));

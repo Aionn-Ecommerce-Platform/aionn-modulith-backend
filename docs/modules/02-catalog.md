@@ -21,14 +21,14 @@ flowchart TB
         Index[(Product search index<br/>OpenSearch or in-process)]
     end
 
-    subgraph Ports[Outbound ports]
-        Identity[Identity ports]
-        Commerce[Inventory / Ordering / Promotion / Chat ports]
-        Cloudinary[Cloudinary media-signature port]
+    subgraph External[External dependencies]
+        Identity[Identity module]
+        Commerce[Inventory / Ordering / Promotion / Chat modules]
+        Cloudinary[Cloudinary media]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Catalog ports and integration events<br/>merchant, catalog, pricing, directory]
+        Contracts[Merchant, catalog, pricing and directory contracts]
     end
 
     App --> DB

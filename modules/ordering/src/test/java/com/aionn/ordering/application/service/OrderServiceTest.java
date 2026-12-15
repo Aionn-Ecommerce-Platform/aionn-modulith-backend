@@ -120,13 +120,29 @@ class OrderServiceTest {
             callback.accept(null);
             return null;
         }).when(transactionTemplate).executeWithoutResult(any());
+        Map<String, CompensationTaskPort.Task> scheduledTasks = new java.util.HashMap<>();
+        Mockito.lenient().doAnswer(invocation -> {
+            CompensationTaskPort.Task task = invocation.getArgument(0);
+            scheduledTasks.putIfAbsent(task.taskId(), task);
+            return null;
+        }).when(compensationTaskPort).enqueue(any(CompensationTaskPort.Task.class));
+        Mockito.lenient().when(compensationTaskPort.findById(anyString())).thenAnswer(invocation ->
+                Optional.ofNullable(scheduledTasks.get(invocation.<String>getArgument(0))));
+        Mockito.lenient().doAnswer(invocation -> {
+            scheduledTasks.remove(invocation.<String>getArgument(0));
+            return null;
+        }).when(compensationTaskPort).markCompleted(anyString());
+        OrderCancellationOrchestrator cancellationOrchestrator = new OrderCancellationOrchestrator(
+                stockReservationGateway, flashSaleQueryPort, voucherGateway,
+                paymentGateway, shippingGateway, compensationTaskPort, orderPersistencePort);
         orderService = new OrderService(
                 cartPersistencePort, orderPersistencePort, eventPublisher,
                 stockReservationGateway, paymentGateway, shippingGateway,
                 catalogPricingGateway, voucherGateway, cartService, merchantQueryPort,
                 integrationEventPublisher, reservationPolicy, orderDefaultsPolicy, analyticsPolicy,
                 clock, transactionTemplate,
-                compensationTaskPort, placementOperationPort, flashSaleQueryPort);
+                compensationTaskPort, placementOperationPort, flashSaleQueryPort,
+                cancellationOrchestrator);
         lenient().when(placementOperationPort.start(anyString(), anyString(), anyString(), anyString()))
                 .thenAnswer(invocation -> new OrderPlacementOperationPort.Operation(
                         invocation.getArgument(3), invocation.getArgument(2), false, true));
@@ -1835,12 +1851,10 @@ class OrderServiceTest {
                 new CancelOrderCommand(ORDER_ID, USER_ID, "changed mind"));
 
         assertEquals(OrderStatus.CANCELLED, result.getStatus());
-        ArgumentCaptor<CompensationTaskPort.Task> captor =
-                ArgumentCaptor.forClass(CompensationTaskPort.Task.class);
-        verify(compensationTaskPort).enqueue(captor.capture());
-        assertEquals(CompensationTaskPort.Type.RESERVATION_RELEASE,
-                captor.getValue().type());
-        assertEquals("reservation-release:res-1", captor.getValue().taskId());
+        verify(compensationTaskPort).enqueue(ArgumentMatchers.argThat(task ->
+                task.type() == CompensationTaskPort.Type.RESERVATION_RELEASE
+                        && "reservation-release:res-1".equals(task.taskId())));
+        verify(compensationTaskPort, never()).markCompleted("reservation-release:res-1");
     }
 
     @Test
@@ -1855,28 +1869,24 @@ class OrderServiceTest {
                 new CancelOrderCommand(ORDER_ID, USER_ID, "changed mind"));
 
         assertEquals(OrderStatus.CANCELLED, result.getStatus());
-        ArgumentCaptor<CompensationTaskPort.Task> captor =
-                ArgumentCaptor.forClass(CompensationTaskPort.Task.class);
-        verify(compensationTaskPort).enqueue(captor.capture());
-        assertEquals(CompensationTaskPort.Type.FLASH_SALE_RELEASE,
-                captor.getValue().type());
-        assertEquals("flash-sale-release:" + ORDER_ID, captor.getValue().taskId());
+        verify(compensationTaskPort).enqueue(ArgumentMatchers.argThat(task ->
+                task.type() == CompensationTaskPort.Type.FLASH_SALE_RELEASE
+                        && ("flash-sale-release:" + ORDER_ID).equals(task.taskId())));
+        verify(compensationTaskPort, never()).markCompleted("flash-sale-release:" + ORDER_ID);
     }
 
     @Test
-    void cancelToleratesCompensationPersistenceFailure() {
+    void cancelFailsWhenCompensationPersistenceFails() {
         Order order = orderWithReservation();
         when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.of(order));
         when(orderPersistencePort.save(order)).thenReturn(order);
-        doThrow(new RuntimeException("inventory unavailable"))
-                .when(stockReservationGateway).release("res-1", "order-cancelled");
         doThrow(new RuntimeException("task store down"))
                 .when(compensationTaskPort).enqueue(any(CompensationTaskPort.Task.class));
 
-        Order result = orderService.cancel(
-                new CancelOrderCommand(ORDER_ID, USER_ID, "changed mind"));
-
-        assertEquals(OrderStatus.CANCELLED, result.getStatus());
+        assertThatThrownBy(() -> orderService.cancel(
+                new CancelOrderCommand(ORDER_ID, USER_ID, "changed mind")))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("task store down");
     }
 
     @Test
@@ -1892,8 +1902,10 @@ class OrderServiceTest {
                 new CancelOrderCommand(ORDER_ID, USER_ID, "changed mind"));
 
         assertEquals(OrderStatus.CANCELLED, result.getStatus());
-        verify(compensationTaskPort).enqueue(any(CompensationTaskPort.Task.class));
-        verify(compensationTaskPort, never()).markCompleted(anyString());
+        verify(compensationTaskPort).enqueue(ArgumentMatchers.argThat(task ->
+                task.type() == CompensationTaskPort.Type.REFUND
+                        && ("refund:" + ORDER_ID + ":pay-1").equals(task.taskId())));
+        verify(compensationTaskPort, never()).markCompleted("refund:" + ORDER_ID + ":pay-1");
     }
 
     @Test
@@ -1930,6 +1942,23 @@ class OrderServiceTest {
         assertEquals(OrderStatus.CANCELLED, result.getStatus());
         verify(integrationEventPublisher).publishOrderCancelled(eq(ORDER_ID),
                 eq("PAYMENT_FAILED"), eq("ERR_001"),
+                eq(OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED));
+    }
+
+    @Test
+    void cancelOnPaymentFailurePreservesPaymentTimeoutReasonCode() {
+        Order order = pendingOrder();
+        when(orderPersistencePort.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
+        when(orderPersistencePort.save(any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order result = orderService.cancelOnPaymentFailure(ORDER_ID, "PAYMENT_TIMEOUT",
+                "Payment was not completed before timeout");
+
+        assertEquals(OrderStatus.CANCELLED, result.getStatus());
+        assertEquals("PAYMENT_TIMEOUT", result.getReasonCode());
+        verify(integrationEventPublisher).publishOrderCancelled(eq(ORDER_ID),
+                eq("PAYMENT_TIMEOUT"), eq("Payment was not completed before timeout"),
                 eq(OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED));
     }
 

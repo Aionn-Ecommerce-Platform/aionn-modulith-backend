@@ -163,6 +163,14 @@ class VnpayPaymentProviderClientTest {
     }
 
     @Test
+    void supportsTimeoutAndUsesExpiryWindowWithGrace() {
+        when(properties.expireMinutes()).thenReturn(15);
+
+        assertTrue(client.supportsTimeout());
+        assertEquals(java.time.Duration.ofMinutes(20), client.localExpiryWindow());
+    }
+
+    @Test
     void generateInvoiceShouldReturnFormattedUrl() {
         String url = client.generateInvoice("pay-123", "order-456", BigDecimal.TEN, "VND");
         assertNotNull(url);

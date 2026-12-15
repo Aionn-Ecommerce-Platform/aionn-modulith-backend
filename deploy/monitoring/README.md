@@ -2,6 +2,14 @@
 
 Prometheus + Grafana for the backend (and optionally UCP).
 
+The same dashboard and alert definitions are uploaded to the private config S3
+bucket by `infra/terraform`, and the backend EC2 user-data copies them into
+`/opt/aionn/monitoring` before starting the containers. Production serves
+Grafana through the ALB at `var.monitoring_root_url` (default
+`https://api.tuantranpro.id.vn/grafana/`). Terraform outputs `monitoring_url`
+and the initial `grafana_admin_password`. Apply the Terraform change once to
+install or update the monitoring containers.
+
 ## Backend requirements
 
 The backend exposes:
@@ -29,13 +37,23 @@ docker compose up -d
 
 Set `GRAFANA_ADMIN_PASSWORD` before starting.
 
+Grafana provisions the Prometheus datasource and the **Aionn Backend** dashboard
+under the `Aionn` folder. The dashboard covers HTTP health, order/payment
+lifecycle rates, auto-cancellations, payment timeout outcomes, provider
+failures, and outbox/compensation dead letters.
+
 ## Alerts
 
-`alerts.yml` includes basic alerts:
+`alerts.yml` includes:
 
 - backend down
 - 5xx rate > 5%
 - p95 latency > 1s
 - JVM heap > 90%
+- outbox dead letters > 0
+- compensation dead letters > 0
+- payment timeout sweep errors
+- payment provider failure rate > 20%
 
-Add notification channels in Grafana/Alertmanager.
+Add notification channels in Grafana/Alertmanager. CloudWatch also provides
+host-level alarms for unhealthy ALB targets, EC2 CPU and RDS free storage.

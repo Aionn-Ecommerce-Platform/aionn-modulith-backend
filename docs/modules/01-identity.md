@@ -26,14 +26,14 @@ flowchart TB
         Redis[(Registration OTPs<br/>refresh tokens, rate limits)]
     end
 
-    subgraph Ports[Provider ports]
-        Notify[Notification port]
-        KYC[KYC provider port]
-        Media[Private media port]
+    subgraph External[External dependencies]
+        Notify[Notification module]
+        KYC[Shufti KYC verification]
+        Media[Cloudinary<br/>avatars and KYC documents]
     end
 
     subgraph Contracts[Shared contracts]
-        Shared[Roles, support, account events]
+        Shared[Roles, support, account contracts]
     end
 
     App --> PG

@@ -65,4 +65,12 @@ class PaymentInitiateAdapterTest {
         verify(paymentInitiatePort).refund(
                 "pay-100", BigDecimal.TEN, "VND", "order return", "return:r-1:refund");
     }
+
+    @Test
+    void cancelPendingForOrderDelegatesToInitiatePort() {
+        adapter.cancelPendingForOrder("ord-1", "PAYMENT_TIMEOUT", "Payment timeout");
+
+        verify(paymentInitiatePort).cancelPendingForOrder(
+                "ord-1", "PAYMENT_TIMEOUT", "Payment timeout");
+    }
 }

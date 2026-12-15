@@ -31,6 +31,10 @@ public interface ShippingFulfillmentPort {
 
         boolean allShipmentsDelivered(String orderId);
 
+        void cancelOpenShipments(String orderId, String reason);
+
+        String createReturnPickup(String returnId);
+
         record Address(
                         String fullName,
                         String phone,

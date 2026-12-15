@@ -7,7 +7,17 @@ import java.util.Optional;
 
 public interface CompensationTaskPort {
 
-    enum Type { VOUCHER_RELEASE, RESERVATION_RELEASE, FLASH_SALE_RELEASE, REFUND, STOCK_COMMIT, SHIPMENT_REGISTER }
+    enum Type {
+        VOUCHER_RELEASE,
+        RESERVATION_RELEASE,
+        FLASH_SALE_RELEASE,
+        PAYMENT_CANCEL,
+        SHIPMENT_CANCEL,
+        RETURN_PICKUP_CREATE,
+        REFUND,
+        STOCK_COMMIT,
+        SHIPMENT_REGISTER
+    }
 
     record Task(String taskId, Type type, String resourceId, String userId, String orderId,
             String reason, int attempts, BigDecimal amount, String currency) {

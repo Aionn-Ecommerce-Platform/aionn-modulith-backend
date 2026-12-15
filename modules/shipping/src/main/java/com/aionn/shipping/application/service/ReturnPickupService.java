@@ -58,9 +58,7 @@ public class ReturnPickupService {
                     "Return has no destination warehouse");
         }
 
-        List<Shipment> existing = shipmentPersistencePort.findByReturnId(returnId).stream()
-                .filter(shipment -> shipment.getStatus() != ShipmentStatus.CANCELLED)
-                .toList();
+        List<Shipment> existing = activeReturnShipments(returnId);
         if (!existing.isEmpty()) {
             return existing.getFirst();
         }
@@ -71,6 +69,13 @@ public class ReturnPickupService {
                 .min(Comparator.comparing(Shipment::getCreatedAt))
                 .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND,
                         "Order has no outbound shipment to derive the pickup address from"));
+        // Lock the outbound shipment to serialise concurrent approval/retry threads
+        // for the same return, then re-check for an existing pickup.
+        shipmentPersistencePort.findByIdForUpdate(outbound.getShipmentId());
+        existing = activeReturnShipments(returnId);
+        if (!existing.isEmpty()) {
+            return existing.getFirst();
+        }
 
         WarehousePickupQueryPort.PickupAddress warehouse = warehousePickupQueryPort
                 .findPickupAddress(ret.returnWarehouseId())
@@ -116,6 +121,12 @@ public class ReturnPickupService {
             throw new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN);
         }
         return shipmentPersistencePort.findByReturnId(returnId);
+    }
+
+    private List<Shipment> activeReturnShipments(String returnId) {
+        return shipmentPersistencePort.findByReturnId(returnId).stream()
+                .filter(shipment -> shipment.getStatus() != ShipmentStatus.CANCELLED)
+                .toList();
     }
 
     private static ShipmentDimensions withFallbackBox(ShipmentDimensions source) {

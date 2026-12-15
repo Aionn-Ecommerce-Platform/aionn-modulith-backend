@@ -11,8 +11,12 @@ import com.aionn.shipping.application.dto.shipment.command.CreateShipmentCommand
 import com.aionn.shipping.application.dto.shipment.command.QuoteShippingCommand;
 import com.aionn.shipping.application.dto.shipment.result.ShipmentResult;
 import com.aionn.shipping.application.port.in.shipment.RegisterShipmentInputPort;
+import com.aionn.shipping.application.port.out.ShipmentPersistencePort;
+import com.aionn.shipping.application.service.ReturnPickupService;
 import com.aionn.shipping.application.service.ShipmentCarrierOrchestrator;
 import com.aionn.shipping.application.service.ShipmentService;
+import com.aionn.contracts.port.catalog.MerchantQueryPort;
+import com.aionn.contracts.port.ordering.ReturnLookupPort;
 import com.aionn.contracts.port.shipping.ShippingFulfillmentPort;
 import com.aionn.contracts.port.inventory.WarehousePickupQueryPort;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +31,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +48,18 @@ class ShippingFulfillmentAdapterTest {
         private ShipmentCarrierOrchestrator shipmentCarrierOrchestrator;
 
         @Mock
+        private ShipmentPersistencePort shipmentPersistencePort;
+
+        @Mock
+        private ReturnPickupService returnPickupService;
+
+        @Mock
+        private ReturnLookupPort returnLookupPort;
+
+        @Mock
+        private MerchantQueryPort merchantQueryPort;
+
+        @Mock
         private WarehousePickupQueryPort warehousePickupQueryPort;
 
         private ShippingFulfillmentAdapter adapter;
@@ -54,7 +72,8 @@ class ShippingFulfillmentAdapterTest {
         @BeforeEach
         void setUp() {
                 adapter = new ShippingFulfillmentAdapter(shipmentService, registerShipmentInputPort,
-                                shipmentCarrierOrchestrator, warehousePickupQueryPort);
+                                shipmentCarrierOrchestrator, shipmentPersistencePort, returnPickupService,
+                                returnLookupPort, merchantQueryPort, warehousePickupQueryPort);
         }
 
         @Test
@@ -111,5 +130,35 @@ class ShippingFulfillmentAdapterTest {
                 when(shipmentService.hasPickedUpShipment("O_1")).thenReturn(true);
 
                 assertThat(adapter.hasPickedUpShipment("O_1")).isTrue();
+        }
+
+        @Test
+        void cancelOpenShipmentsCancelsOnlyCancellableShipments() {
+                Shipment cancellable = mock(Shipment.class);
+                Shipment pickedUp = mock(Shipment.class);
+                when(cancellable.isCancellable()).thenReturn(true);
+                when(pickedUp.isCancellable()).thenReturn(false);
+                when(cancellable.getShipmentId()).thenReturn("S_1");
+                when(shipmentPersistencePort.findByOrderId("O_1"))
+                                .thenReturn(List.of(cancellable, pickedUp));
+
+                adapter.cancelOpenShipments("O_1", "user cancelled");
+
+                verify(shipmentCarrierOrchestrator).cancelShipmentSystem("S_1", "user cancelled");
+        }
+
+        @Test
+        void createReturnPickupResolvesMerchantOwnerAndDelegates() {
+                ReturnLookupPort.ReturnSummary summary = new ReturnLookupPort.ReturnSummary(
+                                "RET_1", "O_1", "U_1", "M_1", "APPROVED", "W_1");
+                Shipment pickup = mock(Shipment.class);
+                when(returnLookupPort.findReturn("RET_1")).thenReturn(java.util.Optional.of(summary));
+                when(merchantQueryPort.findOwnerIdByMerchantId("M_1"))
+                                .thenReturn(java.util.Optional.of("owner-1"));
+                when(returnPickupService.createForReturn("RET_1", "owner-1")).thenReturn(pickup);
+                when(pickup.getShipmentId()).thenReturn("S_RETURN");
+
+                assertThat(adapter.createReturnPickup("RET_1")).isEqualTo("S_RETURN");
+                verify(returnPickupService).createForReturn("RET_1", "owner-1");
         }
 }

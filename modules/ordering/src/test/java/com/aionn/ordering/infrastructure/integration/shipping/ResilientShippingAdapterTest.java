@@ -67,4 +67,20 @@ class ResilientShippingAdapterTest {
         assertEquals(List.of(registration), result);
         verify(metrics).gatewayOutcome("shipping", "success");
     }
+
+    @Test
+    void cancelOpenShipmentsDelegatesAndRecordsMetricsOnSuccess() {
+        adapter.cancelOpenShipments("ord-1", "Payment timeout");
+
+        verify(delegate).cancelOpenShipments("ord-1", "Payment timeout");
+        verify(metrics).gatewayOutcome("shipping", "success");
+    }
+
+    @Test
+    void createReturnPickupDelegatesAndRecordsMetricsOnSuccess() {
+        when(delegate.createReturnPickup("RET_1")).thenReturn("SHIP_1");
+
+        assertEquals("SHIP_1", adapter.createReturnPickup("RET_1"));
+        verify(metrics).gatewayOutcome("shipping", "success");
+    }
 }
