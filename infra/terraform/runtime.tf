@@ -149,6 +149,13 @@ resource "aws_instance" "application" {
     monitoring_root_url = var.monitoring_root_url
     monitoring_bucket   = aws_s3_bucket.config.bucket
     monitoring_prefix   = "monitoring"
+    monitoring_config_hash = sha256(join("\n", [
+      local.monitoring_prometheus_config,
+      file("${path.module}/../../deploy/monitoring/alerts.yml"),
+      file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml"),
+      file("${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml"),
+      file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json")
+    ]))
   })
 
   depends_on = [

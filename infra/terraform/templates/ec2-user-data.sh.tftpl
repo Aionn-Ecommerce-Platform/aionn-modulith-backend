@@ -80,7 +80,7 @@ systemctl enable --now aionn-backend.service
 
 # Prometheus + Grafana run beside the backend so the provisioned dashboard and
 # business alerts are available in production. Grafana is exposed through the
-# ALB at the /grafana/ subpath.
+# ALB at the /grafana/ subpath. Config digest: ${monitoring_config_hash}
 install -d -m 755 /opt/aionn/monitoring
 install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/datasources
 install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/dashboards
