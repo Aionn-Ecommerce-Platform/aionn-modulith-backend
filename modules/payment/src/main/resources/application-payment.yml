@@ -7,6 +7,11 @@ payment:
     currency: ${PAYMENT_AUTO_PAYOUT_CURRENCY:VND}
     batch-size: ${PAYMENT_AUTO_PAYOUT_BATCH:50}
     cron: ${PAYMENT_AUTO_PAYOUT_CRON:0 0 2 * * *}
+  timeout:
+    enabled: ${PAYMENT_TIMEOUT_ENABLED:false}
+    timeout-minutes: ${PAYMENT_TIMEOUT_MINUTES:15}
+    delay-ms: ${PAYMENT_TIMEOUT_DELAY_MS:60000}
+    batch-size: ${PAYMENT_TIMEOUT_BATCH:100}
   invoice:
     base-url: ${PAYMENT_INVOICE_BASE_URL:http://localhost:8080/invoices/}
   defaults:

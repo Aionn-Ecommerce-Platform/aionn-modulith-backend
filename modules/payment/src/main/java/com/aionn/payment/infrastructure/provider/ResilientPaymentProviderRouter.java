@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 @Primary
@@ -39,5 +40,10 @@ public class ResilientPaymentProviderRouter implements PaymentProviderRouter {
     public PaymentProviderClient route(PaymentGatewayKind kind) {
         return wrapped.computeIfAbsent(kind, k -> new ResilientPaymentProviderClient(
                 delegate.route(k), retryRegistry, circuitBreakerRegistry, metrics));
+    }
+
+    @Override
+    public Set<PaymentGatewayKind> cancellableGateways() {
+        return delegate.cancellableGateways();
     }
 }

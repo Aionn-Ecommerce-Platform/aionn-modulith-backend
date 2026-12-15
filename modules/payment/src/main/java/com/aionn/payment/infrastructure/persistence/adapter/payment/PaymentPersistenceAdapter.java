@@ -2,6 +2,7 @@ package com.aionn.payment.infrastructure.persistence.adapter.payment;
 
 import com.aionn.payment.application.port.out.PaymentPersistencePort;
 import com.aionn.payment.domain.model.Payment;
+import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import com.aionn.payment.infrastructure.persistence.entity.PaymentEntity;
 import com.aionn.payment.infrastructure.persistence.mapper.PaymentDomainMapper;
 import com.aionn.payment.infrastructure.persistence.repository.PaymentRepository;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,6 +49,16 @@ public class PaymentPersistenceAdapter implements PaymentPersistencePort {
     @Override
     public List<Payment> findByOrderId(String orderId) {
         return jpa.findByOrderId(orderId).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public List<String> findExpirablePendingIds(Instant cutoff, Collection<PaymentGatewayKind> gateways,
+            int limit) {
+        List<String> gatewayNames = gateways == null || gateways.isEmpty()
+                ? List.of("")
+                : gateways.stream().map(Enum::name).toList();
+        return jpa.findExpirablePendingIds(cutoff, gatewayNames,
+                PageRequest.of(0, Math.max(1, limit)));
     }
 
     @Override

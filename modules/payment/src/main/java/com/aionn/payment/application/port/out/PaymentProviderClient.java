@@ -69,6 +69,11 @@ public interface PaymentProviderClient {
                 return false;
         }
 
+        /** Whether {@link #cancel(String)} can stop an in-flight authorization. */
+        default boolean supportsCancellation() {
+                return false;
+        }
+
         record RefundRequest(
                         String paymentId,
                         String transactionNo,

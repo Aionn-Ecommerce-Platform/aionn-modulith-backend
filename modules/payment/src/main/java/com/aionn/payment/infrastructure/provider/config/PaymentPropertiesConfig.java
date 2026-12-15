@@ -4,6 +4,7 @@ import com.aionn.payment.infrastructure.config.properties.PaymentAnalyticsProper
 import com.aionn.payment.infrastructure.config.properties.PaymentDefaultsProperties;
 import com.aionn.payment.infrastructure.config.properties.PaymentInvoiceProperties;
 import com.aionn.payment.infrastructure.config.properties.PaymentAutoPayoutProperties;
+import com.aionn.payment.infrastructure.config.properties.PaymentTimeoutProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -13,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
         VnpayProperties.class,
         StripeConnectProperties.class,
         PaymentAutoPayoutProperties.class,
+        PaymentTimeoutProperties.class,
         PaymentInvoiceProperties.class,
         PaymentAnalyticsProperties.class,
         PaymentDefaultsProperties.class

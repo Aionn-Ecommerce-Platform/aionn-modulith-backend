@@ -216,11 +216,63 @@ public class PaymentService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Payment cancel(String paymentId, String userId, String reason) {
+        String failureReason = reason == null || reason.isBlank()
+                ? "Customer did not complete the payment authentication"
+                : reason;
+        return cancelPendingPayment(paymentId, userId, "PAYMENT_ABANDONED", failureReason);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int cancelPendingForOrder(String orderId, String reasonCode, String reason) {
+        List<Payment> pending = inTransaction(() -> paymentPersistencePort.findByOrderId(orderId)).stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.INITIATED
+                        || payment.getStatus() == PaymentStatus.PROCESSING)
+                .toList();
+        String errorCode = reasonCode == null || reasonCode.isBlank()
+                ? "PAYMENT_ABANDONED"
+                : reasonCode;
+        String failureReason = reason == null || reason.isBlank()
+                ? "Order cancelled"
+                : reason;
+        int failed = 0;
+        for (Payment payment : pending) {
+            Payment result = cancelPendingPayment(payment.getPaymentId(), payment.getUserId(),
+                    errorCode, failureReason);
+            if (result.getStatus() == PaymentStatus.FAILED) {
+                failed++;
+            }
+        }
+        return failed;
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Payment expirePendingPayment(String paymentId) {
+        Payment current = inTransaction(() -> required(paymentId));
+        if (current.getStatus() == PaymentStatus.PAID || current.getStatus().isTerminal()) {
+            return current;
+        }
+        String timeoutReason = "Payment was not completed before timeout";
+        if (current.getTransactionNo() == null || current.getTransactionNo().isBlank()) {
+            return fail(new FailPaymentCommand(paymentId, "PAYMENT_TIMEOUT", timeoutReason));
+        }
+        Payment synced = sync(paymentId, current.getUserId());
+        if (synced.getStatus() == PaymentStatus.PAID || synced.getStatus().isTerminal()) {
+            return synced;
+        }
+        boolean stopped = providerRouter.route(synced.getGateway())
+                .cancel(synced.getTransactionNo());
+        if (!stopped) {
+            return synced;
+        }
+        return fail(new FailPaymentCommand(paymentId, "PAYMENT_TIMEOUT", timeoutReason));
+    }
+
+    private Payment cancelPendingPayment(String paymentId, String userId, String errorCode,
+            String failureReason) {
         // Reconcile with the gateway first; the customer may have completed the
         // 3D Secure challenge even though the client reported an error.
         Payment current = sync(paymentId, userId);
-        if (current.getStatus() == com.aionn.payment.domain.valueobject.PaymentStatus.PAID
-                || current.getStatus().isTerminal()) {
+        if (current.getStatus() == PaymentStatus.PAID || current.getStatus().isTerminal()) {
             return current;
         }
         boolean stopped = providerRouter.route(current.getGateway())
@@ -230,10 +282,7 @@ public class PaymentService {
             // Leave the payment pending and let reconciliation/webhooks decide.
             return current;
         }
-        String failureReason = reason == null || reason.isBlank()
-                ? "Customer did not complete the payment authentication"
-                : reason;
-        return fail(new FailPaymentCommand(paymentId, "PAYMENT_ABANDONED", failureReason));
+        return fail(new FailPaymentCommand(paymentId, errorCode, failureReason));
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

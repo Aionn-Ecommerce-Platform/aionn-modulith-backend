@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -36,5 +38,13 @@ public class DefaultPaymentProviderRouter implements PaymentProviderRouter {
                     "No provider client wired for " + kind);
         }
         return client;
+    }
+
+    @Override
+    public Set<PaymentGatewayKind> cancellableGateways() {
+        return index.entrySet().stream()
+                .filter(entry -> entry.getValue().supportsCancellation())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
     }
 }

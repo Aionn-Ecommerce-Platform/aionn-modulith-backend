@@ -185,6 +185,11 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
     }
 
     @Override
+    public boolean supportsCancellation() {
+        return true;
+    }
+
+    @Override
     public boolean cancel(String transactionNo) {
         if (transactionNo == null || transactionNo.isBlank()) {
             return true;

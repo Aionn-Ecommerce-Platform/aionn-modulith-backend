@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,5 +48,13 @@ class DefaultPaymentProviderRouterTest {
         DefaultPaymentProviderRouter emptyRouter = new DefaultPaymentProviderRouter(List.of());
         emptyRouter.buildIndex();
         assertThrows(PaymentException.class, () -> emptyRouter.route(PaymentGatewayKind.STRIPE));
+    }
+
+    @Test
+    void cancellableGatewaysReturnsOnlyProvidersThatSupportCancellation() {
+        when(stripeClient.supportsCancellation()).thenReturn(true);
+        when(vnpayClient.supportsCancellation()).thenReturn(false);
+
+        assertEquals(Set.of(PaymentGatewayKind.STRIPE), router.cancellableGateways());
     }
 }

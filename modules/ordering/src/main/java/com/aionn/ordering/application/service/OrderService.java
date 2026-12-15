@@ -1190,10 +1190,13 @@ public class OrderService {
                     order.getOrderId(), order.getStatus());
             return order;
         }
-        order.autoCancel("PAYMENT_FAILED", clock.instant());
+        String reasonCode = "PAYMENT_TIMEOUT".equalsIgnoreCase(errorCode)
+                ? "PAYMENT_TIMEOUT"
+                : "PAYMENT_FAILED";
+        order.autoCancel(reasonCode, clock.instant());
         Order persisted = orderPersistencePort.save(order);
         eventPublisher.publish(order.pullEvents());
-        integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), "PAYMENT_FAILED",
+        integrationEventPublisher.publishOrderCancelled(persisted.getOrderId(), reasonCode,
                 reason == null ? errorCode : reason,
                 OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED);
         return persisted;

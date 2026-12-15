@@ -59,6 +59,11 @@ public class ResilientPaymentProviderClient implements PaymentProviderClient {
     }
 
     @Override
+    public boolean supportsCancellation() {
+        return delegate.supportsCancellation();
+    }
+
+    @Override
     public String generateInvoice(String paymentId, String orderId, BigDecimal amount, String currency) {
         return execute("generateInvoice", false,
                 () -> delegate.generateInvoice(paymentId, orderId, amount, currency));

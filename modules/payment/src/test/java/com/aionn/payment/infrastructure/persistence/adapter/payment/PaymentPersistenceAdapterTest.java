@@ -12,7 +12,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Optional;
+
+import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -92,5 +95,28 @@ class PaymentPersistenceAdapterTest {
 
         assertEquals(1, results.size());
         assertEquals(domain, results.get(0));
+    }
+
+    @Test
+    void shouldFindExpirablePendingIdsForCancellableGateways() {
+        Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
+        when(paymentRepository.findExpirablePendingIds(eq(cutoff), eq(List.of("STRIPE")), any()))
+                .thenReturn(List.of("p-1"));
+
+        List<String> results = adapter.findExpirablePendingIds(
+                cutoff, List.of(PaymentGatewayKind.STRIPE), 20);
+
+        assertEquals(List.of("p-1"), results);
+    }
+
+    @Test
+    void shouldUseSentinelWhenNoGatewaySupportsCancellation() {
+        Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
+        when(paymentRepository.findExpirablePendingIds(eq(cutoff), eq(List.of("")), any()))
+                .thenReturn(List.of("p-no-txn"));
+
+        List<String> results = adapter.findExpirablePendingIds(cutoff, List.of(), 10);
+
+        assertEquals(List.of("p-no-txn"), results);
     }
 }

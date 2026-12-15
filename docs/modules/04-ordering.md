@@ -280,7 +280,7 @@ The tables list active cross-module connections in this repository.
 | Payment, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderApprovedIntegrationEvent` | Announce payment approval. |
 | UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderShippedIntegrationEvent` | Announce shipment/order dispatch. |
 | Catalog, Payment, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderCompletedIntegrationEvent` | Announce completed delivery. |
-| Promotion, Shipping, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderCancelledIntegrationEvent` | Announce cancellation and its reason. |
+| Payment, Promotion, Shipping, UCP Commerce API | `OrderingIntegrationEventPublisherPort` | `OrderCancelledIntegrationEvent` | Announce cancellation and its reason; Payment cancels pending attempts. |
 
 ### Background work
 
@@ -293,7 +293,10 @@ The tables list active cross-module connections in this repository.
 
 Order writes and their events use the shared transactional outbox. Placement
 claims are idempotent; retryable cross-module work is stored in
-`ordering_compensation_tasks`.
+`ordering_compensation_tasks`. Auto-cancelled orders and payment-failure
+cancellations publish `OrderCancelledIntegrationEvent`; Payment reconciles and
+cancels pending attempts, while late captures on cancelled orders produce refund
+compensation tasks.
 
 ## Configuration and tests
 
@@ -315,7 +318,7 @@ areas:
 | Area | Representative tests | What is covered |
 |---|---|---|
 | Cart and placement | `CartServiceTest`, `CartTest`, `CartPersistenceAdapterTest`, `OrderServiceTest`, `OrderingCartAdapterTest`, `ResilientCatalogPricingAdapterTest`, `ResilientStockReservationAdapterTest`, `VoucherApplyAdapterTest`, `ShippingFulfillmentAdapterTest` | Cart mutations/vouchers, cart ownership, idempotency and replay, group totals/currency, quote-before-reserve, stock/flash-sale/voucher compensation, cart clearing after placement, saved-address/checkout adapter mapping and carrier/stock failure translation. |
-| Order lifecycle | `OrderServiceTest`, `OrderTest`, `OrderingIntegrationListenersTest`, `OrderingIntegrationListenersBranchTest`, `OrderAutoCancelWorkerTest`, `OrderAutoCancelSchedulerTest`, `OrderIntegrationEventPublisherTest`, `OrderingIntegrationEventPublisherTest` | Payment captured/failed handling, shipment dispatch/delivery/return/cancel handling, all-shipments-delivered completion, carrier-return goods-only refund, COD cancellation without refund, stock commit on ship, auto-cancel races and order event payloads. |
+| Order lifecycle | `OrderServiceTest`, `OrderTest`, `OrderingIntegrationListenersTest`, `OrderingIntegrationListenersBranchTest`, `OrderAutoCancelWorkerTest`, `OrderAutoCancelSchedulerTest`, `OrderIntegrationEventPublisherTest`, `OrderingIntegrationEventPublisherTest` | Payment captured/failed handling, payment-timeout reason mapping, shipment dispatch/delivery/return/cancel handling, all-shipments-delivered completion, carrier-return goods-only refund, COD cancellation without refund, stock commit on ship, auto-cancel races and order event payloads. |
 | Returns and refund workflow | `OrderReturnServiceTest`, `OrderReturnTest`, `OrderReturnPersistenceAdapterTest`, `OrderReturnControllerWebTest`, `AdminOrderReturnControllerWebTest` | Return window/evidence/reason rules, quantity caps, duplicate/foreign item rejection, approval/rejection, receipt-before-refund, restock invocation, refund retry after receipt, idempotent approval and controller validation/error mapping. |
 | Compensation and recovery | `CompensationRetryServiceTest`, `CompensationRetrySchedulerTest`, `JdbcCompensationTaskAdapterTest`, `CompensationDeadLetterMetricsTest`, `SpringCompensationRetryPolicyTest` | Every task type (reservation/voucher/flash-sale release, stock commit, shipment registration, refund), exponential backoff, dead-letter on final attempt, failure persistence and metrics. |
 | Persistence, adapters and policies | `OrderPersistenceAdapterTest`, `JdbcOrderPlacementOperationAdapterTest`, `OrderingOrderQueryAdapterTest`, `OrderingOrderSnapshotAdapterTest`, `OrderingOrderPlacementAdapterTest`, `OrderingCheckoutQuoteAdapterTest`, `OrderSnGeneratorTest`, policy tests | Entity/domain mapping, placement-operation persistence, query/snapshot/return-lookup mapping, UCP/headless placement, shipping quote calculation, order-number generation and configured limits/windows. |

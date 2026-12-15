@@ -1934,6 +1934,23 @@ class OrderServiceTest {
     }
 
     @Test
+    void cancelOnPaymentFailurePreservesPaymentTimeoutReasonCode() {
+        Order order = pendingOrder();
+        when(orderPersistencePort.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(order));
+        when(orderPersistencePort.save(any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order result = orderService.cancelOnPaymentFailure(ORDER_ID, "PAYMENT_TIMEOUT",
+                "Payment was not completed before timeout");
+
+        assertEquals(OrderStatus.CANCELLED, result.getStatus());
+        assertEquals("PAYMENT_TIMEOUT", result.getReasonCode());
+        verify(integrationEventPublisher).publishOrderCancelled(eq(ORDER_ID),
+                eq("PAYMENT_TIMEOUT"), eq("Payment was not completed before timeout"),
+                eq(OrderingIntegrationEventPublisherPort.CancellationKind.AUTO_CANCELLED));
+    }
+
+    @Test
     void rejectByMerchantRejectsOrderOwnedByAnotherMerchant() {
         when(orderPersistencePort.findById(ORDER_ID)).thenReturn(Optional.of(pendingOrder()));
 
