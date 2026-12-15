@@ -132,9 +132,8 @@ Comprehensive project documentation is organized in the [`docs/`](docs/) directo
 
 ### Architecture
 
-- [Modular Monolith Architecture](docs/architecture/modular-monolith.md): Module boundaries, port-based integration, Transactional Outbox, and ShedLock.
-- [UCP Protocol Integration & Flow Guide](docs/architecture/ucp-protocol-flow.md): Deep dive into UCP agentic commerce flows, controllers, ports, and webhook dispatching.
-- [UCP Capability Matrix](docs/architecture/ucp-capability-matrix.md): Status of advertised core capabilities and optional extensions.
+- [Aionn Backend Architecture](docs/architecture/aionn-backend-architecture.md): Module boundaries, runtime flows, data stores, AWS infrastructure, security, and delivery pipeline.
+- [UCP adapter documentation](https://github.com/Aionn-Ecommerce-Platform/aionn-ucp/tree/main/docs/architecture): UCP architecture, protocol flow, and capability matrix live in the adapter repository.
 
 ### Conventions
 
@@ -143,4 +142,8 @@ Comprehensive project documentation is organized in the [`docs/`](docs/) directo
 
 ### Operations
 
-- [Operations & Data Guide](docs/operations/operations-and-data.md): Database schemas, Flyway migrations, outbox dispatching, and deployment operations.
+- [Backend Operations](docs/operations/backend-operations.md): Shared runtime configuration, migrations, durable events, and background work.
+
+### Modules
+
+- [Module documentation index](docs/modules/00-index.md): Responsibilities, flows, data ownership, integrations, configuration and tests for each backend module.

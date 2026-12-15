@@ -13,8 +13,6 @@
 - JPA model, repository, and adapter: `*Entity`, `*Repository`, and `*PersistenceAdapter`.
 - Mapper: `*DtoMapper` at the REST boundary and `*DomainMapper` at the persistence boundary.
 
-Do not use arbitrary abbreviations or legacy use-case identifiers such as `UC8.1` in names, logs, Swagger text, or error messages.
-
 ## 2. Java and dependency injection
 
 - Java 21 is the baseline. Prefer records for immutable DTOs and configuration.
@@ -27,7 +25,7 @@ Do not use arbitrary abbreviations or legacy use-case identifiers such as `UC8.1
 ## 3. REST contracts
 
 - Controllers return `ApiResponse<XxxResponse>` or a collection/page of response objects. They do not serialize domain models or application results directly.
-- Controllers do not construct commands or queries directly when the conversion belongs in a DTO mapper.
+- Use a DTO mapper for non-trivial request-to-command/query conversion. A controller may construct a simple command inline when it only combines a path value with the authenticated principal.
 - Request bodies use `@Valid`; constraints live on request DTOs.
 - Pagination query parameters use:
   - `page`: `@Min(0)`;
@@ -56,15 +54,23 @@ Do not use arbitrary abbreviations or legacy use-case identifiers such as `UC8.1
 ## 6. Time
 
 - Machine timestamps use `Instant`; database columns use `TIMESTAMPTZ`.
-- Obtain the current instant with `clock.instant()`, never `Instant.now()`, `Instant.now(clock)`, or `System.currentTimeMillis()`.
+- Production code obtains the current instant with `clock.instant()`, never `Instant.now()`, `Instant.now(clock)`, or `System.currentTimeMillis()`.
 - Use `LocalDate` only for business calendar dates. Derive it with `clock.instant().atZone(zone).toLocalDate()`.
 - Use `LocalDateTime` only for a genuine zone-less wall-clock value, never for a persisted machine timestamp.
 - Add calendar years or months through a zoned value rather than a fixed number of days.
-- Tests use `Clock.fixed(...)`; production receives `Clock` from configuration.
+- Time-sensitive tests use `Clock.fixed(...)`; production code receives `Clock` from configuration.
 
-## 7. Configuration and secrets
+## 7. Money and financial values
 
-- Module configuration uses immutable, validated `@ConfigurationProperties` with a unique prefix.
+- Use the shared `Money` value object for domain and application calculations. A monetary value always carries an ISO-4217 currency.
+- Use `BigDecimal` at transport and persistence boundaries; never use `float` or `double` for money.
+- Do not add, subtract, compare, or combine amounts with different currencies. Convert through an explicit provider or business rule.
+- Let `Money` apply currency scale and rounding. Convert to provider-specific minor units only in the provider adapter.
+- Apply shipping, discount, refund, and fee rules in the owning domain/application service, not in DTO mappers or controllers.
+
+## 8. Configuration and secrets
+
+- Grouped module settings use type-safe `@ConfigurationProperties` with a unique prefix. Prefer immutable records and validate constrained values at startup. `@Value` is acceptable for isolated infrastructure wiring, but avoid scattering configuration lookups through application logic.
 - Application code does not import properties classes. Values needed by application flows are exposed through an application policy or port.
 - Environment-specific endpoints and secrets come from configuration, never hardcoded values.
 - Shared business thresholds belong in a clearly named domain or application policy constant and are not duplicated across validators and providers.
