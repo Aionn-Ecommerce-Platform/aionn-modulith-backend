@@ -20,7 +20,11 @@ public interface PaymentPersistencePort {
 
     List<Payment> findByOrderId(String orderId);
 
-    List<String> findExpirablePendingIds(Instant cutoff, Collection<PaymentGatewayKind> gateways, int limit);
+    List<ExpirablePayment> findExpirablePending(Instant cutoff, Collection<PaymentGatewayKind> gateways,
+            Instant afterCreatedAt, String afterPaymentId, int limit);
+
+    record ExpirablePayment(String paymentId, Instant createdAt) {
+    }
 
     List<Payment> searchAdmin(String status, String gateway, String search,
             Instant from, Instant to, int page, int size);

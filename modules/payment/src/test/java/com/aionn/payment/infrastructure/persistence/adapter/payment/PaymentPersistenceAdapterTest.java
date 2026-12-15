@@ -2,6 +2,7 @@ package com.aionn.payment.infrastructure.persistence.adapter.payment;
 
 import java.util.List;
 
+import com.aionn.payment.application.port.out.PaymentPersistencePort;
 import com.aionn.payment.domain.model.Payment;
 import com.aionn.payment.infrastructure.persistence.entity.PaymentEntity;
 import com.aionn.payment.infrastructure.persistence.mapper.PaymentDomainMapper;
@@ -98,25 +99,30 @@ class PaymentPersistenceAdapterTest {
     }
 
     @Test
-    void shouldFindExpirablePendingIdsForCancellableGateways() {
+    void shouldFindExpirablePendingForTimeoutGateways() {
         Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
-        when(paymentRepository.findExpirablePendingIds(eq(cutoff), eq(List.of("STRIPE")), any()))
-                .thenReturn(List.of("p-1"));
+        Instant createdAt = Instant.parse("2025-12-31T23:50:00Z");
+        when(paymentRepository.findExpirablePending(
+                eq(cutoff), eq(List.of("STRIPE")), eq(null), eq(null), any()))
+                .thenReturn(List.<Object[]>of(new Object[] {"p-1", createdAt}));
 
-        List<String> results = adapter.findExpirablePendingIds(
-                cutoff, List.of(PaymentGatewayKind.STRIPE), 20);
+        List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(
+                cutoff, List.of(PaymentGatewayKind.STRIPE), null, null, 20);
 
-        assertEquals(List.of("p-1"), results);
+        assertEquals(List.of(new PaymentPersistencePort.ExpirablePayment("p-1", createdAt)), results);
     }
 
     @Test
-    void shouldUseSentinelWhenNoGatewaySupportsCancellation() {
+    void shouldUseSentinelWhenNoGatewaySupportsTimeout() {
         Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
-        when(paymentRepository.findExpirablePendingIds(eq(cutoff), eq(List.of("")), any()))
-                .thenReturn(List.of("p-no-txn"));
+        Instant createdAt = Instant.parse("2025-12-31T23:50:00Z");
+        when(paymentRepository.findExpirablePending(
+                eq(cutoff), eq(List.of("")), eq(null), eq(null), any()))
+                .thenReturn(List.<Object[]>of(new Object[] {"p-no-txn", createdAt}));
 
-        List<String> results = adapter.findExpirablePendingIds(cutoff, List.of(), 10);
+        List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(
+                cutoff, List.of(), null, null, 10);
 
-        assertEquals(List.of("p-no-txn"), results);
+        assertEquals(List.of(new PaymentPersistencePort.ExpirablePayment("p-no-txn", createdAt)), results);
     }
 }

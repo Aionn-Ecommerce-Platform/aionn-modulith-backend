@@ -26,14 +26,20 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, String> 
     List<PaymentEntity> findByOrderId(String orderId);
 
     @Query("""
-            SELECT p.paymentId FROM PaymentEntity p
+            SELECT p.paymentId, p.createdAt FROM PaymentEntity p
              WHERE p.status IN ('INITIATED', 'PROCESSING')
                AND p.createdAt <= :cutoff
                AND (p.transactionNo IS NULL OR p.transactionNo = '' OR p.gateway IN :gateways)
-             ORDER BY p.createdAt ASC
+               AND (:afterCreatedAt IS NULL
+                    OR p.createdAt > :afterCreatedAt
+                    OR (p.createdAt = :afterCreatedAt AND p.paymentId > :afterPaymentId))
+             ORDER BY p.createdAt ASC, p.paymentId ASC
             """)
-    List<String> findExpirablePendingIds(@Param("cutoff") Instant cutoff,
-            @Param("gateways") List<String> gateways, Pageable pageable);
+    List<Object[]> findExpirablePending(@Param("cutoff") Instant cutoff,
+            @Param("gateways") List<String> gateways,
+            @Param("afterCreatedAt") Instant afterCreatedAt,
+            @Param("afterPaymentId") String afterPaymentId,
+            Pageable pageable);
 
     @Query("""
             SELECT p FROM PaymentEntity p
