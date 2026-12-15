@@ -19,12 +19,12 @@ flowchart TB
         DB[(Shipping PostgreSQL)]
     end
 
-    subgraph Ports[Provider ports]
-        GHN[GHN carrier adapter]
+    subgraph External[External dependencies]
+        GHN[GHN carrier]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Shipping contracts and integration events<br/>fulfillment, shipment items, address validation, shipment events]
+        Contracts[Fulfillment, shipment item, address validation and shipment contracts]
     end
 
     App --> DB

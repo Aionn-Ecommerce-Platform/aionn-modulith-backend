@@ -13,17 +13,14 @@ flowchart TB
     UCP[aionn-ucp service / ordering events] --> Filter[UcpInternalTokenFilter / event forwarder]
     Filter --> App[UCP REST controllers and event forwarding]
 
-    subgraph Commerce[Shared commerce contracts]
+    subgraph Shared[Shared contracts]
         Catalog[Catalog / Pricing / Cart contracts]
         Checkout[Checkout quote / order placement / order snapshot contracts]
-    end
-
-    subgraph Identity[Shared identity contracts]
         IdentityContracts[Address / agent credential / role contracts]
     end
 
-    subgraph External[External service]
-        EventUrl[UCP event URL]
+    subgraph External[External dependencies]
+        EventUrl[aionn-ucp event URL]
     end
 
     App --> Catalog

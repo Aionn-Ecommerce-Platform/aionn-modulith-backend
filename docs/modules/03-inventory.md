@@ -19,13 +19,13 @@ flowchart TB
         DB[(Inventory PostgreSQL)]
     end
 
-    subgraph Ports[Provider ports]
-        Shipping[Shipping warehouse address validation]
-        CatalogOrdering[Catalog / Ordering query ports]
+    subgraph External[External dependencies]
+        Shipping[Shipping module]
+        CatalogOrdering[Catalog / Ordering modules]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Inventory ports and integration events<br/>reservation, restock, availability, warehouse, stock events]
+        Contracts[Reservation, restock, availability, warehouse and stock contracts]
     end
 
     App --> DB

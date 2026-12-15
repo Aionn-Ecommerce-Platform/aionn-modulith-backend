@@ -18,14 +18,14 @@ flowchart TB
         DB[(Payment PostgreSQL)]
     end
 
-    subgraph Ports[Provider ports]
+    subgraph External[External dependencies]
         Stripe[Stripe]
         Vnpay[VNPay]
         StripeConnect[Stripe Connect]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Payment contract and integration events<br/>payment initiation, order/settlement events, merchants/commission]
+        Contracts[Payment initiation, order/settlement and merchant commission contracts]
     end
 
     App --> DB

@@ -18,16 +18,16 @@ flowchart TB
         DB[(Ordering PostgreSQL)]
     end
 
-    subgraph Ports[Provider ports]
-        Catalog[Catalog ports]
-        Inventory[Inventory ports]
-        Promotion[Promotion ports]
-        Payment[Payment refund port]
-        Shipping[Shipping fulfillment ports]
+    subgraph External[External dependencies]
+        Catalog[Catalog module]
+        Inventory[Inventory module]
+        Promotion[Promotion module]
+        Payment[Payment module]
+        Shipping[Shipping module]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Ordering ports and integration events<br/>cart, checkout, order, return, order lifecycle]
+        Contracts[Cart, checkout, order, return and order lifecycle contracts]
     end
 
     App --> DB

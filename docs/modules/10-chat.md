@@ -19,13 +19,13 @@ flowchart TB
         Presence[(Redis presence store)]
     end
 
-    subgraph Ports[Provider ports]
-        CatalogIdentity[Catalog / Identity ports]
-        Cloudinary[Cloudinary media-signature port]
+    subgraph External[External dependencies]
+        CatalogIdentity[Catalog / Identity modules]
+        Cloudinary[Cloudinary media]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Chat contract and integration events<br/>merchant stats, message notifications]
+        Contracts[Merchant stats and message notification contracts]
     end
 
     App --> DB

@@ -19,13 +19,13 @@ flowchart TB
         DB[(Promotion PostgreSQL)]
     end
 
-    subgraph Ports[Provider ports]
-        Catalog[Catalog query ports]
-        Cloudinary[Cloudinary media-signature port]
+    subgraph External[External dependencies]
+        Catalog[Catalog module]
+        Cloudinary[Cloudinary media]
     end
 
     subgraph Shared[Shared contracts]
-        Contracts[Promotion contracts and integration events<br/>voucher, flash-sale, follower notifications]
+        Contracts[Voucher, flash-sale and follower notification contracts]
     end
 
     App --> DB
