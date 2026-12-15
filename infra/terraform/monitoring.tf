@@ -59,6 +59,15 @@ resource "aws_s3_object" "monitoring_datasource" {
   tags                   = local.common_tags
 }
 
+resource "aws_s3_object" "monitoring_cloudwatch_datasource" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/grafana/provisioning/datasources/cloudwatch.yml"
+  content                = file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/cloudwatch.yml")
+  content_type           = "text/yaml; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
 resource "aws_s3_object" "monitoring_dashboard_provider" {
   bucket                 = aws_s3_bucket.config.id
   key                    = "monitoring/grafana/provisioning/dashboards/dashboards.yml"

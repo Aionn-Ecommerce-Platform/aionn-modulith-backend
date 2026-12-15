@@ -129,8 +129,9 @@ resource "aws_instance" "application" {
   user_data_replace_on_change = true
 
   metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
   }
 
   root_block_device {
@@ -154,6 +155,7 @@ resource "aws_instance" "application" {
       local.monitoring_prometheus_config,
       file("${path.module}/../../deploy/monitoring/alerts.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml"),
+      file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/cloudwatch.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/alerting/alerting.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json"),
@@ -169,6 +171,7 @@ resource "aws_instance" "application" {
     aws_s3_object.monitoring_prometheus,
     aws_s3_object.monitoring_alerts,
     aws_s3_object.monitoring_datasource,
+    aws_s3_object.monitoring_cloudwatch_datasource,
     aws_s3_object.monitoring_dashboard_provider,
     aws_s3_object.monitoring_alerting,
     aws_s3_object.monitoring_dashboard,

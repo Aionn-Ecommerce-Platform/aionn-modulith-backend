@@ -92,6 +92,8 @@ aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/alerts.yml" \
   /opt/aionn/monitoring/alerts.yml --region "${aws_region}"
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/datasources/prometheus.yml" \
   /opt/aionn/monitoring/grafana/provisioning/datasources/prometheus.yml --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/datasources/cloudwatch.yml" \
+  /opt/aionn/monitoring/grafana/provisioning/datasources/cloudwatch.yml --region "${aws_region}"
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/dashboards/dashboards.yml" \
   /opt/aionn/monitoring/grafana/provisioning/dashboards/dashboards.yml --region "${aws_region}"
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/alerting/alerting.yml" \
@@ -165,6 +167,7 @@ docker run -d \
   -e GF_SMTP_FROM_NAME='Aionn Monitoring' \
   -e GF_SMTP_STARTTLS_POLICY="$${SMTP_STARTTLS_POLICY}" \
   -e GRAFANA_ALERT_EMAIL='${monitoring_alert_email}' \
+  -e AWS_REGION='${aws_region}' \
   -v /opt/aionn/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro \
   -v /opt/aionn/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro \
   -v aionn-grafana-data:/var/lib/grafana \
