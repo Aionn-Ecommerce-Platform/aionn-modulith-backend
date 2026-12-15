@@ -98,6 +98,8 @@ aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/a
   /opt/aionn/monitoring/grafana/provisioning/alerting/alerting.yml --region "${aws_region}"
 aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/dashboards/aionn-backend.json" \
   /opt/aionn/monitoring/grafana/dashboards/aionn-backend.json --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/dashboards/aionn-ucp.json" \
+  /opt/aionn/monitoring/grafana/dashboards/aionn-ucp.json --region "${aws_region}"
 chmod 644 /opt/aionn/monitoring/prometheus.yml /opt/aionn/monitoring/alerts.yml
 chmod -R a+rX /opt/aionn/monitoring/grafana
 

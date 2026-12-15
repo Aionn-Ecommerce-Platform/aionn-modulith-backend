@@ -97,3 +97,51 @@ groups:
         annotations:
           summary: Payment provider failures are above 20%
           description: Check Stripe/VNPay connectivity and the payment provider circuit breakers.
+
+      - alert: UcpDown
+        expr: up{job="aionn-ucp"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: UCP adapter is down or unscrapable
+          description: Prometheus cannot scrape the UCP adapter for more than 2 minutes.
+
+      - alert: UcpHigh5xxRate
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="aionn-ucp",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{job="aionn-ucp"}[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: UCP HTTP 5xx rate is above 5%
+          description: UCP 5xx responses have exceeded 5% for 5 minutes.
+
+      - alert: UcpP95LatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(ucp_requests_duration_seconds_bucket{job="aionn-ucp"}[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: UCP p95 latency is above 1s
+          description: UCP request p95 latency has been above one second for 10 minutes.
+
+      - alert: UcpWebhookFailureRate
+        expr: |
+          sum(rate(ucp_webhooks_total{job="aionn-ucp",success="false"}[5m]))
+          /
+          clamp_min(sum(rate(ucp_webhooks_total{job="aionn-ucp"}[5m])), 0.001)
+          > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: UCP webhook delivery failures are above 20%
+          description: Check platform webhook endpoints, signatures, and outbound network access.

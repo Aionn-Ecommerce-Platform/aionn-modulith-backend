@@ -9,7 +9,7 @@ resource "random_password" "grafana_admin" {
 }
 
 locals {
-  monitoring_prometheus_config = replace(
+  monitoring_prometheus_base = replace(
     replace(
       file("${path.module}/../../deploy/monitoring/prometheus.yml"),
       "backend:8080",
@@ -18,6 +18,18 @@ locals {
     "\"change-me\"",
     jsonencode(local.metrics_scrape_token)
   )
+  monitoring_prometheus_config = join("", [
+    local.monitoring_prometheus_base,
+    "\n  - job_name: aionn-ucp\n",
+    "    metrics_path: /actuator/prometheus\n",
+    "    static_configs:\n",
+    "      - targets: [\"${aws_instance.ucp.private_ip}:8081\"]\n",
+    "    http_headers:\n",
+    "      X-Metrics-Token:\n",
+    "        values: [",
+    jsonencode(local.metrics_scrape_token),
+    "]\n"
+  ])
 }
 
 resource "aws_s3_object" "monitoring_prometheus" {
@@ -69,6 +81,15 @@ resource "aws_s3_object" "monitoring_dashboard" {
   bucket                 = aws_s3_bucket.config.id
   key                    = "monitoring/grafana/dashboards/aionn-backend.json"
   content                = file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json")
+  content_type           = "application/json; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
+resource "aws_s3_object" "monitoring_dashboard_ucp" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/grafana/dashboards/aionn-ucp.json"
+  content                = file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-ucp.json")
   content_type           = "application/json; charset=utf-8"
   server_side_encryption = "AES256"
   tags                   = local.common_tags

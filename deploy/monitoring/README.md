@@ -2,10 +2,12 @@
 
 Prometheus + Grafana for the backend (and optionally UCP).
 
-The same dashboard, alert definitions and Grafana alerting provisioning are
-uploaded to the private config S3 bucket by `infra/terraform`, and the backend
-EC2 user-data copies them into `/opt/aionn/monitoring` before starting the
-containers. Production serves Grafana through the ALB at
+The same dashboards (`aionn-backend` and `aionn-ucp`), alert definitions and
+Grafana alerting provisioning are uploaded to the private config S3 bucket by
+`infra/terraform`, and the backend EC2 user-data copies them into
+`/opt/aionn/monitoring` before starting the containers. Prometheus scrapes the
+UCP adapter privately over the VPC using the shared metrics token and exposes
+UCP protocol, latency, webhook and JVM panels. Production serves Grafana through the ALB at
 `var.monitoring_root_url` (default `https://api.tuantranpro.id.vn/grafana/`).
 Grafana SMTP uses the `NOTIFICATION_SMTP_*` credentials from the runtime
 secret, and alerts are routed to `var.monitoring_alert_email`. Terraform
