@@ -58,19 +58,22 @@ public class ReturnPickupService {
                     "Return has no destination warehouse");
         }
 
-        List<Shipment> existing = shipmentPersistencePort.findByReturnId(returnId).stream()
-                .filter(shipment -> shipment.getStatus() != ShipmentStatus.CANCELLED)
-                .toList();
-        if (!existing.isEmpty()) {
-            return existing.getFirst();
-        }
-
         Shipment outbound = shipmentPersistencePort.findByOrderId(ret.orderId()).stream()
                 .filter(shipment -> shipment.getType() == ShipmentType.OUTBOUND)
                 .filter(shipment -> shipment.getStatus() != ShipmentStatus.CANCELLED)
                 .min(Comparator.comparing(Shipment::getCreatedAt))
                 .orElseThrow(() -> new ShippingException(ShippingErrorCode.SHIPMENT_NOT_FOUND,
                         "Order has no outbound shipment to derive the pickup address from"));
+        // Lock the outbound shipment to serialise concurrent approval/retry threads
+        // for the same return, then re-check for an existing pickup.
+        shipmentPersistencePort.findByIdForUpdate(outbound.getShipmentId());
+
+        List<Shipment> existing = shipmentPersistencePort.findByReturnId(returnId).stream()
+                .filter(shipment -> shipment.getStatus() != ShipmentStatus.CANCELLED)
+                .toList();
+        if (!existing.isEmpty()) {
+            return existing.getFirst();
+        }
 
         WarehousePickupQueryPort.PickupAddress warehouse = warehousePickupQueryPort
                 .findPickupAddress(ret.returnWarehouseId())

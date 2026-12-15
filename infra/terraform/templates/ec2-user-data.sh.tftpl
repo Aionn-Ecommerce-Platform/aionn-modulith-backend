@@ -85,11 +85,16 @@ install -d -m 755 /opt/aionn/monitoring
 install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/datasources
 install -d -m 755 /opt/aionn/monitoring/grafana/provisioning/dashboards
 install -d -m 755 /opt/aionn/monitoring/grafana/dashboards
-echo '${monitoring_prometheus_config}' | base64 -d > /opt/aionn/monitoring/prometheus.yml
-echo '${monitoring_alerts}' | base64 -d > /opt/aionn/monitoring/alerts.yml
-echo '${monitoring_datasource}' | base64 -d > /opt/aionn/monitoring/grafana/provisioning/datasources/prometheus.yml
-echo '${monitoring_dashboard_provider}' | base64 -d > /opt/aionn/monitoring/grafana/provisioning/dashboards/dashboards.yml
-echo '${monitoring_dashboard}' | base64 -d > /opt/aionn/monitoring/grafana/dashboards/aionn-backend.json
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/prometheus.yml" \
+  /opt/aionn/monitoring/prometheus.yml --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/alerts.yml" \
+  /opt/aionn/monitoring/alerts.yml --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/datasources/prometheus.yml" \
+  /opt/aionn/monitoring/grafana/provisioning/datasources/prometheus.yml --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/provisioning/dashboards/dashboards.yml" \
+  /opt/aionn/monitoring/grafana/provisioning/dashboards/dashboards.yml --region "${aws_region}"
+aws s3 cp "s3://${monitoring_bucket}/${monitoring_prefix}/grafana/dashboards/aionn-backend.json" \
+  /opt/aionn/monitoring/grafana/dashboards/aionn-backend.json --region "${aws_region}"
 chmod 644 /opt/aionn/monitoring/prometheus.yml /opt/aionn/monitoring/alerts.yml
 chmod -R a+rX /opt/aionn/monitoring/grafana
 
@@ -98,12 +103,8 @@ RUNTIME_SECRET_JSON="$(aws secretsmanager get-secret-value \
   --secret-id "${runtime_secret}" \
   --query SecretString \
   --output text)"
-METRICS_TOKEN="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.METRICS_SCRAPE_TOKEN // empty')"
 GRAFANA_ADMIN_PASSWORD="$(printf '%s' "$${RUNTIME_SECRET_JSON}" | jq -r '.GRAFANA_ADMIN_PASSWORD // empty')"
 unset RUNTIME_SECRET_JSON
-if [ -n "$${METRICS_TOKEN}" ]; then
-  sed -i "s/change-me/$${METRICS_TOKEN}/g" /opt/aionn/monitoring/prometheus.yml
-fi
 
 docker network create aionn-monitoring 2>/dev/null || true
 for image in prom/prometheus:v3.5.0 grafana/grafana:12.2.0; do

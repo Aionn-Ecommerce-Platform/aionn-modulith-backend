@@ -22,8 +22,16 @@ public class PaymentTimeoutWorker {
             String gateway = payment.getGateway().name().toLowerCase();
             boolean expired = payment.getStatus() == PaymentStatus.FAILED
                     && "PAYMENT_TIMEOUT".equals(payment.getErrorCode());
-            String outcome = expired ? "expired"
-                    : payment.getStatus() == PaymentStatus.PAID ? "paid" : "pending";
+            String outcome;
+            if (expired) {
+                outcome = "expired";
+            } else if (payment.getStatus() == PaymentStatus.PAID) {
+                outcome = "paid";
+            } else if (payment.getStatus() == PaymentStatus.FAILED) {
+                outcome = "failed";
+            } else {
+                outcome = "pending";
+            }
             metrics.timeoutOutcome(gateway, outcome);
             if (expired) {
                 log.info("Timed out pending payment {}", paymentId);

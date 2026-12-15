@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 class MicrometerPaymentMetricsAdapterTest {
@@ -16,6 +17,13 @@ class MicrometerPaymentMetricsAdapterTest {
     void setUp() {
         registry = new SimpleMeterRegistry();
         adapter = new MicrometerPaymentMetricsAdapter(registry);
+    }
+
+    @Test
+    void registersZeroBaselineForTimeoutErrors() {
+        assertThat(registry.get("payment.timeout.outcome")
+                .tags("gateway", "unknown", "outcome", "error")
+                .counter().count()).isZero();
     }
 
     @Test

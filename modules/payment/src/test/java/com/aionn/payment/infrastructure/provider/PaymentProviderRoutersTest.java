@@ -1,6 +1,7 @@
 package com.aionn.payment.infrastructure.provider;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 
 import com.aionn.payment.application.port.out.PaymentProviderClient;
 import com.aionn.payment.application.port.out.observability.PaymentMetricsPort;
@@ -191,6 +192,20 @@ class PaymentProviderRoutersTest {
 
         assertTrue(cancelled);
         verify(metrics).providerOutcome("stripe", "cancel", "success");
+    }
+
+    @Test
+    void resilientClientShouldDelegateTimeoutCapabilities() {
+        CircuitBreakerRegistry cbRegistry = CircuitBreakerRegistry.ofDefaults();
+        RetryRegistry retryRegistry = RetryRegistry.ofDefaults();
+        ResilientPaymentProviderClient resilient = new ResilientPaymentProviderClient(
+                stripeClient, retryRegistry, cbRegistry, metrics);
+        Duration window = Duration.ofMinutes(20);
+        when(stripeClient.supportsTimeout()).thenReturn(true);
+        when(stripeClient.localExpiryWindow()).thenReturn(window);
+
+        assertTrue(resilient.supportsTimeout());
+        assertEquals(window, resilient.localExpiryWindow());
     }
 
     @Test

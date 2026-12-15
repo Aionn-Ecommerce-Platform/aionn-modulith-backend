@@ -57,6 +57,18 @@ class PaymentTimeoutWorkerTest {
     }
 
     @Test
+    void expireOneReportsTerminalProviderFailureAsFailed() {
+        Payment payment = mock(Payment.class);
+        when(payment.getGateway()).thenReturn(PaymentGatewayKind.STRIPE);
+        when(payment.getStatus()).thenReturn(PaymentStatus.FAILED);
+        when(payment.getErrorCode()).thenReturn("STRIPE_PAYMENT_FAILED");
+        when(paymentService.expirePendingPayment("p-4")).thenReturn(payment);
+
+        assertThat(worker.expireOne("p-4")).isFalse();
+        verify(metrics).timeoutOutcome("stripe", "failed");
+    }
+
+    @Test
     void expireOneRecordsErrorMetricAndPropagates() {
         doThrow(new RuntimeException("provider down"))
                 .when(paymentService).expirePendingPayment("p-3");

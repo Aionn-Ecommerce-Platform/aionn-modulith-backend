@@ -8,14 +8,61 @@ resource "random_password" "grafana_admin" {
   special = false
 }
 
-resource "aws_security_group_rule" "application_monitoring_from_alb" {
-  type                     = "ingress"
-  description              = "Grafana from the application load balancer"
-  from_port                = 3001
-  to_port                  = 3001
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.application.id
-  source_security_group_id = aws_security_group.alb.id
+locals {
+  monitoring_prometheus_config = replace(
+    replace(
+      file("${path.module}/../../deploy/monitoring/prometheus.yml"),
+      "backend:8080",
+      "host.docker.internal:8080"
+    ),
+    "\"change-me\"",
+    jsonencode(local.metrics_scrape_token)
+  )
+}
+
+resource "aws_s3_object" "monitoring_prometheus" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/prometheus.yml"
+  content                = local.monitoring_prometheus_config
+  content_type           = "text/yaml; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
+resource "aws_s3_object" "monitoring_alerts" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/alerts.yml"
+  content                = file("${path.module}/../../deploy/monitoring/alerts.yml")
+  content_type           = "text/yaml; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
+resource "aws_s3_object" "monitoring_datasource" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/grafana/provisioning/datasources/prometheus.yml"
+  content                = file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml")
+  content_type           = "text/yaml; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
+resource "aws_s3_object" "monitoring_dashboard_provider" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/grafana/provisioning/dashboards/dashboards.yml"
+  content                = file("${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml")
+  content_type           = "text/yaml; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
+}
+
+resource "aws_s3_object" "monitoring_dashboard" {
+  bucket                 = aws_s3_bucket.config.id
+  key                    = "monitoring/grafana/dashboards/aionn-backend.json"
+  content                = file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json")
+  content_type           = "application/json; charset=utf-8"
+  server_side_encryption = "AES256"
+  tags                   = local.common_tags
 }
 
 resource "aws_lb_target_group" "monitoring" {

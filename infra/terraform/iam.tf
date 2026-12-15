@@ -43,6 +43,12 @@ data "aws_iam_policy_document" "application" {
     ]
     resources = ["${aws_cloudwatch_log_group.application.arn}:*"]
   }
+
+  statement {
+    sid       = "ReadMonitoringConfig"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.config.arn}/monitoring/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "application" {

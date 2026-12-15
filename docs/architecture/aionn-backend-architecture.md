@@ -518,8 +518,9 @@ index `1`.
   timeout outcomes, provider failures, and outbox/compensation dead letters.
   Terraform starts both containers on the backend EC2 instance in production
   and exposes Grafana through the ALB at `/grafana/`; the dashboard and alert
-  definitions remain in the repository and are embedded by user-data.
-  The outbox and compensation tables expose retry state for operators.
+  definitions remain in the repository and are published to the private config
+  bucket for user-data to copy at boot. The outbox and compensation tables
+  expose retry state for operators.
 
 ## 11. Security
 

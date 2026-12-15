@@ -134,7 +134,7 @@ class OrderServiceTest {
         }).when(compensationTaskPort).markCompleted(anyString());
         OrderCancellationOrchestrator cancellationOrchestrator = new OrderCancellationOrchestrator(
                 stockReservationGateway, flashSaleQueryPort, voucherGateway,
-                paymentGateway, shippingGateway, compensationTaskPort);
+                paymentGateway, shippingGateway, compensationTaskPort, orderPersistencePort);
         orderService = new OrderService(
                 cartPersistencePort, orderPersistencePort, eventPublisher,
                 stockReservationGateway, paymentGateway, shippingGateway,

@@ -2,12 +2,14 @@ package com.aionn.ordering.application.service;
 
 import com.aionn.contracts.port.promotion.FlashSaleQueryPort;
 import com.aionn.ordering.application.port.out.CompensationTaskPort;
+import com.aionn.ordering.application.port.out.OrderPersistencePort;
 import com.aionn.ordering.application.port.out.PaymentGateway;
 import com.aionn.ordering.application.port.out.ShippingGateway;
 import com.aionn.ordering.application.port.out.StockReservationGateway;
 import com.aionn.ordering.application.port.out.VoucherGateway;
 import com.aionn.ordering.domain.model.Order;
 import com.aionn.ordering.domain.model.OrderItem;
+import com.aionn.ordering.domain.valueobject.OrderStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -22,8 +24,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -41,13 +45,15 @@ class OrderCancellationOrchestratorTest {
     private PaymentGateway paymentGateway;
     @Mock
     private ShippingGateway shippingGateway;
+    @Mock
+    private OrderPersistencePort orderPersistencePort;
 
     private final FakeTaskPort taskPort = new FakeTaskPort();
 
     private OrderCancellationOrchestrator orchestrator() {
         return new OrderCancellationOrchestrator(
                 stockReservationGateway, flashSaleQueryPort, voucherGateway,
-                paymentGateway, shippingGateway, taskPort);
+                paymentGateway, shippingGateway, taskPort, orderPersistencePort);
     }
 
     @Test
@@ -103,6 +109,45 @@ class OrderCancellationOrchestratorTest {
         verify(paymentGateway).cancelPendingForOrder(
                 "group-1", "ORDER_CANCELLED", "Changed mind");
         verify(shippingGateway).cancelOpenShipments("order-child", "Changed mind");
+    }
+
+    @Test
+    void keepsGroupPaymentPendingWhileASiblingOrderCanStillBePaid() {
+        Order order = mock(Order.class);
+        Order sibling = mock(Order.class);
+        when(order.getOrderId()).thenReturn("order-child");
+        when(order.getParentOrderId()).thenReturn("group-1");
+        when(order.getUserId()).thenReturn("user-1");
+        when(order.items()).thenReturn(List.of());
+        when(sibling.getStatus()).thenReturn(OrderStatus.PENDING);
+        when(orderPersistencePort.findByParentOrderId("group-1")).thenReturn(List.of(sibling));
+
+        List<CompensationTaskPort.Task> tasks = orchestrator().scheduleCancellation(
+                order, "USER_CANCELLED", "Changed mind", "order-cancelled", true);
+        orchestrator().executeScheduledCancellation(tasks);
+
+        verify(paymentGateway, never()).cancelPendingForOrder(anyString(), anyString(), anyString());
+        assertThat(taskPort.completed).contains("payment-cancel:order-child");
+    }
+
+    @Test
+    void cancelsGroupPaymentOnceEverySiblingIsTerminal() {
+        Order order = mock(Order.class);
+        Order cancelledSibling = mock(Order.class);
+        when(order.getOrderId()).thenReturn("order-child");
+        when(order.getParentOrderId()).thenReturn("group-1");
+        when(order.getUserId()).thenReturn("user-1");
+        when(order.items()).thenReturn(List.of());
+        when(cancelledSibling.getStatus()).thenReturn(OrderStatus.CANCELLED);
+        when(orderPersistencePort.findByParentOrderId("group-1"))
+                .thenReturn(List.of(cancelledSibling));
+
+        List<CompensationTaskPort.Task> tasks = orchestrator().scheduleCancellation(
+                order, "USER_CANCELLED", "Changed mind", "order-cancelled", true);
+        orchestrator().executeScheduledCancellation(tasks);
+
+        verify(paymentGateway).cancelPendingForOrder(
+                "group-1", "ORDER_CANCELLED", "Changed mind");
     }
 
     @Test

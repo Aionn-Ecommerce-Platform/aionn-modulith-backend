@@ -2,11 +2,13 @@
 
 Prometheus + Grafana for the backend (and optionally UCP).
 
-The same dashboard and alert definitions are embedded into the backend EC2
-user-data by `infra/terraform`; production serves Grafana through the ALB at
-`var.monitoring_root_url` (default `https://api.tuantranpro.id.vn/grafana/`).
-Terraform outputs `monitoring_url` and the initial `grafana_admin_password`.
-Apply the Terraform change once to install or update the monitoring containers.
+The same dashboard and alert definitions are uploaded to the private config S3
+bucket by `infra/terraform`, and the backend EC2 user-data copies them into
+`/opt/aionn/monitoring` before starting the containers. Production serves
+Grafana through the ALB at `var.monitoring_root_url` (default
+`https://api.tuantranpro.id.vn/grafana/`). Terraform outputs `monitoring_url`
+and the initial `grafana_admin_password`. Apply the Terraform change once to
+install or update the monitoring containers.
 
 ## Backend requirements
 

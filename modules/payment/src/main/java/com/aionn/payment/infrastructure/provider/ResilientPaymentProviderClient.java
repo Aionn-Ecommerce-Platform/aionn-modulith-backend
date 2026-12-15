@@ -10,6 +10,7 @@ import io.github.resilience4j.retry.RetryRegistry;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -61,6 +62,16 @@ public class ResilientPaymentProviderClient implements PaymentProviderClient {
     @Override
     public boolean supportsCancellation() {
         return delegate.supportsCancellation();
+    }
+
+    @Override
+    public boolean supportsTimeout() {
+        return delegate.supportsTimeout();
+    }
+
+    @Override
+    public Duration localExpiryWindow() {
+        return delegate.localExpiryWindow();
     }
 
     @Override

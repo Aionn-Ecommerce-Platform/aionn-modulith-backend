@@ -2,12 +2,14 @@ package com.aionn.ordering.application.service;
 
 import com.aionn.contracts.port.promotion.FlashSaleQueryPort;
 import com.aionn.ordering.application.port.out.CompensationTaskPort;
+import com.aionn.ordering.application.port.out.OrderPersistencePort;
 import com.aionn.ordering.application.port.out.PaymentGateway;
 import com.aionn.ordering.application.port.out.ShippingGateway;
 import com.aionn.ordering.application.port.out.StockReservationGateway;
 import com.aionn.ordering.application.port.out.VoucherGateway;
 import com.aionn.ordering.domain.model.Order;
 import com.aionn.ordering.domain.model.OrderItem;
+import com.aionn.ordering.domain.valueobject.OrderStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class OrderCancellationOrchestrator {
     private final PaymentGateway paymentGateway;
     private final ShippingGateway shippingGateway;
     private final CompensationTaskPort compensationTaskPort;
+    private final OrderPersistencePort orderPersistencePort;
 
     public List<CompensationTaskPort.Task> scheduleCancellation(Order order, String reasonCode,
             String reason, String stockReleaseReason, boolean releaseStock) {
@@ -67,8 +70,10 @@ public class OrderCancellationOrchestrator {
         String paymentOrderId = order.getParentOrderId() != null
                 ? order.getParentOrderId()
                 : orderId;
+        // Each sub-order owns its cancellation task so a sibling cancelled later
+        // still gets a chance to cancel the shared group payment.
         tasks.add(new CompensationTaskPort.Task(
-                "payment-cancel:" + paymentOrderId,
+                "payment-cancel:" + orderId,
                 CompensationTaskPort.Type.PAYMENT_CANCEL,
                 paymentOrderId, order.getUserId(), orderId, reason, 0));
         tasks.add(new CompensationTaskPort.Task(
@@ -116,11 +121,28 @@ public class OrderCancellationOrchestrator {
             case FLASH_SALE_RELEASE -> flashSaleQueryPort.release(task.resourceId());
             case RESERVATION_RELEASE -> stockReservationGateway.release(task.resourceId(), task.reason());
             case VOUCHER_RELEASE -> voucherGateway.release(task.userId(), task.orderId(), task.reason());
-            case PAYMENT_CANCEL -> paymentGateway.cancelPendingForOrder(
-                    task.resourceId(), "ORDER_CANCELLED", task.reason());
+            case PAYMENT_CANCEL -> {
+                if (!groupPaymentStillNeeded(task)) {
+                    paymentGateway.cancelPendingForOrder(
+                            task.resourceId(), "ORDER_CANCELLED", task.reason());
+                }
+            }
             case SHIPMENT_CANCEL -> shippingGateway.cancelOpenShipments(task.orderId(), task.reason());
             default -> throw new IllegalStateException(
                     "Unsupported cancellation task type: " + task.type());
         }
+    }
+
+    private boolean groupPaymentStillNeeded(CompensationTaskPort.Task task) {
+        if (task.orderId() == null || task.resourceId() == null
+                || task.orderId().equals(task.resourceId())) {
+            return false;
+        }
+        List<Order> group = orderPersistencePort.findByParentOrderId(task.resourceId());
+        if (group == null || group.isEmpty()) {
+            return false;
+        }
+        return group.stream().anyMatch(order -> order.getStatus() != OrderStatus.CANCELLED
+                && order.getStatus() != OrderStatus.REJECTED);
     }
 }

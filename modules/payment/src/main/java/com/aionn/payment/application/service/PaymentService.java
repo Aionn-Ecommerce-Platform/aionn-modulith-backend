@@ -285,8 +285,17 @@ public class PaymentService {
         if (current.getStatus() == PaymentStatus.PAID || current.getStatus().isTerminal()) {
             return current;
         }
-        boolean stopped = providerRouter.route(current.getGateway())
-                .cancel(current.getTransactionNo());
+        PaymentProviderClient provider = providerRouter.route(current.getGateway());
+        if (provider.supportsCancellation()
+                && (current.getTransactionNo() == null || current.getTransactionNo().isBlank())) {
+            // The provider authorization is still in flight and has no provider
+            // reference we can cancel yet. Failing the row now would let a later
+            // capture succeed without reaching the order refund path, so keep the
+            // compensation task pending and retry once the reference is stored.
+            throw new PaymentException(PaymentErrorCode.PAYMENT_GATEWAY_ERROR,
+                    "Payment initiation is still in flight; retry cancellation");
+        }
+        boolean stopped = provider.cancel(current.getTransactionNo());
         if (!stopped) {
             // The provider may still capture (already succeeded or not cancellable).
             // Leave the payment pending and let reconciliation/webhooks decide.

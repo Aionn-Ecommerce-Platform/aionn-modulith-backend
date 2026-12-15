@@ -147,27 +147,20 @@ resource "aws_instance" "application" {
     log_group           = aws_cloudwatch_log_group.application.name
     environment_lines   = join("\n", [for name, value in local.runtime_environment : "${name}=${value}"])
     monitoring_root_url = var.monitoring_root_url
-    monitoring_prometheus_config = base64encode(replace(
-      file("${path.module}/../../deploy/monitoring/prometheus.yml"),
-      "backend:8080", "host.docker.internal:8080"
-    ))
-    monitoring_alerts = filebase64("${path.module}/../../deploy/monitoring/alerts.yml")
-    monitoring_datasource = filebase64(
-      "${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml"
-    )
-    monitoring_dashboard_provider = filebase64(
-      "${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml"
-    )
-    monitoring_dashboard = filebase64(
-      "${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json"
-    )
+    monitoring_bucket   = aws_s3_bucket.config.bucket
+    monitoring_prefix   = "monitoring"
   })
 
   depends_on = [
     aws_ecr_repository.backend,
     aws_iam_role_policy.application,
     aws_ssm_parameter.backend_image,
-    aws_secretsmanager_secret_version.runtime
+    aws_secretsmanager_secret_version.runtime,
+    aws_s3_object.monitoring_prometheus,
+    aws_s3_object.monitoring_alerts,
+    aws_s3_object.monitoring_datasource,
+    aws_s3_object.monitoring_dashboard_provider,
+    aws_s3_object.monitoring_dashboard
   ]
 
   tags = { Name = "${local.name}-backend" }

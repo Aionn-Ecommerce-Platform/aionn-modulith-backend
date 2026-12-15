@@ -793,6 +793,27 @@ class PaymentServiceTest {
         }
 
         @Test
+        void cancelPendingForOrderRetriesWhileStripeInitiationIsStillInFlight() {
+                Payment payment = Payment.initiate("p-in-flight", "o-in-flight", "u1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-in-flight", fixedInstant);
+                when(paymentPersistencePort.findByOrderId("o-in-flight")).thenReturn(List.of(payment));
+                when(paymentPersistencePort.findById("p-in-flight")).thenReturn(Optional.of(payment));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.supportsCancellation()).thenReturn(true);
+
+                assertThatThrownBy(() -> service.cancelPendingForOrder(
+                                "o-in-flight", "ORDER_CANCELLED", "Changed mind"))
+                                .isInstanceOf(PaymentException.class)
+                                .hasMessageContaining("still in flight");
+
+                assertThat(payment.getStatus()).isEqualTo(PaymentStatus.INITIATED);
+                verify(providerClient, never()).cancel(any());
+                verify(integrationEventPublisher, never()).publishPaymentFailed(
+                                any(), any(), any(), any());
+        }
+
+        @Test
         void cancelPendingForOrderSkipsPaidPayment() {
                 Payment payment = Payment.initiate("p-paid", "o-paid", "u1", null,
                                 Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
