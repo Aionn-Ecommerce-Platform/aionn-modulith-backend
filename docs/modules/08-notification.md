@@ -41,10 +41,13 @@ notification to a `ChannelSender`:
 
 | Channel | Sender wiring |
 |---|---|
-| `EMAIL` | `SmtpEmailSender` when `notification.email.provider=smtp`; otherwise `LoggingEmailSender`. |
-| `SMS` | `TwilioSmsSender` when `notification.sms.provider=twilio`; otherwise `LoggingSmsSender`. Twilio requires account SID, auth token and from number. |
-| `PUSH` | `LoggingPushSender`; device-token registration and VAPID public key endpoints exist, while push transport is logging-only. |
+| `EMAIL` | `SmtpEmailSender` when `notification.email.provider=smtp`; `LoggingEmailSender` when `logging`. Other provider values register no EMAIL sender. |
+| `SMS` | `TwilioSmsSender` when `notification.sms.provider=twilio`; `LoggingSmsSender` when `logging`. Twilio requires account SID, auth token and from number. Other provider values register no SMS sender. |
+| `PUSH` | `LoggingPushSender` when `notification.push.provider=logging`; device-token registration and VAPID public key endpoints exist, while push transport is logging-only. |
 | `IN_APP` | `InAppSender`, persisted inbox row and STOMP realtime publish. |
+
+A channel with no registered sender raises `PROVIDER_NOT_FOUND`. Queued delivery
+catches the exception and leaves the notification `PENDING` for the retry sweep.
 
 ```mermaid
 sequenceDiagram
@@ -85,17 +88,23 @@ also published through `NotificationRealtimePort` for realtime delivery.
 
 ### Delivery attempts, retries and failure states
 
-Delivery attempt claiming prevents concurrent sends for the same notification.
-A successful delivery marks the notification `SENT`; a provider failure marks
-it failed and keeps it retryable while `retryCount < 3`. After the third
-failure it becomes terminal `FAILED`. Disabled channels leave pending rows
+Delivery attempt claiming prevents concurrent sends while an attempt is active.
+A `STARTED` attempt older than five minutes is marked stale (`STALE_ATTEMPT`)
+so the retry sweep can start another attempt; a slow provider call can overlap
+with its retry. A successful delivery marks the notification `SENT`; a provider
+failure marks it failed and keeps it retryable while `retryCount < 3`. After the
+third failure it becomes terminal `FAILED`. Disabled channels leave pending rows
 untouched so enabling the channel later can resume them.
 
-A thrown/ambiguous provider exception marks the record `FAILED` with a
-`DELIVERY_OUTCOME_UNKNOWN` reason and increments its retry count, preventing a
-blind resend where the provider may already have accepted the message. A
-notification whose owner delivery is already in progress is left untouched for
-the next sweep. Rate-limited notifications remain pending.
+Provider failures returned as a failed `DeliveryResult` (including
+`TwilioSmsSender` and `SmtpEmailSender`, which catch provider exceptions and
+return `SMS_SEND_FAILED` / `MAIL_SEND_FAILED`) are recorded through
+`markFailed`: the row stays `PENDING` with an incremented `retryCount` while
+below 3, so the retry sweep may resend it. A runtime exception thrown directly by
+`ChannelSender.send` reaches `DELIVERY_OUTCOME_UNKNOWN`, marks the row `FAILED`
+immediately and keeps it out of the retry sweep because the provider outcome is
+unresolved. A notification whose owner delivery is already in progress is left
+untouched for the next sweep. Rate-limited notifications remain pending.
 
 `NotificationRetryScheduler` is the durability net for rejected async tasks,
 restarts, provider outages and retryable failures. It processes only

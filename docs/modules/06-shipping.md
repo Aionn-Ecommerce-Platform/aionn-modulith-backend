@@ -126,10 +126,12 @@ the legacy `X-Webhook-Secret` header or the production `X-Webhook-Signature` +
 the raw body. Processed IDs are persisted in `processed_carrier_webhooks`.
 
 Recognized callback types are `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`,
-`DELIVERED`, `DELIVERY_FAILED`, `RETURNED` and `RETRY`. Outbound status changes
-publish `ShipmentDispatched`, `ShipmentDelivered`, `ShipmentDeliveryFailed`,
-`ShipmentReturned` or `ShipmentCancelled`; `ShipmentRegistered` is published at
-registration. Return-pickup shipments do not emit these order events.
+`DELIVERED`, `DELIVERY_FAILED`, `RETURNED` and `RETRY`. Outbound webhook
+changes publish `ShipmentDispatched`, `ShipmentDelivered`,
+`ShipmentDeliveryFailed` or `ShipmentReturned`; `ShipmentRegistered` is
+published at registration. The status poller applies carrier status changes and
+can also publish `ShipmentCancelled`. Reverse-pickup shipments stay internal to
+the return flow.
 
 ## API surface
 
@@ -266,14 +268,15 @@ let GHN call the webhook after the carrier reports a status change.
 
 ### Mark delivered
 
-The callback is public and does not use a Bearer token; it must carry the
-configured webhook secret. Send a unique event ID for every status change:
+The callback is public and authenticates with the configured webhook secret.
+Send a unique event ID for every status change, replacing the example value on
+each call:
 
 ```http
 POST http://localhost:8080/api/v1/shipping/webhooks/carrier
 Content-Type: application/json
 X-Webhook-Secret: dev-webhook-secret
-X-Event-Id: demo-delivered-{orderId}
+X-Event-Id: demo-delivered-7f3c2a9b4e1d4c8ab6f0d2e3a4b5c6d7
 
 {
   "trackingCode": "LYP3GE",
@@ -285,6 +288,7 @@ X-Event-Id: demo-delivered-{orderId}
 PowerShell example:
 
 ```powershell
+$eventId = "demo-delivered-" + [guid]::NewGuid().ToString("N")
 $body = @{
   trackingCode = "LYP3GE"
   type         = "DELIVERED"
@@ -295,7 +299,7 @@ Invoke-RestMethod -Method Post `
   -Uri "http://localhost:8080/api/v1/shipping/webhooks/carrier" `
   -Headers @{
     "X-Webhook-Secret" = "dev-webhook-secret"
-    "X-Event-Id"       = "demo-delivered-{orderId}"
+    "X-Event-Id"       = $eventId
   } `
   -ContentType "application/json" `
   -Body $body

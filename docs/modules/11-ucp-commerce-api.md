@@ -90,10 +90,10 @@ sequenceDiagram
     Outbox->>Forwarder: order integration event
     Forwarder->>Forwarder: build eventId, eventType, orderId, payload
     Forwarder->>UCP: POST event with X-Internal-Token
-    alt 2xx
+    alt 2xx or unfollowed 3xx
         Forwarder-->>Outbox: listener completes
         Outbox->>Outbox: mark event published
-    else timeout or non-2xx
+    else 4xx, 5xx or timeout
         Forwarder-->>Outbox: exception propagates
         Outbox->>Outbox: schedule retry with backoff or dead-letter
     end
@@ -101,8 +101,11 @@ sequenceDiagram
 
 Forwarding has no separate local table or queue. Durability comes from the
 shared transactional outbox invoking the listener and retrying when the HTTP
-post throws. UCP should treat `eventId` as the idempotency key because at-least-
-once delivery is possible. If `event-url` is blank, forwarding is skipped.
+post throws. The client throws on 4xx, 5xx and transport/timeout errors; a 3xx
+response that the HTTP client does not follow returns normally, so the outbox
+marks the event `PUBLISHED`. UCP should treat `eventId` as the idempotency key
+because at-least-once delivery is possible. If `event-url` is blank, forwarding
+is skipped.
 
 HTTP timeouts are configured with defaults of 3,000 ms connect and 5,000 ms
 read. The event payload is:

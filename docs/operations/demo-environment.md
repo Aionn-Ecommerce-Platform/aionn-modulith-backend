@@ -98,9 +98,10 @@ aws ssm get-command-invocation --command-id $commandId --instance-id $instanceId
 Confirm Flyway reports successful completion through `v900.11.0` or a newer
 demo migration.
 
-### 4. Finish the reset
+### 4. Undo after the demo
 
-In Secrets Manager, change only `POSTGRES_HOST` back to
+Keep the backend on the restored database for the demo. After the demo, change
+only `POSTGRES_HOST` back to
 `aionn-staging-postgres.c1me20uwm5bk.ap-southeast-1.rds.amazonaws.com`, save a
 new secret version, and restart the backend as in step 3. Verify readiness before
 deleting the temporary database. Replace the example ID with the actual restored

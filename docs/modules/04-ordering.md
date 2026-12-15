@@ -146,8 +146,10 @@ The public API is under `/api/v1/ordering`:
 - `/orders`: place/group orders, buyer and merchant order views, fulfillment
   actions, cancellation, shipping details and analytics;
 - `/returns`: buyer requests/cancellation, merchant approval/receipt, status and
-  summaries;
-- `/admin/ordering/returns`: admin review, analytics and refund retry.
+  summaries.
+
+Admin return operations use `/api/v1/admin/ordering/returns` for review,
+analytics and refund retry.
 
 Authorization and ownership checks are enforced at both controller and service
 boundaries.

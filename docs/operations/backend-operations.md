@@ -8,6 +8,12 @@ setup, see [testing-strategy.md](../conventions/testing-strategy.md).
 
 ## Local runtime
 
+Create the local environment files and fill in local credentials before starting
+Compose. Copy `.env.example` to `envs/common.env`, or run the Windows initializer
+`scripts/dev/init-local-env.ps1`, which also creates module env files and
+preserves existing ones. Set a non-blank `POSTGRES_PASSWORD` and the other local
+values required by the stack.
+
 Use the repository commands to start and stop the local dependencies and app:
 
 ```powershell
@@ -21,6 +27,7 @@ On Windows without GNU Make:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/dev/init-local-env.ps1
+# edit envs/common.env and fill in local credentials
 docker compose --env-file envs/common.env -f docker/docker-compose.yml up -d
 powershell -ExecutionPolicy Bypass -File scripts/dev/start-local-backend.ps1
 ```

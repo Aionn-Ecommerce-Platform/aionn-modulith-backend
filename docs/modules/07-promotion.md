@@ -52,17 +52,18 @@ stateDiagram-v2
     [*] --> CLAIMED: claim or grant
     CLAIMED --> RESERVED: reserve for order
     CLAIMED --> EXPIRED: validity expires
-    CLAIMED --> RELEASED: release
     RESERVED --> APPLIED: consume at checkout
-    RESERVED --> RELEASED: validate/release or cancel
-    RESERVED --> EXPIRED: reservation TTL expires
+    RESERVED --> RELEASED: validate/release, cancel or TTL expiry
+    RESERVED --> EXPIRED: validity expires
+    APPLIED --> RELEASED: order cancellation
     RELEASED --> RESERVED: re-reserve while still valid
-    APPLIED --> [*]
     EXPIRED --> [*]
 ```
 
-- Claim/grant locks the voucher slot and user claim, applying per-user limits and
-  idempotent entitlement rules.
+- Claim locks the voucher slot and user claim, applies per-user limits, and
+  rejects a repeated claim by the same user for the same code with
+  `USER_VOUCHER_ALREADY_CLAIMED`. Grant returns the existing entitlement when
+  the user/code or entitlement key already exists.
 - Reserve checks campaign/order-value/category conditions and the voucher's
   minimum spend. The same order replay is idempotent; another order holding the
   voucher is rejected.
@@ -71,8 +72,9 @@ stateDiagram-v2
   voucher value. It consumes the voucher slot and campaign budget.
 - Release handles both reserved and applied vouchers, decrementing the correct
   slot counter.
-- The scheduled auto-release worker returns expired `RESERVED` entitlements to
-  the pool; it only processes active `RESERVED` rows.
+- The scheduled auto-release worker calls `release("expired", ...)` on expired
+  `RESERVED` entitlements, moving them to `RELEASED` and returning the slot to
+  the pool so a still-valid entitlement can be reserved again.
 
 Ordering calls `VoucherApplyPort` inside checkout. `VoucherApplyAdapter.apply`
 can claim a voucher on first use, checks merchant scope and campaign conditions,

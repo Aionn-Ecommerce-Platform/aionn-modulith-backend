@@ -107,8 +107,10 @@ stateDiagram-v2
     TAKEN_DOWN --> [*]
 ```
 
-Soft deletion remembers the previous status; restore returns the product to that
-status. `TAKEN_DOWN` is terminal.
+Merchant undelete restores the status recorded at soft deletion (falling back to
+`HIDDEN` when none was captured). Admin restore calls `Product.restore`, setting
+the product to `PUBLISHED`, including for a deleted draft. `TAKEN_DOWN` is
+terminal.
 
 ### Reviews and discovery
 
@@ -127,7 +129,9 @@ Public endpoints are grouped under `/api/v1/catalog`:
   product attributes;
 - `/merchants`: storefront profile, onboarding, lifecycle, follows and stats;
 - `/reviews`, `/questions`: buyer contributions and moderation;
-- `/wishlist`, `/search-history`, `/stock-alert`: buyer discovery features;
+- `/wishlist`, `/search-history`: buyer discovery features;
+- `/products/{productId}/variants/{skuId}/stock-alert`: back-in-stock alert
+  subscribe, status and unsubscribe;
 - `/media/upload-signatures`: signed product/review image uploads.
 
 Merchant and admin operations use role checks plus ownership checks. Public

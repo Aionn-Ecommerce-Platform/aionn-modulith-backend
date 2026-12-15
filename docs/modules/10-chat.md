@@ -123,7 +123,8 @@ authenticated principal resolves to a conversation participant.
 | Route group | Purpose |
 |---|---|
 | `/api/v1/chat/conversations` | Start buyer/merchant or support conversations; list/read/admin list; unread counts; archive/unarchive; support join; mark read. |
-| `/api/v1/chat/conversations/{id}/messages` | Send and list messages; typing state. |
+| `/api/v1/chat/conversations/{id}/messages` | Send and list messages. |
+| `/api/v1/chat/conversations/{id}/typing` | Update typing state. |
 | `/api/v1/chat/messages/{id}` | Mark delivered, mark read or recall a message. |
 | `/api/v1/chat/blocks` | Block, unblock and list active blocks. |
 | `/api/v1/chat/merchants/{merchantId}/auto-reply` | Merchant owner auto-reply configuration. |

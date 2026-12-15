@@ -77,8 +77,12 @@ flowchart TB
   `timestamp`), with paging metadata for list endpoints.
 - Request DTOs are validated with Jakarta Validation; domain and validation errors
   are mapped to stable error codes by each module's exception handler.
-- State-changing operations accept an `Idempotency-Key` (or an operation-specific
-  key) so retries do not create duplicate orders, payments or refunds.
+- Replay protection applies to selected mutations: order placement
+  (`POST /api/v1/ordering/orders`, `/api/v1/ordering/orders/group`) and admin
+  refunds require an `Idempotency-Key` header, while payment initiation accepts
+  `idempotencyKey` in the body. Identity registration, KYC, security, social-link,
+  account deletion/export actions and voucher claims also use the shared
+  `@IdempotentRequest` replay cache.
 - OpenAPI is enabled locally and disabled in the `prod` profile to avoid exposing
   the internal surface.
 
@@ -132,8 +136,9 @@ module-specific `application-<module>.yml` files.
 - `AdminBootstrapInitializer` creates the first `SYSTEM_ADMIN` on production
   startup from `bootstrap.admin.*`; it does nothing when the credentials are
   absent.
-- Flyway runs at application startup. Demo seed migrations are in a separate
-  location and are enabled only for the demo environment.
+- Flyway runs at application startup when `FLYWAY_ENABLED=true` (unset defaults
+  to `false`; the local env template sets it to `true`). Demo seed migrations
+  are in a separate location and are enabled only for the demo environment.
 
 ### 3.4 Module map
 
@@ -256,9 +261,11 @@ flowchart LR
   bean names; use a distinctive class name or an explicit component name.
 - **No shared private models:** do not move a module's domain model into the
   shared kernel to bypass the dependency rule.
-- **Order scope:** an order belongs to exactly one merchant. A cart or agent
-  checkout spanning merchants is rejected before any reservation, payment or
-  voucher side effect.
+- **Order scope:** an order belongs to exactly one merchant. Single-order
+  placement rejects a cart or agent checkout spanning merchants before any
+  reservation, payment or voucher side effect.
+  `POST /api/v1/ordering/orders/group` accepts a mixed-merchant cart, splits
+  lines by merchant and creates one sub-order per merchant for group payment.
 
 ---
 
@@ -297,23 +304,30 @@ sequenceDiagram
     participant Stripe
 
     Buyer->>FE: Checkout
-    FE->>API: POST /orders (idempotency key)
+    FE->>API: POST /api/v1/ordering/orders (Idempotency-Key)
     API->>Ordering: placeFromLines
     Ordering->>Inventory: reserve stock
     Inventory-->>Ordering: reservation ids
     Ordering->>Ordering: persist PENDING order + outbox event
-    Ordering-->>API: order
-    API-->>FE: order + payment clientSecret
+    Ordering-->>API: PENDING order
+    API-->>FE: OrderResponse (orderId)
+    FE->>API: POST /api/v1/payments (orderId, gateway, idempotencyKey)
+    API->>Payment: initiate
+    Payment-->>API: PaymentResponse (paymentId, clientSecret)
+    API-->>FE: paymentId + clientSecret
     FE->>Stripe: confirmCardPayment(clientSecret)
     Stripe-->>FE: 3DS result
-    FE->>API: POST /payments/:id/sync
-    API->>Payment: reconcile provider status
+    FE->>API: POST /api/v1/payments/{paymentId}/sync
+    API->>Payment: sync and reconcile provider status
     Payment-->>API: PAID
-    API->>Ordering: approve order
-    Ordering->>Ordering: publish approved event
+    API-->>FE: PaymentResponse (PAID)
+    Payment->>Ordering: PaymentCaptured event via outbox
+    Ordering->>Ordering: approve order + publish approved event
 ```
 
-The backend never receives raw card data. COD and VNPay use separate flows.
+The backend never receives raw card data. Stripe returns `clientSecret` in
+`PaymentResponse`; VNPay returns `redirectUrl` and confirms through its
+return/IPN callbacks. COD orders are approved during placement.
 
 ### 7.2 Order lifecycle
 
@@ -324,8 +338,7 @@ stateDiagram-v2
     PENDING --> CANCELLED: payment failed / timeout
     APPROVED --> PREPARING: merchant confirms
     PREPARING --> SHIPPED: carrier picked up
-    SHIPPED --> DELIVERED: carrier delivered
-    DELIVERED --> COMPLETED: buyer / merchant completes
+    SHIPPED --> COMPLETED: all shipments delivered / system admin completes
     APPROVED --> REJECTED: merchant rejects
     PREPARING --> CANCELLED: carrier return
     SHIPPED --> CANCELLED: carrier return
@@ -334,10 +347,12 @@ stateDiagram-v2
     REJECTED --> [*]
 ```
 
-Returns are a separate aggregate: `REQUESTED -> APPROVED -> ITEM_RECEIVED ->
-REFUNDED`, with `REJECTED` and `CANCELLED` branches. Refunds run only after goods
-are received. Carrier returns cancel the order as `RETURNED_TO_SENDER` and refund
-the goods amount (COD orders are not refunded).
+Returns use a separate `OrderReturn` aggregate. `ReturnStatus` follows
+`REQUESTED -> APPROVED -> ITEM_RECEIVED`, with `REJECTED` and `CANCELLED`
+branches; `ITEM_RECEIVED` is terminal. `OrderReturn` tracks refund progress
+separately as `ReturnRefundStatus` (`NOT_REQUIRED`, `PENDING`, `REFUNDED`,
+`FAILED`), starting after goods are received. Carrier returns cancel the order as
+`RETURNED_TO_SENDER` and refund the goods amount (COD orders skip refund).
 
 ---
 
