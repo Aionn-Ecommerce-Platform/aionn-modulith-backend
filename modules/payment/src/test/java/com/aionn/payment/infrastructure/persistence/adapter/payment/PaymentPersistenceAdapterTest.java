@@ -102,8 +102,7 @@ class PaymentPersistenceAdapterTest {
     void shouldFindExpirablePendingForTimeoutGateways() {
         Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
         Instant createdAt = Instant.parse("2025-12-31T23:50:00Z");
-        when(paymentRepository.findExpirablePending(
-                eq(cutoff), eq(List.of("STRIPE")), eq(null), eq(null), any()))
+        when(paymentRepository.findExpirablePendingFirst(eq(cutoff), eq(List.of("STRIPE")), any()))
                 .thenReturn(List.<Object[]>of(new Object[] {"p-1", createdAt}));
 
         List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(
@@ -113,11 +112,25 @@ class PaymentPersistenceAdapterTest {
     }
 
     @Test
+    void shouldUseCursorQueryWhenContinuingAfterAPayment() {
+        Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
+        Instant after = Instant.parse("2025-12-31T23:50:00Z");
+        Instant createdAt = Instant.parse("2025-12-31T23:51:00Z");
+        when(paymentRepository.findExpirablePendingAfter(
+                eq(cutoff), eq(List.of("STRIPE")), eq(after), eq("p-1"), any()))
+                .thenReturn(List.<Object[]>of(new Object[] {"p-2", createdAt}));
+
+        List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(
+                cutoff, List.of(PaymentGatewayKind.STRIPE), after, "p-1", 20);
+
+        assertEquals(List.of(new PaymentPersistencePort.ExpirablePayment("p-2", createdAt)), results);
+    }
+
+    @Test
     void shouldUseSentinelWhenNoGatewaySupportsTimeout() {
         Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
         Instant createdAt = Instant.parse("2025-12-31T23:50:00Z");
-        when(paymentRepository.findExpirablePending(
-                eq(cutoff), eq(List.of("")), eq(null), eq(null), any()))
+        when(paymentRepository.findExpirablePendingFirst(eq(cutoff), eq(List.of("")), any()))
                 .thenReturn(List.<Object[]>of(new Object[] {"p-no-txn", createdAt}));
 
         List<PaymentPersistencePort.ExpirablePayment> results = adapter.findExpirablePending(

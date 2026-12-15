@@ -58,8 +58,12 @@ public class PaymentPersistenceAdapter implements PaymentPersistencePort {
         List<String> gatewayNames = gateways == null || gateways.isEmpty()
                 ? List.of("")
                 : gateways.stream().map(Enum::name).toList();
-        return jpa.findExpirablePending(cutoff, gatewayNames, afterCreatedAt, afterPaymentId,
-                PageRequest.of(0, Math.max(1, limit))).stream()
+        PageRequest page = PageRequest.of(0, Math.max(1, limit));
+        List<Object[]> rows = afterCreatedAt == null || afterPaymentId == null
+                ? jpa.findExpirablePendingFirst(cutoff, gatewayNames, page)
+                : jpa.findExpirablePendingAfter(cutoff, gatewayNames, afterCreatedAt,
+                        afterPaymentId, page);
+        return rows.stream()
                 .map(row -> new ExpirablePayment((String) row[0], (Instant) row[1]))
                 .toList();
     }

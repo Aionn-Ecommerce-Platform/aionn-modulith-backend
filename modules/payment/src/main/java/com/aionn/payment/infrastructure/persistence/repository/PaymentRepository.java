@@ -30,16 +30,24 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, String> 
              WHERE p.status IN ('INITIATED', 'PROCESSING')
                AND p.createdAt <= :cutoff
                AND (p.transactionNo IS NULL OR p.transactionNo = '' OR p.gateway IN :gateways)
-               AND (:afterCreatedAt IS NULL
-                    OR p.createdAt > :afterCreatedAt
+             ORDER BY p.createdAt ASC, p.paymentId ASC
+            """)
+    List<Object[]> findExpirablePendingFirst(@Param("cutoff") Instant cutoff,
+            @Param("gateways") List<String> gateways, Pageable pageable);
+
+    @Query("""
+            SELECT p.paymentId, p.createdAt FROM PaymentEntity p
+             WHERE p.status IN ('INITIATED', 'PROCESSING')
+               AND p.createdAt <= :cutoff
+               AND (p.transactionNo IS NULL OR p.transactionNo = '' OR p.gateway IN :gateways)
+               AND (p.createdAt > :afterCreatedAt
                     OR (p.createdAt = :afterCreatedAt AND p.paymentId > :afterPaymentId))
              ORDER BY p.createdAt ASC, p.paymentId ASC
             """)
-    List<Object[]> findExpirablePending(@Param("cutoff") Instant cutoff,
+    List<Object[]> findExpirablePendingAfter(@Param("cutoff") Instant cutoff,
             @Param("gateways") List<String> gateways,
             @Param("afterCreatedAt") Instant afterCreatedAt,
-            @Param("afterPaymentId") String afterPaymentId,
-            Pageable pageable);
+            @Param("afterPaymentId") String afterPaymentId, Pageable pageable);
 
     @Query("""
             SELECT p FROM PaymentEntity p
