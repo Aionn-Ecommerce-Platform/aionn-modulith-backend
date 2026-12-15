@@ -18,7 +18,7 @@ flowchart TB
         DB[(Ordering PostgreSQL)]
     end
 
-    subgraph Ports[Outbound ports]
+    subgraph Ports[Provider ports]
         Catalog[Catalog ports]
         Inventory[Inventory ports]
         Promotion[Promotion ports]

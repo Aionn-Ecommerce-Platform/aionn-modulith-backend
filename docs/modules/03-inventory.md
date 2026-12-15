@@ -19,7 +19,7 @@ flowchart TB
         DB[(Inventory PostgreSQL)]
     end
 
-    subgraph Ports[Outbound ports]
+    subgraph Ports[Provider ports]
         Shipping[Shipping warehouse address validation]
         CatalogOrdering[Catalog / Ordering query ports]
     end

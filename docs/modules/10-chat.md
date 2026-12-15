@@ -19,7 +19,7 @@ flowchart TB
         Presence[(Redis presence store)]
     end
 
-    subgraph Ports[Outbound ports]
+    subgraph Ports[Provider ports]
         CatalogIdentity[Catalog / Identity ports]
         Cloudinary[Cloudinary media-signature port]
     end

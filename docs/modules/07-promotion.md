@@ -19,7 +19,7 @@ flowchart TB
         DB[(Promotion PostgreSQL)]
     end
 
-    subgraph Ports[Outbound ports]
+    subgraph Ports[Provider ports]
         Catalog[Catalog query ports]
         Cloudinary[Cloudinary media-signature port]
     end

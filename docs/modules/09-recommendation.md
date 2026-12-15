@@ -20,7 +20,7 @@ flowchart TB
         Cache[(Two-tier cache)]
     end
 
-    subgraph Ports[Outbound ports]
+    subgraph Ports[Provider ports]
         Catalog[Catalog / Inventory / Ordering / Promotion ports]
     end
 

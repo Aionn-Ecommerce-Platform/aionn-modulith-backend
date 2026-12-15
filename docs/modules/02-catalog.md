@@ -21,7 +21,7 @@ flowchart TB
         Index[(Product search index<br/>OpenSearch or in-process)]
     end
 
-    subgraph Ports[Outbound ports]
+    subgraph Ports[Provider ports]
         Identity[Identity ports]
         Commerce[Inventory / Ordering / Promotion / Chat ports]
         Cloudinary[Cloudinary media-signature port]
