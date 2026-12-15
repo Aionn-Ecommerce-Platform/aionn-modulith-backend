@@ -133,6 +133,12 @@ variable "monitoring_root_url" {
   default     = "https://api.tuantranpro.id.vn/grafana/"
 }
 
+variable "monitoring_alert_email" {
+  description = "Email address that receives provisioned Grafana alert notifications."
+  type        = string
+  default     = "trananhtuan2005dh@gmail.com"
+}
+
 variable "secret_values" {
   description = "Initial runtime secrets. Supply through a local ignored tfvars file only."
   type        = map(string)

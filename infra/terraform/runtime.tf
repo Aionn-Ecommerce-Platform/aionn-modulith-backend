@@ -141,19 +141,21 @@ resource "aws_instance" "application" {
   }
 
   user_data = templatefile("${path.module}/templates/ec2-user-data.sh.tftpl", {
-    aws_region          = var.aws_region
-    image_parameter     = aws_ssm_parameter.backend_image.name
-    runtime_secret      = aws_secretsmanager_secret.runtime.arn
-    log_group           = aws_cloudwatch_log_group.application.name
-    environment_lines   = join("\n", [for name, value in local.runtime_environment : "${name}=${value}"])
-    monitoring_root_url = var.monitoring_root_url
-    monitoring_bucket   = aws_s3_bucket.config.bucket
-    monitoring_prefix   = "monitoring"
+    aws_region             = var.aws_region
+    image_parameter        = aws_ssm_parameter.backend_image.name
+    runtime_secret         = aws_secretsmanager_secret.runtime.arn
+    log_group              = aws_cloudwatch_log_group.application.name
+    environment_lines      = join("\n", [for name, value in local.runtime_environment : "${name}=${value}"])
+    monitoring_root_url    = var.monitoring_root_url
+    monitoring_alert_email = var.monitoring_alert_email
+    monitoring_bucket      = aws_s3_bucket.config.bucket
+    monitoring_prefix      = "monitoring"
     monitoring_config_hash = sha256(join("\n", [
       local.monitoring_prometheus_config,
       file("${path.module}/../../deploy/monitoring/alerts.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/datasources/prometheus.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml"),
+      file("${path.module}/../../deploy/monitoring/grafana/provisioning/alerting/alerting.yml"),
       file("${path.module}/../../deploy/monitoring/grafana/dashboards/aionn-backend.json")
     ]))
   })
@@ -167,6 +169,7 @@ resource "aws_instance" "application" {
     aws_s3_object.monitoring_alerts,
     aws_s3_object.monitoring_datasource,
     aws_s3_object.monitoring_dashboard_provider,
+    aws_s3_object.monitoring_alerting,
     aws_s3_object.monitoring_dashboard
   ]
 
