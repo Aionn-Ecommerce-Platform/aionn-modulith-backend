@@ -37,6 +37,8 @@ class CatalogQueryAdapterTest {
     private ProductPersistencePort productPersistencePort;
     @Mock
     private MerchantPersistencePort merchantPersistencePort;
+    @Mock
+    private com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort productReviewPersistencePort;
 
     @InjectMocks
     private CatalogQueryAdapter adapter;
@@ -47,6 +49,8 @@ class CatalogQueryAdapterTest {
         merchant.activate(ADMIN_ID, "test", FIXED);
         org.mockito.Mockito.lenient().when(merchantPersistencePort.findById(MERCHANT_ID))
                 .thenReturn(Optional.of(merchant));
+        org.mockito.Mockito.lenient().when(productReviewPersistencePort.getRatingStatsByProductIds(org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(Map.of());
     }
 
     private Product publishedProduct() {
@@ -73,6 +77,111 @@ class CatalogQueryAdapterTest {
         assertThat(views).hasSize(1);
         assertThat(views.get(0).productId()).isEqualTo(PRODUCT_ID);
         assertThat(views.get(0).variants()).hasSize(1);
+    }
+
+    @Test
+    void searchMapsRatingOnlyForProductsWithVisibleReviews() {
+        Product rated = publishedProduct();
+        Product unrated = Product.create("01HZPRD0000000000000000002", MERCHANT_ID, "Widget Two", FIXED);
+        unrated.categorize(List.of("01HZCAT0000000000000000001"), FIXED);
+        unrated.defineVariant("sku-2", Map.of("color", "blue"), Money.of(new BigDecimal("120"), "VND"),
+                TEST_PARCEL, FIXED);
+        unrated.publish(ADMIN_ID, FIXED);
+        unrated.pullEvents();
+        when(productPersistencePort.searchPublished(null, null, null, 11, 0))
+                .thenReturn(List.of(rated, unrated));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID, "01HZPRD0000000000000000002")))
+                .thenReturn(Map.of(PRODUCT_ID,
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(4.5, 12L)));
+
+        List<CatalogQueryPort.ProductView> views = adapter.search(
+                new CatalogQueryPort.SearchCriteria(null, 10, null, null));
+
+        assertThat(views).hasSize(2);
+        assertThat(views.get(0).rating()).isNotNull();
+        assertThat(views.get(0).rating().average()).isEqualTo(4.5);
+        assertThat(views.get(1).rating()).isNull();
+    }
+
+    @Test
+    void lookupMapsAggregateRating() {
+        when(productPersistencePort.findAllBySkuIds(List.of("sku-1"))).thenReturn(List.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenReturn(Map.of(PRODUCT_ID,
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(4.0, 3L)));
+
+        CatalogQueryPort.LookupResult result = adapter.lookupByProductOrSkuIds(List.of("sku-1"));
+
+        assertThat(result.products()).hasSize(1);
+        assertThat(result.products().get(0).rating()).isNotNull();
+        assertThat(result.products().get(0).rating().count()).isEqualTo(3L);
+    }
+
+    @Test
+    void mapsAggregateRatingFromVisibleReviews() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenReturn(Map.of(PRODUCT_ID,
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(4.5, 12L)));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().rating()).isNotNull();
+        assertThat(view.get().rating().average()).isEqualTo(4.5);
+        assertThat(view.get().rating().count()).isEqualTo(12L);
+    }
+
+    @Test
+    void returnsProductsWithoutRatingWhenReviewLookupFails() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenThrow(new RuntimeException("review store unavailable"));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().rating()).isNull();
+        assertThat(view.get().variants()).hasSize(1);
+    }
+
+    @Test
+    void ignoresRatingAggregateWithZeroReviews() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenReturn(Map.of(PRODUCT_ID,
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(0.0, 0L)));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().rating()).isNull();
+    }
+
+    @Test
+    void ignoresListPriceWhenOriginalPriceIsNotHigherThanSellingPrice() {
+        Product product = publishedProduct();
+        product.variants().get(0).setOriginalPrice(Money.of(new BigDecimal("100"), "VND"));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().variants().get(0).originalPrice()).isNull();
+    }
+
+    @Test
+    void mapsDiscountedOriginalPriceAsListPrice() {
+        Product product = publishedProduct();
+        product.variants().get(0).setOriginalPrice(Money.of(new BigDecimal("150"), "VND"));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        CatalogQueryPort.VariantView variant = view.get().variants().get(0);
+        assertThat(variant.price()).isEqualByComparingTo("100");
+        assertThat(variant.originalPrice()).isEqualByComparingTo("150");
     }
 
     @Test
