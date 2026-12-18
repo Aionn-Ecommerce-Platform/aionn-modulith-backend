@@ -128,6 +128,34 @@ class PaymentServiceTest {
         }
 
         @Test
+        void initiateReplayForPendingVnpayRegeneratesRedirectUrlWithoutSaving() {
+                Payment existing = Payment.initiate("p-vn-1", "o-vn-1", "u-vn-1", null,
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.VNPAY, "idem-vn-1",
+                                fixedInstant);
+                when(paymentPersistencePort.findByIdempotencyKey("idem-vn-1")).thenReturn(Optional.of(existing));
+                when(providerRouter.route(PaymentGatewayKind.VNPAY)).thenReturn(providerClient);
+                when(providerClient.authorize(any())).thenReturn(new PaymentProviderClient.Authorization(
+                                false, "p-vn-1", "https://sandbox.vnpayment.vn/regenerated", null, null));
+                String returnUrl = "https://api.tuantranpro.id.vn/api/v1/payments/vnpay/return";
+
+                PaymentInitiation result = service.initiate(new InitiatePaymentCommand(
+                                "o-vn-1", "u-vn-1", null, PaymentGatewayKind.VNPAY, "idem-vn-1",
+                                null, null, null, returnUrl));
+
+                assertThat(result.payment().getPaymentId()).isEqualTo("p-vn-1");
+                assertThat(result.redirectUrl()).isEqualTo("https://sandbox.vnpayment.vn/regenerated");
+                ArgumentCaptor<PaymentProviderClient.AuthorizationRequest> captor = ArgumentCaptor
+                                .forClass(PaymentProviderClient.AuthorizationRequest.class);
+                verify(providerClient).authorize(captor.capture());
+                assertThat(captor.getValue().paymentId()).isEqualTo("p-vn-1");
+                assertThat(captor.getValue().orderId()).isEqualTo("o-vn-1");
+                assertThat(captor.getValue().amount()).isEqualByComparingTo("100");
+                assertThat(captor.getValue().idempotencyKey()).isEqualTo("idem-vn-1");
+                assertThat(captor.getValue().returnUrl()).isEqualTo(returnUrl);
+                verify(paymentPersistencePort, never()).save(any());
+        }
+
+        @Test
         void initiateAsyncReturnsRedirectUrl() {
                 when(paymentPersistencePort.findByIdempotencyKey("idem-2")).thenReturn(Optional.empty());
                 when(paymentPersistencePort.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
