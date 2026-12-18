@@ -32,7 +32,23 @@ public interface CatalogQueryPort {
                         String name,
                         String description,
                         List<String> imageUrls,
-                        List<VariantView> variants) {
+                        List<VariantView> variants,
+                        RatingView rating) {
+                public ProductView(String productId, String name, String description, List<String> imageUrls,
+                                List<VariantView> variants) {
+                        this(productId, name, description, imageUrls, variants, null);
+                }
+        }
+
+        record RatingView(double average, long count) {
+                public RatingView {
+                        if (average < 0) {
+                                average = 0;
+                        }
+                        if (count < 0) {
+                                count = 0;
+                        }
+                }
         }
 
         record VariantView(

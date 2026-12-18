@@ -2,6 +2,7 @@ package com.aionn.catalog.infrastructure.integration.catalog;
 
 import com.aionn.catalog.application.port.out.merchant.MerchantPersistencePort;
 import com.aionn.catalog.application.port.out.product.ProductPersistencePort;
+import com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort;
 import com.aionn.catalog.domain.model.Product;
 import com.aionn.catalog.domain.model.ProductVariant;
 import com.aionn.catalog.domain.valueobject.MerchantStatus;
@@ -27,6 +28,7 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
 
     private final ProductPersistencePort productPersistencePort;
     private final MerchantPersistencePort merchantPersistencePort;
+    private final ProductReviewPersistencePort productReviewPersistencePort;
 
     @Override
     @Transactional(readOnly = true)
@@ -41,7 +43,7 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
                 mapped.add(dto);
             }
         }
-        return mapped;
+        return withRatings(mapped);
     }
 
     @Override
@@ -49,11 +51,11 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
     public Optional<ProductView> findByProductOrSkuId(String id) {
         Optional<Product> byId = productPersistencePort.findById(id);
         if (byId.isPresent()) {
-            return Optional.ofNullable(toView(byId.get()));
+            return Optional.ofNullable(toView(byId.get())).map(this::withRating);
         }
         List<Product> bySku = productPersistencePort.findAllBySkuIds(List.of(id));
         if (!bySku.isEmpty()) {
-            return Optional.ofNullable(toView(bySku.get(0)));
+            return Optional.ofNullable(toView(bySku.get(0))).map(this::withRating);
         }
         return Optional.empty();
     }
@@ -90,7 +92,43 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
             }
         }
         List<String> notFound = ids.stream().filter(id -> !resolvedInputIds.contains(id)).toList();
-        return new LookupResult(views, notFound);
+        return new LookupResult(withRatings(views), notFound);
+    }
+
+    private ProductView withRating(ProductView view) {
+        if (view == null) {
+            return null;
+        }
+        List<ProductView> enriched = withRatings(List.of(view));
+        return enriched.isEmpty() ? view : enriched.get(0);
+    }
+
+    private List<ProductView> withRatings(List<ProductView> views) {
+        if (views == null || views.isEmpty() || productReviewPersistencePort == null) {
+            return views;
+        }
+        List<String> productIds = views.stream().map(ProductView::productId).distinct().toList();
+        Map<String, ProductReviewPersistencePort.RatingStats> statsByProduct =
+                productReviewPersistencePort.getRatingStatsByProductIds(productIds);
+        if (statsByProduct == null || statsByProduct.isEmpty()) {
+            return views;
+        }
+        List<ProductView> enriched = new ArrayList<>(views.size());
+        for (ProductView view : views) {
+            ProductReviewPersistencePort.RatingStats stats = statsByProduct.get(view.productId());
+            if (stats == null || stats.reviewCount() <= 0) {
+                enriched.add(view);
+                continue;
+            }
+            enriched.add(new ProductView(
+                    view.productId(),
+                    view.name(),
+                    view.description(),
+                    view.imageUrls(),
+                    view.variants(),
+                    new RatingView(stats.averageRating(), stats.reviewCount())));
+        }
+        return enriched;
     }
 
     private ProductView toView(Product p) {

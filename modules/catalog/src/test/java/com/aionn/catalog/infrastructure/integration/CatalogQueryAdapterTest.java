@@ -37,6 +37,8 @@ class CatalogQueryAdapterTest {
     private ProductPersistencePort productPersistencePort;
     @Mock
     private MerchantPersistencePort merchantPersistencePort;
+    @Mock
+    private com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort productReviewPersistencePort;
 
     @InjectMocks
     private CatalogQueryAdapter adapter;
@@ -47,6 +49,8 @@ class CatalogQueryAdapterTest {
         merchant.activate(ADMIN_ID, "test", FIXED);
         org.mockito.Mockito.lenient().when(merchantPersistencePort.findById(MERCHANT_ID))
                 .thenReturn(Optional.of(merchant));
+        org.mockito.Mockito.lenient().when(productReviewPersistencePort.getRatingStatsByProductIds(org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(Map.of());
     }
 
     private Product publishedProduct() {
@@ -73,6 +77,21 @@ class CatalogQueryAdapterTest {
         assertThat(views).hasSize(1);
         assertThat(views.get(0).productId()).isEqualTo(PRODUCT_ID);
         assertThat(views.get(0).variants()).hasSize(1);
+    }
+
+    @Test
+    void mapsAggregateRatingFromVisibleReviews() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenReturn(Map.of(PRODUCT_ID,
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(4.5, 12L)));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().rating()).isNotNull();
+        assertThat(view.get().rating().average()).isEqualTo(4.5);
+        assertThat(view.get().rating().count()).isEqualTo(12L);
     }
 
     @Test
