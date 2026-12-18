@@ -10,6 +10,8 @@ import com.aionn.contracts.port.ordering.CheckoutQuotePort;
 import com.aionn.contracts.port.ordering.OrderPlacementPort;
 import com.aionn.contracts.port.ordering.OrderSnapshotQueryPort;
 import com.aionn.contracts.port.payment.PaymentInitiatePort;
+import com.aionn.contracts.port.payment.SavedPaymentMethodQueryPort;
+import com.aionn.contracts.port.promotion.UserVoucherWalletQueryPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,6 +42,8 @@ public class UcpCommerceController {
     private final AgentCredentialPort agentCredentialPort;
     private final UserRoleQueryPort userRoleQueryPort;
     private final PaymentInitiatePort paymentInitiatePort;
+    private final SavedPaymentMethodQueryPort savedPaymentMethodQueryPort;
+    private final UserVoucherWalletQueryPort userVoucherWalletQueryPort;
 
     @PostMapping("/catalog/search")
     public List<CatalogQueryPort.ProductView> search(@RequestBody CatalogQueryPort.SearchCriteria criteria) {
@@ -104,15 +108,31 @@ public class UcpCommerceController {
         return orderPlacementPort.placeHeadless(command);
     }
 
-    @PostMapping("/payments/initiate")
-    public PaymentInitiatePort.TokenInitResult initiatePayment(@RequestBody UcpPaymentRequest request) {
-        return paymentInitiatePort.initPaymentWithToken(
+    @PostMapping("/payments/initiate-saved")
+    public PaymentInitiatePort.TokenInitResult initiateSavedPayment(
+            @RequestBody UcpSavedPaymentRequest request) {
+        return paymentInitiatePort.initPaymentWithSavedMethod(
                 request.orderId(),
                 request.userId(),
-                request.paymentToken(),
+                request.paymentMethodId(),
                 request.gateway(),
                 request.idempotencyKey(),
                 request.returnUrl());
+    }
+
+    @GetMapping("/users/{userId}/payment-methods")
+    public List<SavedPaymentMethodQueryPort.SavedPaymentMethod> listSavedPaymentMethods(
+            @PathVariable String userId) {
+        return savedPaymentMethodQueryPort.listVerifiedForUser(userId);
+    }
+
+    @GetMapping("/users/{userId}/vouchers")
+    public UserVoucherWalletQueryPort.WalletPage listUserVouchers(
+            @PathVariable String userId,
+            @RequestParam(required = false) List<String> status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int limit) {
+        return userVoucherWalletQueryPort.list(userId, status, page, limit);
     }
 
     @PostMapping("/payments/initiate-redirect")
@@ -178,7 +198,7 @@ public class UcpCommerceController {
     public record CartVouchersRequest(String userId, List<String> voucherCodes) {
     }
 
-    public record UcpPaymentRequest(String orderId, String userId, String paymentToken,
+    public record UcpSavedPaymentRequest(String orderId, String userId, String paymentMethodId,
             String gateway, String idempotencyKey, String returnUrl) {
     }
 

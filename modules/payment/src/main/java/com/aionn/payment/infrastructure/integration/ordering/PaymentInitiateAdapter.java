@@ -35,15 +35,21 @@ public class PaymentInitiateAdapter implements PaymentInitiatePort {
     }
 
     @Override
-    public TokenInitResult initPaymentWithToken(String orderId, String userId, String paymentToken,
+    public TokenInitResult initPaymentWithSavedMethod(String orderId, String userId, String paymentMethodId,
             String gatewayKind, String idempotencyKey, String returnUrl) {
-        PaymentGatewayKind kind = gatewayKind == null
+        PaymentGatewayKind kind = gatewayKind == null || gatewayKind.isBlank()
                 ? PaymentGatewayKind.STRIPE
                 : PaymentGatewayKind.valueOf(gatewayKind.toUpperCase());
+        if (kind != PaymentGatewayKind.STRIPE) {
+            throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT,
+                    "Saved payment methods are only supported for STRIPE");
+        }
+        if (paymentMethodId == null || paymentMethodId.isBlank()) {
+            throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT, "paymentMethodId is required");
+        }
         PaymentInitiation initiation = paymentService.initiate(new InitiatePaymentCommand(
-                orderId, userId, "stripe_tokenizer", kind, idempotencyKey, null, null, paymentToken, returnUrl));
-        Payment payment = initiation.payment();
-        return toTokenResult(initiation, payment);
+                orderId, userId, paymentMethodId, kind, idempotencyKey, null, null, null, returnUrl));
+        return toTokenResult(initiation, initiation.payment());
     }
 
     @Override
