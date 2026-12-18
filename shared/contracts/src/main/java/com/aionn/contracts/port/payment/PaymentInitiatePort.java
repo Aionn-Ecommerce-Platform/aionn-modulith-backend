@@ -21,6 +21,14 @@ public interface PaymentInitiatePort {
             String idempotencyKey,
             String returnUrl);
 
+    // Initiates an async gateway payment that hands the buyer off to a hosted page (for example VNPay).
+    TokenInitResult initRedirectPayment(
+            String orderId,
+            String userId,
+            String gatewayKind,
+            String idempotencyKey,
+            String returnUrl);
+
     TokenInitResult syncTokenPayment(String paymentId, String userId);
 
     void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey);

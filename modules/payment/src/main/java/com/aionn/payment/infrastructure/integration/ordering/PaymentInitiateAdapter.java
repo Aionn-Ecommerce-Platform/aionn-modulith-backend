@@ -4,6 +4,8 @@ import com.aionn.payment.application.dto.payment.PaymentInitiation;
 import com.aionn.payment.application.dto.payment.command.InitiatePaymentCommand;
 import com.aionn.payment.application.dto.payment.command.RefundPaymentCommand;
 import com.aionn.payment.application.service.PaymentService;
+import com.aionn.payment.domain.exception.PaymentErrorCode;
+import com.aionn.payment.domain.exception.PaymentException;
 import com.aionn.payment.domain.model.Payment;
 import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import com.aionn.payment.domain.valueobject.PaymentStatus;
@@ -42,6 +44,22 @@ public class PaymentInitiateAdapter implements PaymentInitiatePort {
                 orderId, userId, "stripe_tokenizer", kind, idempotencyKey, null, null, paymentToken, returnUrl));
         Payment payment = initiation.payment();
         return toTokenResult(initiation, payment);
+    }
+
+    @Override
+    public TokenInitResult initRedirectPayment(String orderId, String userId, String gatewayKind,
+            String idempotencyKey, String returnUrl) {
+        PaymentGatewayKind kind = gatewayKind == null || gatewayKind.isBlank()
+                ? PaymentGatewayKind.VNPAY
+                : PaymentGatewayKind.valueOf(gatewayKind.toUpperCase());
+        // Only VNPay completes through a hosted redirect page; Stripe uses the tokenized flow.
+        if (kind != PaymentGatewayKind.VNPAY) {
+            throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT,
+                    "Redirect payment is only supported for VNPAY");
+        }
+        PaymentInitiation initiation = paymentService.initiate(new InitiatePaymentCommand(
+                orderId, userId, null, kind, idempotencyKey, null, null, null, returnUrl));
+        return toTokenResult(initiation, initiation.payment());
     }
 
     @Override

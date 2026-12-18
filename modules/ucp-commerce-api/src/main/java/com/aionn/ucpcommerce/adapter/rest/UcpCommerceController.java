@@ -115,6 +115,17 @@ public class UcpCommerceController {
                 request.returnUrl());
     }
 
+    @PostMapping("/payments/initiate-redirect")
+    public PaymentInitiatePort.TokenInitResult initiateRedirectPayment(
+            @RequestBody UcpRedirectPaymentRequest request) {
+        return paymentInitiatePort.initRedirectPayment(
+                request.orderId(),
+                request.userId(),
+                request.gateway(),
+                request.idempotencyKey(),
+                request.returnUrl());
+    }
+
     @PostMapping("/payments/{paymentId}/sync")
     public PaymentInitiatePort.TokenInitResult syncPayment(@PathVariable String paymentId,
             @RequestParam String userId) {
@@ -169,6 +180,10 @@ public class UcpCommerceController {
 
     public record UcpPaymentRequest(String orderId, String userId, String paymentToken,
             String gateway, String idempotencyKey, String returnUrl) {
+    }
+
+    public record UcpRedirectPaymentRequest(String orderId, String userId, String gateway,
+            String idempotencyKey, String returnUrl) {
     }
 
     public record CancelPendingPaymentRequest(String orderId, String reasonCode, String reason) {

@@ -20,6 +20,7 @@ import com.aionn.payment.domain.exception.PaymentException;
 import com.aionn.payment.domain.model.Payment;
 import com.aionn.payment.domain.model.PaymentMethod;
 import com.aionn.payment.domain.model.RefundOperation;
+import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 import com.aionn.payment.domain.valueobject.PaymentStatus;
 import com.aionn.payment.domain.model.TransactionLedger;
 import com.aionn.payment.domain.valueobject.LedgerEntryType;
@@ -616,7 +617,28 @@ public class PaymentService {
             throw new PaymentException(PaymentErrorCode.PAYMENT_DUPLICATE,
                     "Idempotency key was already used with a different payment request");
         }
-        return new PaymentInitiation(priorPayment, null);
+        String redirectUrl = null;
+        // A lost response to a pending VNPay initiation is retried with the same idempotency
+        // key; rebuild the signed payment URL for the same payment instead of returning null.
+        if (priorPayment.getGateway() == PaymentGatewayKind.VNPAY
+                && (priorPayment.getStatus() == PaymentStatus.INITIATED
+                        || priorPayment.getStatus() == PaymentStatus.PROCESSING)) {
+            PaymentProviderClient.Authorization auth = providerRouter.route(PaymentGatewayKind.VNPAY)
+                    .authorize(new PaymentProviderClient.AuthorizationRequest(
+                            priorPayment.getPaymentId(),
+                            priorPayment.getOrderId(),
+                            priorPayment.getUserId(),
+                            null,
+                            null,
+                            priorPayment.getAmount().amount(),
+                            priorPayment.getAmount().currency(),
+                            command.idempotencyKey(),
+                            command.returnUrl()));
+            if (auth != null) {
+                redirectUrl = auth.authUrl();
+            }
+        }
+        return new PaymentInitiation(priorPayment, redirectUrl);
     }
 
     private static String effectiveOrderId(InitiatePaymentCommand command) {

@@ -14,6 +14,7 @@ import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.CancelPendingPay
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.CartVoucherRequest;
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.CartVouchersRequest;
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.UcpPaymentRequest;
+import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.UcpRedirectPaymentRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -109,6 +110,23 @@ class UcpCommerceControllerTest {
         assertThat(actual).isSameAs(result);
         verify(paymentInitiatePort).initPaymentWithToken(
                 "order-1", "user-1", "pm_123", "STRIPE", "idem-1", "https://shop/return");
+    }
+
+    @Test
+    void initiateRedirectPaymentDelegatesAllFieldsToPaymentPort() {
+        PaymentInitiatePort.TokenInitResult result = new PaymentInitiatePort.TokenInitResult(
+                "pay-vn-1", "INITIATED", false, "https://sandbox.vnpayment.vn/pay",
+                null, null, null);
+        when(paymentInitiatePort.initRedirectPayment(
+                "order-1", "user-1", "VNPAY", "idem-1", "https://shop/return"))
+                .thenReturn(result);
+
+        PaymentInitiatePort.TokenInitResult actual = controller.initiateRedirectPayment(
+                new UcpRedirectPaymentRequest("order-1", "user-1", "VNPAY", "idem-1", "https://shop/return"));
+
+        assertThat(actual).isSameAs(result);
+        verify(paymentInitiatePort).initRedirectPayment(
+                "order-1", "user-1", "VNPAY", "idem-1", "https://shop/return");
     }
 
     @Test
