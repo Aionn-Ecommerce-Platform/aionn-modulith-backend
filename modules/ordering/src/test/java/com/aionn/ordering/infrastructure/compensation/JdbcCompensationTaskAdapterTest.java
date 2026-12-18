@@ -39,7 +39,8 @@ class JdbcCompensationTaskAdapterTest {
                 eq("user-1"), eq("order-1"), eq("aborted"), isNull(), isNull(), isNull());
         assertThat(sql.getValue())
                 .contains("amount")
-                .contains("currency");
+                .contains("currency")
+                .contains("CAST(? AS NUMERIC) IS NULL");
         assertThat(sql.getValue())
                 .contains("INSERT INTO ordering_compensation_tasks")
                 .contains("ON CONFLICT (task_id) DO UPDATE")
