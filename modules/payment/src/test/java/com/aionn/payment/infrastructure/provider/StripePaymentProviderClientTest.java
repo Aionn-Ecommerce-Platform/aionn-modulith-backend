@@ -170,6 +170,37 @@ class StripePaymentProviderClientTest {
     }
 
     @Test
+    void replayAuthorizationShouldReturnChallengeDetails() {
+        try (MockedStatic<PaymentIntent> mockedIntent = Mockito.mockStatic(PaymentIntent.class)) {
+            PaymentIntent mockIntent = mock(PaymentIntent.class);
+            when(mockIntent.getId()).thenReturn("pi_123");
+            when(mockIntent.getStatus()).thenReturn("requires_action");
+            when(mockIntent.getClientSecret()).thenReturn("secret_123");
+            PaymentIntent.NextAction mockAction = mock(PaymentIntent.NextAction.class);
+            com.stripe.model.PaymentIntent.NextAction.RedirectToUrl mockRedirect =
+                    mock(com.stripe.model.PaymentIntent.NextAction.RedirectToUrl.class);
+            when(mockRedirect.getUrl()).thenReturn("http://3dsecure-url");
+            when(mockAction.getRedirectToUrl()).thenReturn(mockRedirect);
+            when(mockIntent.getNextAction()).thenReturn(mockAction);
+            mockedIntent.when(() -> PaymentIntent.retrieve(eq("pi_123"), any(RequestOptions.class)))
+                    .thenReturn(mockIntent);
+
+            PaymentProviderClient.Authorization auth = client.replayAuthorization("pi_123");
+
+            assertNotNull(auth);
+            assertFalse(auth.captured());
+            assertEquals("http://3dsecure-url", auth.authUrl());
+            assertEquals("secret_123", auth.clientSecret());
+        }
+    }
+
+    @Test
+    void replayAuthorizationShouldReturnNullWithoutTransactionNo() {
+        assertNull(client.replayAuthorization(null));
+        assertNull(client.replayAuthorization(" "));
+    }
+
+    @Test
     void authorizeShouldHandleRequiresActionStatus() {
         try (MockedStatic<PaymentIntent> mockedIntent = Mockito.mockStatic(PaymentIntent.class)) {
             PaymentIntent mockIntent = mock(PaymentIntent.class);

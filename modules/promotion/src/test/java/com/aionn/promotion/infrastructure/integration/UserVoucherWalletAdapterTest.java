@@ -55,6 +55,18 @@ class UserVoucherWalletAdapterTest {
     }
 
     @Test
+    void returnsEmptyPageWhenOnlyUnsupportedStatusesAreRequested() {
+        UserVoucherWalletAdapter adapter = new UserVoucherWalletAdapter(listMyVouchersInputPort);
+
+        UserVoucherWalletQueryPort.WalletPage page = adapter.list(
+                "user-1", List.of("UNKNOWN"), 0, 20);
+
+        assertThat(page.content()).isEmpty();
+        assertThat(page.totalElements()).isZero();
+        verifyNoInteractions(listMyVouchersInputPort);
+    }
+
+    @Test
     void returnsEmptyPageForBlankUserWithoutQuerying() {
         UserVoucherWalletAdapter adapter = new UserVoucherWalletAdapter(listMyVouchersInputPort);
 

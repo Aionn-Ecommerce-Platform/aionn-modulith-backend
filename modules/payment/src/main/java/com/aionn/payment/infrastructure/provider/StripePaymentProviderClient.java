@@ -167,6 +167,29 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
     }
 
     @Override
+    public PaymentProviderClient.Authorization replayAuthorization(String transactionNo) {
+        if (transactionNo == null || transactionNo.isBlank()) {
+            return null;
+        }
+        try {
+            PaymentIntent intent = PaymentIntent.retrieve(transactionNo,
+                    RequestOptions.builder().setApiKey(properties.apiKey()).build());
+            if (!"requires_action".equals(intent.getStatus())) {
+                return null;
+            }
+            String redirectUrl = intent.getNextAction() != null
+                    && intent.getNextAction().getRedirectToUrl() != null
+                            ? intent.getNextAction().getRedirectToUrl().getUrl()
+                            : null;
+            return new PaymentProviderClient.Authorization(
+                    false, intent.getId(), redirectUrl, null, null, intent.getClientSecret());
+        } catch (StripeException ex) {
+            log.warn("Stripe replay authorization lookup failed for {}: {}", transactionNo, ex.getMessage());
+            return null;
+        }
+    }
+
+    @Override
     public PaymentProviderClient.ProviderStatus fetchStatus(String transactionNo) {
         if (transactionNo == null || transactionNo.isBlank()) {
             return null;

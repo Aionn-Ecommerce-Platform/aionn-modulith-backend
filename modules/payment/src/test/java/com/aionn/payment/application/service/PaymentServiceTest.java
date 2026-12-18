@@ -156,6 +156,28 @@ class PaymentServiceTest {
         }
 
         @Test
+        void initiateReplayForPendingStripeRegeneratesThreeDsHandoff() {
+                Payment existing = Payment.initiate("p-stripe-1", "o-stripe-1", "u-stripe-1", "m1",
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-stripe-1", fixedInstant);
+                existing.recordTransactionNo("pi_stripe_1", fixedInstant);
+                when(paymentPersistencePort.findByIdempotencyKey("idem-stripe-1")).thenReturn(Optional.of(existing));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.replayAuthorization("pi_stripe_1")).thenReturn(
+                                new PaymentProviderClient.Authorization(
+                                                false, "pi_stripe_1", "https://stripe.test/3ds/replay",
+                                                null, null, "secret_replay"));
+
+                PaymentInitiation result = service.initiate(new InitiatePaymentCommand(
+                                "o-stripe-1", "u-stripe-1", "m1", PaymentGatewayKind.STRIPE, "idem-stripe-1"));
+
+                assertThat(result.payment().getPaymentId()).isEqualTo("p-stripe-1");
+                assertThat(result.redirectUrl()).isEqualTo("https://stripe.test/3ds/replay");
+                assertThat(result.clientSecret()).isEqualTo("secret_replay");
+                verify(paymentPersistencePort, never()).save(any());
+        }
+
+        @Test
         void initiateAsyncReturnsRedirectUrl() {
                 when(paymentPersistencePort.findByIdempotencyKey("idem-2")).thenReturn(Optional.empty());
                 when(paymentPersistencePort.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));

@@ -35,6 +35,9 @@ public class UserVoucherWalletAdapter implements UserVoucherWalletQueryPort {
         int safePage = Math.max(0, page);
         int safeLimit = Math.min(Math.max(1, limit), MAX_LIMIT);
         List<String> normalizedStatuses = normalizeStatuses(statuses);
+        if (statuses != null && !statuses.isEmpty() && normalizedStatuses.isEmpty()) {
+            return new WalletPage(List.of(), 0L);
+        }
         UserVoucherPageResult result = listMyVouchersInputPort.executePaged(
                 userId, normalizedStatuses, safePage, safeLimit);
         List<WalletVoucher> content = result.content() == null ? List.of()
