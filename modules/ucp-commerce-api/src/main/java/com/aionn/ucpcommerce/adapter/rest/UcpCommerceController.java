@@ -9,6 +9,7 @@ import com.aionn.contracts.port.ordering.CartOperationsPort;
 import com.aionn.contracts.port.ordering.CheckoutQuotePort;
 import com.aionn.contracts.port.ordering.OrderPlacementPort;
 import com.aionn.contracts.port.ordering.OrderSnapshotQueryPort;
+import com.aionn.contracts.port.payment.PaymentInitiatePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,6 +39,7 @@ public class UcpCommerceController {
     private final AddressLookupPort addressLookupPort;
     private final AgentCredentialPort agentCredentialPort;
     private final UserRoleQueryPort userRoleQueryPort;
+    private final PaymentInitiatePort paymentInitiatePort;
 
     @PostMapping("/catalog/search")
     public List<CatalogQueryPort.ProductView> search(@RequestBody CatalogQueryPort.SearchCriteria criteria) {
@@ -74,6 +76,18 @@ public class UcpCommerceController {
         return cartOperationsPort.saveCartItems(cartId, request.userId(), request.items());
     }
 
+    @PostMapping("/carts/{cartId}/voucher")
+    public CartOperationsPort.CartSnapshot applyCartVoucher(@PathVariable String cartId,
+            @RequestBody CartVoucherRequest request) {
+        return cartOperationsPort.applyVoucher(cartId, request.userId(), request.voucherCode());
+    }
+
+    @PostMapping("/carts/{cartId}/vouchers")
+    public CartOperationsPort.CartSnapshot applyCartVouchers(@PathVariable String cartId,
+            @RequestBody CartVouchersRequest request) {
+        return cartOperationsPort.applyVoucherCodes(cartId, request.userId(), request.voucherCodes());
+    }
+
     @DeleteMapping("/carts/{cartId}")
     public CartOperationsPort.CartSnapshot clearCart(@PathVariable String cartId,
             @RequestParam String userId) {
@@ -88,6 +102,30 @@ public class UcpCommerceController {
     @PostMapping("/orders/headless")
     public OrderPlacementPort.PlacedOrder placeOrder(@RequestBody OrderPlacementPort.PlaceCommand command) {
         return orderPlacementPort.placeHeadless(command);
+    }
+
+    @PostMapping("/payments/initiate")
+    public PaymentInitiatePort.TokenInitResult initiatePayment(@RequestBody UcpPaymentRequest request) {
+        return paymentInitiatePort.initPaymentWithToken(
+                request.orderId(),
+                request.userId(),
+                request.paymentToken(),
+                request.gateway(),
+                request.idempotencyKey(),
+                request.returnUrl());
+    }
+
+    @PostMapping("/payments/{paymentId}/sync")
+    public PaymentInitiatePort.TokenInitResult syncPayment(@PathVariable String paymentId,
+            @RequestParam String userId) {
+        return paymentInitiatePort.syncTokenPayment(paymentId, userId);
+    }
+
+    @PostMapping("/payments/cancel-pending")
+    public Map<String, Object> cancelPendingPayments(@RequestBody CancelPendingPaymentRequest request) {
+        int failed = paymentInitiatePort.cancelPendingForOrder(
+                request.orderId(), request.reasonCode(), request.reason());
+        return Map.of("failed", failed);
     }
 
     @GetMapping("/orders/{orderId}")
@@ -121,5 +159,18 @@ public class UcpCommerceController {
     }
 
     public record CartSaveRequest(String userId, Map<String, Integer> items) {
+    }
+
+    public record CartVoucherRequest(String userId, String voucherCode) {
+    }
+
+    public record CartVouchersRequest(String userId, List<String> voucherCodes) {
+    }
+
+    public record UcpPaymentRequest(String orderId, String userId, String paymentToken,
+            String gateway, String idempotencyKey, String returnUrl) {
+    }
+
+    public record CancelPendingPaymentRequest(String orderId, String reasonCode, String reason) {
     }
 }

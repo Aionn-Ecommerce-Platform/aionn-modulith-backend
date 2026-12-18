@@ -21,7 +21,7 @@ import java.util.Set;
 @Getter
 public class Conversation extends AggregateRoot {
 
-    /** Reserved peer id for the Aionn customer-support inbox. */
+
     public static final String SUPPORT_PEER_ID = "AIONN_SUPPORT";
 
     private final String conversationId;

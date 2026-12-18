@@ -23,10 +23,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Executes one transactional batch of account-deletion requests whose grace period has
- * expired. The scheduler calls this repeatedly until a batch comes back short.
- */
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class AccountDeletionProcessor {
@@ -43,7 +43,7 @@ public class AccountDeletionProcessor {
     private final AccountManagementProperties properties;
     private final Clock clock;
 
-    /** Shared with the scheduler to detect when the final, short batch has been reached. */
+
     public int batchSize() {
         return properties.deletion().batchSize();
     }

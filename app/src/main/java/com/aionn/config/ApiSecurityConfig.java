@@ -101,7 +101,8 @@ public class ApiSecurityConfig {
                                                                 "/api/v1/promotions/campaigns/*",
                                                                 "/api/v1/promotions/campaigns/*/vouchers",
                                                                 "/api/v1/promotions/shop-vouchers/merchant/*",
-                                                                "/api/v1/payments/vnpay/return")
+                                                                "/api/v1/payments/vnpay/return",
+                                                                "/api/v1/payments/vnpay/ipn")
                                                 .permitAll()
                                                 .requestMatchers(
                                                                 "/ws/chat/**",

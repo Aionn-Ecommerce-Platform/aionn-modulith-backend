@@ -44,6 +44,12 @@ public class CartEntity {
     @Column(name = "voucher_code", length = 50)
     private String voucherCode;
 
+    @Column(name = "shop_voucher_code", length = 50)
+    private String shopVoucherCode;
+
+    @Column(name = "shipping_voucher_code", length = 50)
+    private String shippingVoucherCode;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

@@ -38,12 +38,12 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Web tests for UserPreferenceController covering:
- * - read (general preferences),
- * - update general/notification/AI-privacy preferences,
- * - authentication enforcement.
- */
+
+
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class UserPreferenceControllerWebTest {
 

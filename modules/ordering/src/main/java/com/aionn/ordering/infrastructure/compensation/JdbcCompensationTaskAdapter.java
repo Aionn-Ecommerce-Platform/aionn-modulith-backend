@@ -1,6 +1,7 @@
 package com.aionn.ordering.infrastructure.compensation;
 
 import com.aionn.ordering.application.port.out.CompensationTaskPort;
+import com.aionn.ordering.application.port.out.CompensationTaskPort.DeadLetterTask;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -59,6 +60,44 @@ public class JdbcCompensationTaskAdapter implements CompensationTaskPort {
                    AND attempts < ? AND next_attempt_at <= ?
                  ORDER BY next_attempt_at, task_id LIMIT ?
                 """, String.class, maxAttempts, Timestamp.from(now), limit);
+    }
+
+    @Override
+    public List<DeadLetterTask> findDeadLetters(int limit, int offset) {
+        return jdbc.query("""
+                SELECT task_id, task_type, resource_id, user_id, order_id, reason, attempts,
+                       amount, currency, last_error, created_at, updated_at
+                  FROM ordering_compensation_tasks
+                 WHERE status = 'DEAD_LETTER'
+                 ORDER BY updated_at DESC, task_id
+                 LIMIT ? OFFSET ?
+                """, (rs, row) -> new DeadLetterTask(
+                        rs.getString("task_id"),
+                        Type.valueOf(rs.getString("task_type")),
+                        rs.getString("resource_id"),
+                        rs.getString("user_id"),
+                        rs.getString("order_id"),
+                        rs.getString("reason"),
+                        rs.getInt("attempts"),
+                        rs.getBigDecimal("amount"),
+                        rs.getString("currency"),
+                        rs.getString("last_error"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getTimestamp("updated_at").toInstant()), limit, offset);
+    }
+
+    @Override
+    public boolean requeueDeadLetter(String taskId) {
+        return jdbc.update("""
+                UPDATE ordering_compensation_tasks
+                   SET status = CASE WHEN amount IS NOT NULL THEN 'AMOUNT_PENDING' ELSE 'PENDING' END,
+                       attempts = 0,
+                       next_attempt_at = NOW(),
+                       last_error = NULL,
+                       completed_at = NULL,
+                       updated_at = NOW()
+                 WHERE task_id = ? AND status = 'DEAD_LETTER'
+                """, taskId) == 1;
     }
 
     @Override

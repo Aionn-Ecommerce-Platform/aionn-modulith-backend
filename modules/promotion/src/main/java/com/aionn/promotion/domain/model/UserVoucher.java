@@ -18,13 +18,13 @@ public class UserVoucher extends AggregateRoot {
     private final String userVoucherId;
     private final String voucherCode;
     private final String userId;
-    /**
-     * Per-delivery dedup key (e.g. {@code order-<orderId>} for compensation
-     * grants). Distinct keys let the same user hold several grants of one voucher
-     * code - one per late order - while a repeated delivery webhook stays
-     * idempotent on its own key. {@code null} marks the default claim, which
-     * remains unique per user and voucher.
-     */
+
+
+
+
+
+
+
     private String entitlementKey;
     private UserVoucherStatus status;
     private String reservedOrderId;

@@ -9,17 +9,17 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-/**
- * Test-only interceptor that propagates a previously installed
- * {@link Authentication} (e.g. set by {@link TestAuth}) onto the
- * request as its user principal so argument resolvers can resolve it.
- *
- * <p>
- * Mirrors the identity-module helper of the same name so that
- * standalone MockMvc setups can mimic the real Spring Security flow
- * without pulling in {@code spring-security-test}.
- * </p>
- */
+
+
+
+
+
+
+
+
+
+
+
 public class MockSecurityInterceptor implements HandlerInterceptor {
 
     @Override

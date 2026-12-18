@@ -32,7 +32,7 @@ public interface UserVoucherPersistencePort {
 
     long countActiveByUser(String userId, java.time.Instant now);
 
-    /** Serializes limit checks for one user across concurrent claims. */
+    // Serializes limit checks for one user across concurrent claims.
     void lockUserClaim(String userId);
 
     List<UserVoucher> findByUser(String userId, int limit);

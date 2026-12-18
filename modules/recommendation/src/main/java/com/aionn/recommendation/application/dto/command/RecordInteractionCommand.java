@@ -6,10 +6,10 @@ import com.aionn.sharedkernel.application.command.Command;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * One behavioural signal to ingest. {@code productId} may be null when the source event is SKU-scoped
- * (cart, order lines); the ingest service resolves it through catalog.
- */
+
+
+
+
 public record RecordInteractionCommand(
         String userId,
         String productId,
@@ -39,7 +39,7 @@ public record RecordInteractionCommand(
                 userId, null, skuId, type, occurredAt, sourceEventId, List.of(), null, null);
     }
 
-    /** A search carries filter intent (facets + optional keyword), never a product. */
+
     public static RecordInteractionCommand forSearch(
             String userId, Instant occurredAt, String sourceEventId,
             List<String> categoryIds, String brandId, String keyword) {

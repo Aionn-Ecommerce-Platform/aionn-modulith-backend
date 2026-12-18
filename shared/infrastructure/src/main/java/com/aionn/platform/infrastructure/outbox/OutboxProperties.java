@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
-/** Centralised outbox tuning so every instance uses validated, externally configurable values. */
+
 @Validated
 @ConfigurationProperties(prefix = "aionn.outbox")
 public record OutboxProperties(

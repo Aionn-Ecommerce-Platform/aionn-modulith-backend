@@ -30,7 +30,7 @@ public class Shipment extends AggregateRoot {
     private final String currency;
     private final ShipmentType type;
     private final String returnId;
-    /** Sender address snapshot. Populated for reverse pickups (customer -> warehouse). */
+
     private final ShipmentAddress origin;
 
     private String trackingCode;
@@ -218,10 +218,10 @@ public class Shipment extends AggregateRoot {
                 () -> new ShippingException(ShippingErrorCode.SHIPMENT_FORBIDDEN));
     }
 
-    /**
-     * Corrects the amount collected at the door. Prepaid orders must never be charged a
-     * second time, so registration normalizes their COD to zero.
-     */
+
+
+
+
     public void normalizeCodAmount(BigDecimal amount) {
         if (status != ShipmentStatus.REQUESTED || trackingCode != null) {
             return;

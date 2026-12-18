@@ -122,6 +122,15 @@ cancellation transaction. Payment and Shipping outcome events remain triggers
 into Ordering's lifecycle handlers, while Ordering owns the order state
 transition and downstream compensation.
 
+Tasks that exhaust `ordering.compensation.max-attempts` (default 10 failed
+retry attempts) move to `DEAD_LETTER`. Operators with `ROLE_SYSTEM_ADMIN` can
+list them with `GET /api/v1/admin/ordering/compensation/dead-letters` (bounded
+`page`/`size` pagination) and requeue one with
+`POST /api/v1/admin/ordering/compensation/dead-letters/{taskId}/requeue`.
+Requeue resets `attempts` and `last_error`, schedules the task for the next
+retry sweep (`PENDING`, or `AMOUNT_PENDING` for refund tasks with an amount),
+and leaves the task idempotent for the retry service.
+
 ### Returns and refunds
 
 - Return requests are allowed within the configured window (default: 7 days

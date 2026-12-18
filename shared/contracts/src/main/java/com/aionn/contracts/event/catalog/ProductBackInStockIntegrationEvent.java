@@ -5,7 +5,7 @@ import com.aionn.contracts.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.Objects;
 
-/** Notifies one buyer that a SKU they asked about is available again. */
+
 public record ProductBackInStockIntegrationEvent(
         String eventId,
         String userId,

@@ -112,12 +112,12 @@ public class IdentityProviderConfigurationValidator implements SmartInitializing
         requireNotBlank(registrationProperties.twilio().fromPhoneNumber(), "TWILIO_FROM_PHONE_NUMBER");
     }
 
-    /**
-     * Exposing an OTP in the HTTP response defeats phone ownership verification. It
-     * is only
-     * acceptable for local/dev profiles where the developer cannot read the
-     * SMS/email sink.
-     */
+
+
+
+
+
+
     private void validateOtpExposure() {
         if (!registrationProperties.exposeOtpInResponse() || !hasActiveProfile() || isLocalDevProfile()) {
             return;

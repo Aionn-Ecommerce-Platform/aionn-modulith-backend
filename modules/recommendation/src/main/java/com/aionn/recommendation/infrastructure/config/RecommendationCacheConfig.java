@@ -12,10 +12,10 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Duration;
 import java.util.List;
 
-/**
- * Caches ranked slates, not availability. Stock is the fastest-changing input and is applied after the
- * cache; folding it in would serve out-of-stock products for the whole TTL.
- */
+
+
+
+
 @Configuration
 public class RecommendationCacheConfig {
 

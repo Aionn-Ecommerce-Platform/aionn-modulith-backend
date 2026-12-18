@@ -43,7 +43,7 @@ public interface ShippingGatewayPort {
                         String labelUrl) {
         }
 
-        /** Weight is for {@code qty} units; box dimensions describe one unit. */
+
         record ParcelLine(
                         Integer weightGram,
                         BigDecimal lengthCm,

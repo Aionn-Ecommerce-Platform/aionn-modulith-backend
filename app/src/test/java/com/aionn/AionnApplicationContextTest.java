@@ -10,7 +10,7 @@ import org.springframework.test.context.TestPropertySource;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Boots the real application graph against PostgreSQL rather than a test-only application. */
+
 @TestPropertySource(properties = {
         "identity.mfa.encryption-key=context-test-key-with-sufficient-entropy",
         "identity.jwt.secret=context-test-jwt-secret-with-sufficient-entropy",

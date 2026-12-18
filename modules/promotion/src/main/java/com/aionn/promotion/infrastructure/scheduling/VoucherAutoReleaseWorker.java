@@ -22,10 +22,10 @@ public class VoucherAutoReleaseWorker {
     private final EventPublisher eventPublisher;
     private final Clock clock;
 
-    /**
-     * Releases one expired user-voucher reservation in a fresh transaction so
-     * a single failure doesn't poison the whole sweep batch.
-     */
+
+
+
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean releaseOne(String userVoucherId) {
         UserVoucher uv = userVoucherPersistencePort.findByIdForUpdate(userVoucherId).orElse(null);

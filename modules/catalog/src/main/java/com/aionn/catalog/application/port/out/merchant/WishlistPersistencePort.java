@@ -3,7 +3,8 @@ package com.aionn.catalog.application.port.out.merchant;
 import java.time.Instant;
 import java.util.List;
 
-/** Persistence for the buyer's saved products. */
+
+// Persistence for the buyer's saved products.
 public interface WishlistPersistencePort {
 
     boolean add(String userId, String productId, Instant addedAt);

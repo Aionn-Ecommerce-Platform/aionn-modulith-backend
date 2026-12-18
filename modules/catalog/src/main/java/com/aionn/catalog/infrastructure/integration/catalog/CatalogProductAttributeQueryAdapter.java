@@ -19,13 +19,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Exposes product classification to other modules without leaking catalog's
- * domain types. Only
- * published products surface: recommending an unpublished or taken-down product
- * would let a user
- * follow a link to something they cannot buy.
- */
+
+
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class CatalogProductAttributeQueryAdapter implements CatalogProductAttributeQueryPort {

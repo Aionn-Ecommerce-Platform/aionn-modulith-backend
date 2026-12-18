@@ -5,6 +5,8 @@ import java.util.Collection;
 import org.mockito.ArgumentMatchers;
 
 import com.aionn.ordering.application.port.out.CartPersistencePort;
+import com.aionn.ordering.application.port.out.VoucherGateway;
+import com.aionn.ordering.domain.exception.OrderingException;
 import com.aionn.ordering.domain.model.Cart;
 import com.aionn.sharedkernel.application.port.EventPublisher;
 import com.aionn.contracts.port.ordering.CartOperationsPort;
@@ -17,10 +19,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +41,9 @@ class OrderingCartAdapterTest {
     @Mock
     private com.aionn.ordering.infrastructure.persistence.repository.CartRepository cartRepository;
 
+    @Mock
+    private VoucherGateway voucherGateway;
+
     private Clock clock;
     private OrderingCartAdapter adapter;
     private final Instant now = Instant.parse("2026-09-18T10:00:00Z");
@@ -44,7 +51,8 @@ class OrderingCartAdapterTest {
     @BeforeEach
     void setUp() {
         clock = Clock.fixed(now, ZoneId.of("UTC"));
-        adapter = new OrderingCartAdapter(cartPersistencePort, cartRepository, eventPublisher, clock);
+        adapter = new OrderingCartAdapter(cartPersistencePort, cartRepository, eventPublisher, clock,
+                voucherGateway);
     }
 
     @Test
@@ -109,15 +117,67 @@ class OrderingCartAdapterTest {
     }
 
     @Test
+    void applyVoucherCodesClassifiesPlatformShopAndShippingSlots() {
+        Cart cart = Cart.create("cart-6", "user-6", now);
+        when(cartPersistencePort.findByIdForUpdate("cart-6")).thenReturn(Optional.of(cart));
+        when(cartPersistencePort.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(voucherGateway.describe("PLAT10")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+        when(voucherGateway.describe("SHOP20")).thenReturn(new VoucherGateway.VoucherInfo(true, "merchant-1", false));
+        when(voucherGateway.describe("SHIP30")).thenReturn(new VoucherGateway.VoucherInfo(true, null, true));
+
+        CartOperationsPort.CartSnapshot snapshot = adapter.applyVoucherCodes("cart-6", "user-6",
+                List.of("PLAT10", "SHOP20", "SHIP30"));
+
+        assertThat(snapshot.voucherCode()).isEqualTo("PLAT10");
+        assertThat(snapshot.shopVoucherCode()).isEqualTo("SHOP20");
+        assertThat(snapshot.shippingVoucherCode()).isEqualTo("SHIP30");
+        assertThat(snapshot.voucherCodes()).containsExactly("PLAT10", "SHOP20", "SHIP30");
+    }
+
+    @Test
+    void applyVoucherCodesRejectsSecondCodeInSameSlot() {
+        when(voucherGateway.describe("PLAT10")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+        when(voucherGateway.describe("PLAT20")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+
+        assertThatThrownBy(() -> adapter.applyVoucherCodes("cart-7", "user-7", List.of("PLAT10", "PLAT20")))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("Only one platform voucher");
+        verify(cartPersistencePort, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void saveCartItemsPreservesExistingVoucherSlots() {
+        Cart cart = new Cart("cart-9", "user-9", Map.of("old-sku", 1), "PLAT10", "SHOP20", "SHIP30", now, now);
+        when(cartPersistencePort.findByIdForUpdate("cart-9")).thenReturn(Optional.of(cart));
+        when(cartPersistencePort.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CartOperationsPort.CartSnapshot snapshot = adapter.saveCartItems("cart-9", "user-9", Map.of("new-sku", 2));
+
+        assertThat(snapshot.items()).containsOnly(Map.entry("new-sku", 2));
+        assertThat(snapshot.voucherCodes()).containsExactly("PLAT10", "SHOP20", "SHIP30");
+    }
+
+    @Test
+    void applyVoucherCodesWithEmptyListClearsAllSlots() {
+        Cart cart = new Cart("cart-8", "user-8", Map.of("sku-1", 1), "PLAT10", "SHOP20", "SHIP30", now, now);
+        when(cartPersistencePort.findByIdForUpdate("cart-8")).thenReturn(Optional.of(cart));
+        when(cartPersistencePort.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CartOperationsPort.CartSnapshot snapshot = adapter.applyVoucherCodes("cart-8", "user-8", List.of());
+
+        assertThat(snapshot.voucherCodes()).isEmpty();
+    }
+
+    @Test
     void clearCartRemovesAllItems() {
-        Cart cart = Cart.create("cart-5", "user-5", now);
-        cart.addItem("sku-1", 5, now);
+        Cart cart = new Cart("cart-5", "user-5", Map.of("sku-1", 5), "PLAT10", null, null, now, now);
         when(cartPersistencePort.findByIdForUpdate("cart-5")).thenReturn(Optional.of(cart));
         when(cartPersistencePort.save(any(Cart.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         CartOperationsPort.CartSnapshot snapshot = adapter.clearCart("cart-5", "user-5");
 
         assertThat(snapshot.items()).isEmpty();
+        assertThat(snapshot.voucherCodes()).isEmpty();
         verify(cartPersistencePort).save(cart);
         verify(eventPublisher).publish(
                 ArgumentMatchers.<Collection<EventEnvelope>>any());

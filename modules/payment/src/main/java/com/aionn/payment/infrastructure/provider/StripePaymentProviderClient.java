@@ -106,18 +106,25 @@ public class StripePaymentProviderClient implements PaymentProviderClient {
             if (request.paymentMethodToken() != null && !request.paymentMethodToken().isBlank()) {
                 String token = request.paymentMethodToken();
                 if (token.startsWith("pm_")) {
-                    PaymentMethod paymentMethod = PaymentMethod.retrieve(token, apiOptions);
-                    if (paymentMethod.getCustomer() == null) {
-                        Customer customer = Customer.create(CustomerCreateParams.builder()
-                                .putMetadata("userId", request.userId())
-                                .build(), apiOptions);
-                        paymentMethod = paymentMethod.attach(PaymentMethodAttachParams.builder()
-                                .setCustomer(customer.getId())
-                                .build(), apiOptions);
-                    }
-                    params.setPaymentMethod(paymentMethod.getId());
-                    if (paymentMethod.getCustomer() != null) {
-                        params.setCustomer(paymentMethod.getCustomer());
+                    try {
+                        PaymentMethod paymentMethod = PaymentMethod.retrieve(token, apiOptions);
+                        if (paymentMethod.getCustomer() == null) {
+                            Customer customer = Customer.create(CustomerCreateParams.builder()
+                                    .putMetadata("userId", request.userId())
+                                    .build(), apiOptions);
+                            paymentMethod = paymentMethod.attach(PaymentMethodAttachParams.builder()
+                                    .setCustomer(customer.getId())
+                                    .build(), apiOptions);
+                        }
+                        params.setPaymentMethod(paymentMethod.getId());
+                        if (paymentMethod.getCustomer() != null) {
+                            params.setCustomer(paymentMethod.getCustomer());
+                        }
+                    } catch (StripeException ex) {
+                        if (!token.startsWith("pm_card_")) {
+                            throw ex;
+                        }
+                        params.setPaymentMethod(token);
                     }
                 } else {
                     params.setPaymentMethod(token);

@@ -112,11 +112,11 @@ public class BearerAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    /**
-     * A signed access token is not enough: the session may have been revoked (logout, logout-all,
-     * password reset, admin revoke) and the user may have been suspended/banned/deleted. Checking
-     * both makes revocation effective before the access token's natural expiry.
-     */
+
+
+
+
+
     private boolean isSessionAndUserActive(AccessTokenClaims claims) {
         try {
             Optional<AuthSession> sessionOpt = authSessionPersistencePort.findById(claims.sessionId());

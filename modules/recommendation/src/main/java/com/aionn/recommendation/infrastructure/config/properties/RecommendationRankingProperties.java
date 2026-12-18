@@ -10,14 +10,14 @@ import org.springframework.validation.annotation.Validated;
 
 import java.math.BigDecimal;
 
-/**
- * Signal weights for hybrid ranking.
- *
- * <p>The three surface weights are relative - {@code HybridRankingPolicy} divides by their sum - so
- * they need not add to one, but they must not be negative: a negative weight would let a signal
- * subtract from a score and could drive the sum to zero or below, which makes every slate empty
- * without raising an error anywhere.
- */
+
+
+
+
+
+
+
+
 @Validated
 @ConfigurationProperties(prefix = "recommendation.ranking")
 public record RecommendationRankingProperties(

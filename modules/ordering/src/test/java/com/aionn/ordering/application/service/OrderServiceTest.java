@@ -602,6 +602,104 @@ class OrderServiceTest {
     }
 
     @Test
+    void placeOrderHeadlessClassifiesMultipleVoucherCodesIntoPlatformShopAndShippingSlots() {
+        PlaceOrderHeadlessCommand command = new PlaceOrderHeadlessCommand(
+                USER_ID,
+                List.of(new PlaceOrderHeadlessCommand.Line("sku-1", 2)),
+                null, "COD", "VND", address(), "headless-multi-vouchers", null, null,
+                List.of("SHIP30", "PLAT10", "SHOP20"));
+
+        CatalogPricingGateway.SkuPricing skuPricing = new CatalogPricingGateway.SkuPricing(
+                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "VND", true,
+                List.of(), "registration-1",
+                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null));
+        when(catalogPricingGateway.resolve(List.of("sku-1"))).thenReturn(Map.of("sku-1", skuPricing));
+        StockReservationGateway.Reservation reservation = new StockReservationGateway.Reservation(
+                "res-1", "sku-1", "wh-1", 2, BigDecimal.valueOf(100), "VND");
+        when(stockReservationGateway.reserveAll(anyString(), ArgumentMatchers.anyList(), eq(86400)))
+                .thenReturn(List.of(reservation));
+        when(shippingGateway.quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"), anyList(), any()))
+                .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.valueOf(30000), "VND"));
+        when(orderPersistencePort.save(ArgumentMatchers.any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(voucherGateway.describe("PLAT10")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+        when(voucherGateway.describe("SHOP20")).thenReturn(new VoucherGateway.VoucherInfo(true, MERCHANT_ID, false));
+        when(voucherGateway.describe("SHIP30")).thenReturn(new VoucherGateway.VoucherInfo(true, null, true));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("PLAT10"), anyString(),
+                any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.TEN, "VND", true, null));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHOP20"), anyString(),
+                any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.valueOf(20), "VND", true, null));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHIP30"), anyString(),
+                any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.valueOf(30000), "VND", true, null, true));
+
+        Order result = orderService.placeOrderHeadless(command);
+
+        assertEquals(OrderStatus.APPROVED, result.getStatus());
+        assertEquals(0, result.getTotalAmount().amount().compareTo(BigDecimal.valueOf(170)));
+        assertEquals(0, result.getShippingFee().amount().compareTo(BigDecimal.ZERO));
+        verify(voucherGateway).apply(eq(USER_ID), eq(MERCHANT_ID), eq("PLAT10"), anyString(),
+                eq(BigDecimal.valueOf(200)), eq("VND"), anyList());
+        verify(voucherGateway).apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHOP20"), anyString(),
+                eq(BigDecimal.valueOf(190)), eq("VND"), anyList());
+        verify(voucherGateway).apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHIP30"), anyString(),
+                eq(BigDecimal.valueOf(200)), eq("VND"), anyList());
+    }
+
+    @Test
+    void placeOrderHeadlessRejectsTwoPlatformVoucherCodes() {
+        PlaceOrderHeadlessCommand command = new PlaceOrderHeadlessCommand(
+                USER_ID,
+                List.of(new PlaceOrderHeadlessCommand.Line("sku-1", 1)),
+                null, "COD", "VND", address(), "headless-dup-slot", null, null,
+                List.of("PLAT10", "PLAT20"));
+        when(voucherGateway.describe("PLAT10")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+        when(voucherGateway.describe("PLAT20")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+
+        assertThatThrownBy(() -> orderService.placeOrderHeadless(command))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("Only one platform voucher");
+        org.mockito.Mockito.verifyNoInteractions(stockReservationGateway, catalogPricingGateway);
+    }
+
+    @Test
+    void multiVoucherApplicationFailureReleasesStockAndDoesNotPersistOrder() {
+        var command = new PlaceOrderHeadlessCommand(
+                USER_ID,
+                List.of(new PlaceOrderHeadlessCommand.Line("sku-1", 1)),
+                null, "COD", "VND", address(), "headless-mv-fail", null, null,
+                List.of("PLAT10", "SHOP20"));
+        var skuPricing = new CatalogPricingGateway.SkuPricing(
+                "sku-1", MERCHANT_ID, "wh-1", BigDecimal.valueOf(100), "VND", true,
+                List.of(), null,
+                new CatalogPricingGateway.SkuPricing.Parcel(500, null, null, null));
+        var reservation = new StockReservationGateway.Reservation(
+                "res-1", "sku-1", "wh-1", 1, BigDecimal.valueOf(100), "VND");
+        when(catalogPricingGateway.resolve(List.of("sku-1"))).thenReturn(Map.of("sku-1", skuPricing));
+        when(shippingGateway.quote(anyString(), eq(MERCHANT_ID), eq(address()), eq("VND"), anyList(), any()))
+                .thenReturn(new ShippingGateway.ShippingQuote(BigDecimal.TEN, "VND"));
+        when(stockReservationGateway.reserveAll(anyString(), any(), eq(86400))).thenReturn(List.of(reservation));
+        when(voucherGateway.describe("PLAT10")).thenReturn(new VoucherGateway.VoucherInfo(true, null, false));
+        when(voucherGateway.describe("SHOP20")).thenReturn(new VoucherGateway.VoucherInfo(true, MERCHANT_ID, false));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("PLAT10"), anyString(),
+                any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.TEN, "VND", true, null));
+        when(voucherGateway.apply(eq(USER_ID), eq(MERCHANT_ID), eq("SHOP20"), anyString(),
+                any(BigDecimal.class), eq("VND"), anyList()))
+                .thenReturn(new VoucherGateway.Discount(BigDecimal.ZERO, "VND", false, "voucher-wrong-shop"));
+
+        assertThatThrownBy(() -> orderService.placeOrderHeadless(command))
+                .isInstanceOf(OrderingException.class)
+                .hasMessageContaining("Voucher invalid");
+
+        verify(stockReservationGateway).release("res-1", "order-placement-failed");
+        verify(orderPersistencePort, never()).save(any());
+        verify(voucherGateway, never()).release(anyString(), anyString(), anyString());
+    }
+
+    @Test
     void reservationFailurePersistsFlashSaleReleaseWhenImmediateReleaseFails() {
         var command = new PlaceOrderHeadlessCommand(
                 USER_ID,

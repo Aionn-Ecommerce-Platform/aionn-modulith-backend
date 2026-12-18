@@ -21,17 +21,26 @@ public class Cart extends AggregateRoot {
     private final String userId;
     private final Map<String, Integer> items = new LinkedHashMap<>();
     private String voucherCode;
+    private String shopVoucherCode;
+    private String shippingVoucherCode;
     private final Instant createdAt;
     private Instant updatedAt;
 
     public Cart(String cartId, String userId, Map<String, Integer> items, String voucherCode,
             Instant createdAt, Instant updatedAt) {
+        this(cartId, userId, items, voucherCode, null, null, createdAt, updatedAt);
+    }
+
+    public Cart(String cartId, String userId, Map<String, Integer> items, String voucherCode,
+            String shopVoucherCode, String shippingVoucherCode, Instant createdAt, Instant updatedAt) {
         this.cartId = cartId;
         this.userId = userId;
         if (items != null) {
             this.items.putAll(items);
         }
         this.voucherCode = voucherCode;
+        this.shopVoucherCode = shopVoucherCode;
+        this.shippingVoucherCode = shippingVoucherCode;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -76,12 +85,12 @@ public class Cart extends AggregateRoot {
         registerEvent(new CartEvents.CartItemRemoved(cartId, skuId, updatedAt));
     }
 
-    /**
-     * Idempotent variant of {@link #removeItem(String)}: silently no-ops when
-     * the SKU is not in the cart. Used by post-place-order cleanup where the
-     * cart may have been mutated concurrently or the order was placed via a
-     * "buy now" flow that bypasses the cart.
-     */
+
+
+
+
+
+
     public void removeItemIfPresent(String skuId, Instant now) {
         if (items.remove(skuId) == null) {
             return;
@@ -91,31 +100,70 @@ public class Cart extends AggregateRoot {
     }
 
     public void clear(String reason, Instant now) {
-        if (items.isEmpty() && voucherCode == null) {
+        if (items.isEmpty() && voucherCode == null && shopVoucherCode == null && shippingVoucherCode == null) {
             return;
         }
         items.clear();
         voucherCode = null;
+        shopVoucherCode = null;
+        shippingVoucherCode = null;
         touch(now);
         registerEvent(new CartEvents.CartCleared(cartId, userId, reason, updatedAt));
+    }
+
+    public void replaceItems(Map<String, Integer> newItems, Instant now) {
+        items.clear();
+        if (newItems != null) {
+            newItems.forEach((skuId, qty) -> {
+                if (skuId != null && !skuId.isBlank() && qty != null && qty > 0) {
+                    addItem(skuId, qty, now);
+                }
+            });
+        }
+        touch(now);
     }
 
     public void applyVoucher(String voucherCode, Instant now) {
         if (voucherCode == null || voucherCode.isBlank()) {
             throw new OrderingException(OrderingErrorCode.INVALID_ARGUMENT, "voucherCode must not be blank");
         }
-        this.voucherCode = voucherCode.trim();
+        applyVouchers(voucherCode, null, null, now);
+    }
+
+    public void applyVouchers(String platformVoucherCode, String shopVoucherCode,
+            String shippingVoucherCode, Instant now) {
+        String platform = normalizeVoucher(platformVoucherCode);
+        String shop = normalizeVoucher(shopVoucherCode);
+        String shipping = normalizeVoucher(shippingVoucherCode);
+        if (platform == null && shop == null && shipping == null) {
+            clearVouchers(now);
+            return;
+        }
+        this.voucherCode = platform;
+        this.shopVoucherCode = shop;
+        this.shippingVoucherCode = shipping;
         touch(now);
-        registerEvent(new CartEvents.VoucherApplied(cartId, this.voucherCode, updatedAt));
+        String primaryCode = platform != null ? platform : (shop != null ? shop : shipping);
+        registerEvent(new CartEvents.VoucherApplied(cartId, primaryCode, updatedAt));
     }
 
     public void removeVoucher(Instant now) {
-        if (this.voucherCode == null) {
+        clearVouchers(now);
+    }
+
+    private void clearVouchers(Instant now) {
+        if (voucherCode == null && shopVoucherCode == null && shippingVoucherCode == null) {
             return;
         }
-        this.voucherCode = null;
+        voucherCode = null;
+        shopVoucherCode = null;
+        shippingVoucherCode = null;
         touch(now);
         registerEvent(new CartEvents.VoucherRemoved(cartId, updatedAt));
+    }
+
+    private static String normalizeVoucher(String code) {
+        return code == null || code.isBlank() ? null : code.trim();
     }
 
     public List<Map.Entry<String, Integer>> snapshot() {

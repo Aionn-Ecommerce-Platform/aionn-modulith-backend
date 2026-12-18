@@ -13,10 +13,10 @@ import java.time.Instant;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/**
- * Merchant lifecycle changes must be queued for the async search writer rather than reindexing inline:
- * a single activation can touch hundreds of products, and this listener runs on the outbox thread.
- */
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class MerchantSearchSyncListenerTest {
 

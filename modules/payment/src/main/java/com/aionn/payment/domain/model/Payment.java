@@ -100,10 +100,10 @@ public class Payment extends AggregateRoot {
                                 amount.amount(), amount.currency(), paidAt, now));
         }
 
-        /**
-         * Recovers a locally timed-out payment when the provider confirms a late
-         * capture. The order-side late-capture path refunds the cancelled order.
-         */
+
+
+
+
         public void markPaidAfterTimeout(String transactionNo, Instant now) {
                 Guard.require(status == PaymentStatus.FAILED && "PAYMENT_TIMEOUT".equals(errorCode),
                                 () -> new PaymentException(PaymentErrorCode.PAYMENT_INVALID_STATE,

@@ -7,11 +7,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-/**
- * Propagates an authentication installed by {@link TestAuth} onto the request principal, so a
- * standalone MockMvc setup behaves like the real Spring Security flow. Clears the context afterwards
- * so one authenticated request cannot leak into the next test.
- */
+
+
+
+
+
 public class MockSecurityInterceptor implements HandlerInterceptor {
 
     @Override

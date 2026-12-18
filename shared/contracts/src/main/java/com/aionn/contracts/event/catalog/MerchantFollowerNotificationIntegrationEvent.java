@@ -5,10 +5,10 @@ import com.aionn.contracts.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.Objects;
 
-/**
- * Requests a follower notification for every user following a merchant. The notification module
- * resolves the follower list through {@code MerchantFollowerQueryPort}.
- */
+
+
+
+
 public record MerchantFollowerNotificationIntegrationEvent(
         String eventId,
         String merchantId,

@@ -25,10 +25,10 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class InventoryItemPersistenceAdapter implements InventoryItemPersistencePort {
 
-    /**
-     * SKUs per availability query. Postgres caps bind parameters at 65535; this stays far under it
-     * while still resolving a whole recommendation slate in one round trip.
-     */
+
+
+
+
     private static final int AVAILABILITY_QUERY_CHUNK = 1_000;
 
     private final InventoryItemRepository jpa;

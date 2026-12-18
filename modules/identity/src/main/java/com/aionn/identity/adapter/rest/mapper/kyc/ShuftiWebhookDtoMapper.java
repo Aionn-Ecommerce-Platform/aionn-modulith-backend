@@ -9,9 +9,9 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.util.Locale;
 
-/**
- * Maps Shufti callback events to the provider-neutral webhook command.
- */
+
+
+
 @Component
 @RequiredArgsConstructor
 public class ShuftiWebhookDtoMapper {

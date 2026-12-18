@@ -120,8 +120,18 @@ public class PaymentService {
             return new PaymentInitiation(alreadyPaid.get(), null);
         }
 
-        PaymentMethod method = command.paymentMethodId() == null ? null : inTransaction(() -> {
-            PaymentMethod selected = paymentMethodPersistencePort.findById(command.paymentMethodId())
+        boolean tokenFlow = command.paymentMethodToken() != null && !command.paymentMethodToken().isBlank();
+        if (tokenFlow && command.gateway() == null) {
+            throw new PaymentException(PaymentErrorCode.INVALID_ARGUMENT,
+                    "gateway is required when paying with a payment token");
+        }
+        String effectivePaymentMethodId = command.paymentMethodId();
+        if (tokenFlow && (effectivePaymentMethodId == null || effectivePaymentMethodId.isBlank())) {
+            effectivePaymentMethodId = "external_token";
+        }
+        final String resolvedPaymentMethodId = effectivePaymentMethodId;
+        PaymentMethod method = (tokenFlow || resolvedPaymentMethodId == null) ? null : inTransaction(() -> {
+            PaymentMethod selected = paymentMethodPersistencePort.findById(resolvedPaymentMethodId)
                     .orElseThrow(() -> new PaymentException(PaymentErrorCode.METHOD_NOT_FOUND));
             selected.ensureOwnedBy(command.userId());
             if (selected.getStatus() != PaymentMethodStatus.VERIFIED) {
@@ -133,7 +143,7 @@ public class PaymentService {
         Instant now = clock.instant();
         Money amount = Money.of(totalAmount, currency);
         Payment payment = Payment.initiate(IdGenerator.ulid(), effectiveOrderId, command.userId(),
-                command.paymentMethodId(), amount, command.gateway(), command.idempotencyKey(), now);
+                effectivePaymentMethodId, amount, command.gateway(), command.idempotencyKey(), now);
         Payment saved;
         try {
             saved = inTransaction(() -> {
@@ -153,12 +163,13 @@ public class PaymentService {
         }
 
         PaymentProviderClient client = providerRouter.route(command.gateway());
-        PaymentProviderClient.Authorization auth = client.authorize(
-                new PaymentProviderClient.AuthorizationRequest(
-                        saved.getPaymentId(), effectiveOrderId, command.userId(),
-                        merchantId,
-                        method == null ? null : method.getGatewayToken(),
-                        totalAmount, currency, command.idempotencyKey(), null));
+        PaymentProviderClient.AuthorizationRequest authorizationRequest = new PaymentProviderClient.AuthorizationRequest(
+                saved.getPaymentId(), effectiveOrderId, command.userId(),
+                merchantId,
+                tokenFlow ? command.paymentMethodToken().trim()
+                        : (method == null ? null : method.getGatewayToken()),
+                totalAmount, currency, command.idempotencyKey(), command.returnUrl());
+        PaymentProviderClient.Authorization auth = client.authorize(authorizationRequest);
 
         if (auth.captured()) {
             Payment confirmed = confirm(new ConfirmPaymentCommand(
@@ -457,10 +468,10 @@ public class PaymentService {
         return inTransaction(() -> paymentPersistencePort.findByOrderId(orderId));
     }
 
-    /**
-     * Paginated admin search. Filters are normalised to non-null values so the
-     * PostgreSQL driver never has to infer the type of a null string parameter.
-     */
+
+
+
+
     public AdminPaymentPage listAdmin(String status, String gateway, String search,
             Instant from, Instant to, int page, int size) {
         String statusFilter = status == null ? "" : status.trim().toUpperCase();

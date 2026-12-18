@@ -8,12 +8,12 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * Builds requested data exports off the request thread.
- *
- * <p>The user-facing POST only records the request; this worker turns it into a document. Claims use
- * {@code FOR UPDATE SKIP LOCKED}, so the ShedLock lease is a cost guard rather than the only safety net.
- */
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

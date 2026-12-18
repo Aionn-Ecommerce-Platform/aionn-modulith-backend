@@ -22,10 +22,10 @@ public class MerchantFollowerEventListener {
 
     private static final String EVENT_FOLLOWER_UPDATE = "catalog.merchant-follower-update";
 
-    /**
-     * A popular shop can have thousands of followers. The outbox thread only writes the rows; they are
-     * handed to the delivery executor in chunks so no single task monopolises a worker.
-     */
+
+
+
+
     private static final int DELIVERY_BATCH_SIZE = 100;
 
     private final MerchantFollowerQueryPort followerQueryPort;

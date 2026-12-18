@@ -12,22 +12,28 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Count of 5xx UCP HTTP responses in the selected dashboard time range.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
               },
               {
-                "color": "green",
+                "color": "red",
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
@@ -37,7 +43,7 @@
         "x": 0,
         "y": 0
       },
-      "id": 1,
+      "id": 2,
       "options": {
         "colorMode": "background",
         "graphMode": "none",
@@ -55,12 +61,14 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "up{job=\"aionn-ucp\"}",
-          "legendFormat": "scrape target",
-          "range": true
+          "expr": "sum(increase(http_server_requests_seconds_count{job=\"aionn-ucp\",status=~\"5..\"}[$__range])) or vector(0)",
+          "instant": true,
+          "legendFormat": "UCP HTTP 5xx errors (range)",
+          "range": false,
+          "refId": "A"
         }
       ],
-      "title": "UCP scrape target",
+      "title": "UCP HTTP 5xx errors (range)",
       "type": "stat"
     },
     {
@@ -68,6 +76,199 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Count of 4xx UCP HTTP responses in the selected dashboard time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(increase(http_server_requests_seconds_count{job=\"aionn-ucp\",status=~\"4..\"}[$__range])) or vector(0)",
+          "instant": true,
+          "legendFormat": "UCP HTTP 4xx errors (range)",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "UCP HTTP 4xx errors (range)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Count of UCP protocol requests in the selected dashboard time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "blue",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(increase(ucp_requests_total{job=\"aionn-ucp\"}[$__range])) or vector(0)",
+          "instant": true,
+          "legendFormat": "UCP protocol requests (range)",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "UCP protocol requests (range)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Count of failed UCP webhook deliveries in the selected dashboard time range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(increase(ucp_webhooks_total{job=\"aionn-ucp\",success=\"false\"}[$__range])) or vector(0)",
+          "instant": true,
+          "legendFormat": "UCP webhook failures (range)",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "UCP webhook failures (range)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Count of 4xx and 5xx UCP HTTP responses per minute (5m rate multiplied by 60).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -113,38 +314,79 @@
               }
             ]
           },
-          "unit": "percentunit"
+          "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*5xx.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*4xx.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
-        "h": 5,
-        "w": 9,
-        "x": 6,
-        "y": 0
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
       },
-      "id": 2,
+      "id": 6,
       "options": {
         "legend": {
-          "calcs": [],
+          "calcs": [
+            "lastNotNull"
+          ],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
-          "mode": "single",
-          "sort": "none"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"aionn-ucp\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"aionn-ucp\"}[5m])), 0.001)",
-          "legendFormat": "5xx rate",
-          "range": true
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"aionn-ucp\",status=~\"5..\"}[5m])) * 60",
+          "legendFormat": "5xx / min",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"aionn-ucp\",status=~\"4..\"}[5m])) * 60",
+          "legendFormat": "4xx / min",
+          "range": true,
+          "refId": "B"
         }
       ],
-      "title": "UCP HTTP 5xx rate",
+      "title": "UCP errors / minute (count)",
       "type": "timeseries"
     },
     {
@@ -152,6 +394,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "p95 latency of UCP protocol requests by capability and operation.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -202,15 +445,17 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 5,
-        "w": 9,
-        "x": 15,
-        "y": 0
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
       },
-      "id": 3,
+      "id": 7,
       "options": {
         "legend": {
-          "calcs": [],
+          "calcs": [
+            "lastNotNull"
+          ],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
@@ -225,7 +470,8 @@
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (le, capability, operation) (rate(ucp_requests_duration_seconds_bucket{job=\"aionn-ucp\"}[5m])))",
           "legendFormat": "{{capability}} {{operation}}",
-          "range": true
+          "range": true,
+          "refId": "A"
         }
       ],
       "title": "UCP p95 latency",
@@ -236,6 +482,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "UCP protocol request rate by capability, operation and status.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -289,14 +536,17 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 5
+        "y": 13
       },
-      "id": 4,
+      "id": 8,
       "options": {
         "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -309,7 +559,8 @@
           "editorMode": "code",
           "expr": "sum by (capability, operation, status) (rate(ucp_requests_total{job=\"aionn-ucp\"}[5m])) * 60",
           "legendFormat": "{{capability}} {{operation}} {{status}}",
-          "range": true
+          "range": true,
+          "refId": "A"
         }
       ],
       "title": "UCP requests / minute",
@@ -320,6 +571,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Outbound UCP webhook deliveries per minute by event type and success flag.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -373,14 +625,17 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 5
+        "y": 13
       },
-      "id": 5,
+      "id": 9,
       "options": {
         "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
           "showLegend": true
         },
         "tooltip": {
@@ -393,7 +648,8 @@
           "editorMode": "code",
           "expr": "sum by (event_type, success) (rate(ucp_webhooks_total{job=\"aionn-ucp\"}[5m])) * 60",
           "legendFormat": "{{event_type}} success={{success}}",
-          "range": true
+          "range": true,
+          "refId": "A"
         }
       ],
       "title": "UCP webhook deliveries / minute",
@@ -404,6 +660,103 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "JVM heap used vs max across all heap memory pools.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.9
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 21
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(jvm_memory_used_bytes{job=\"aionn-ucp\",area=\"heap\"}) / clamp_min(sum(jvm_memory_max_bytes{job=\"aionn-ucp\",area=\"heap\"}), 1)",
+          "legendFormat": "heap",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "UCP JVM heap usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Total JVM GC pause time in seconds per minute (5m rate).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -449,20 +802,22 @@
               }
             ]
           },
-          "unit": "percentunit"
+          "unit": "s"
         },
         "overrides": []
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 13
+        "w": 6,
+        "x": 6,
+        "y": 21
       },
-      "id": 6,
+      "id": 11,
       "options": {
         "legend": {
-          "calcs": [],
+          "calcs": [
+            "lastNotNull"
+          ],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
@@ -475,12 +830,218 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "sum(jvm_memory_used_bytes{job=\"aionn-ucp\",area=\"heap\"}) / clamp_min(sum(jvm_memory_max_bytes{job=\"aionn-ucp\",area=\"heap\"}), 1)",
-          "legendFormat": "heap",
-          "range": true
+          "expr": "sum(rate(jvm_gc_pause_seconds_sum{job=\"aionn-ucp\"}[5m])) * 60",
+          "legendFormat": "GC pause sec / min",
+          "range": true,
+          "refId": "A"
         }
       ],
-      "title": "UCP JVM heap",
+      "title": "UCP JVM GC pause / minute",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Process CPU vs system CPU usage percentage.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 21
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "avg(process_cpu_usage{job=\"aionn-ucp\"}) * 100",
+          "legendFormat": "process CPU %",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "editorMode": "code",
+          "expr": "avg(system_cpu_usage{job=\"aionn-ucp\"}) * 100",
+          "legendFormat": "system CPU %",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "UCP CPU usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Database connection pool: active, pending and idle connections.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 21
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "expr": "sum(hikaricp_connections_active{job=\"aionn-ucp\"})",
+          "legendFormat": "active",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(hikaricp_connections_pending{job=\"aionn-ucp\"})",
+          "legendFormat": "pending",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "editorMode": "code",
+          "expr": "sum(hikaricp_connections_idle{job=\"aionn-ucp\"})",
+          "legendFormat": "idle",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "UCP HikariCP connections",
       "type": "timeseries"
     }
   ],

@@ -1,14 +1,14 @@
 package com.aionn.payment.domain.valueobject;
 
-/**
- * Payment lifecycle.
- *
- * <pre>
- *   INITIATED -> PROCESSING -> PAID -> REFUNDED
- *   INITIATED -> FAILED
- *   PROCESSING -> FAILED
- * </pre>
- */
+
+
+
+
+
+
+
+
+
 public enum PaymentStatus {
     INITIATED,
     PROCESSING,

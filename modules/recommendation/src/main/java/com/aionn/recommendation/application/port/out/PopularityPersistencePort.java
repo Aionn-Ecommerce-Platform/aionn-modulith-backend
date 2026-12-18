@@ -17,6 +17,6 @@ public interface PopularityPersistencePort {
 
     int deleteComputedBefore(Instant cutoff);
 
-    /** Drops popularity rows for products whose history was pruned. */
+    // Drops popularity rows for products whose history was pruned.
     int deleteByProductIds(Collection<String> productIds);
 }

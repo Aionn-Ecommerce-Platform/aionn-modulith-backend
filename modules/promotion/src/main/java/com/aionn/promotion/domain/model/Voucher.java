@@ -141,7 +141,7 @@ public class Voucher extends AggregateRoot {
         return voucher;
     }
 
-    /** True when the given order value satisfies this voucher's minimum spend. */
+
     public boolean meetsMinimum(java.math.BigDecimal orderValue) {
         if (minOrderValue == null || minOrderValue.signum() <= 0) {
             return true;
@@ -149,7 +149,7 @@ public class Voucher extends AggregateRoot {
         return orderValue != null && orderValue.compareTo(minOrderValue) >= 0;
     }
 
-    /** True when this voucher reduces the shipping fee rather than the goods. */
+
     public boolean isFreeShipping() {
         return type == VoucherType.FREE_SHIPPING;
     }

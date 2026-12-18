@@ -4,7 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-/** Buyer questions and merchant answers attached to a product. */
+
+// Buyer questions and merchant answers attached to a product.
 public interface ProductQuestionPersistencePort {
 
     Question save(Question question);

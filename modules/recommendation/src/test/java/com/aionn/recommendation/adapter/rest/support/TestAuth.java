@@ -9,10 +9,10 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
 
-/**
- * Installs an {@link Authentication} for a single MockMvc request without depending on
- * {@code spring-security-test}. Mirrors the helper the other modules use.
- */
+
+
+
+
 public final class TestAuth {
 
     private TestAuth() {

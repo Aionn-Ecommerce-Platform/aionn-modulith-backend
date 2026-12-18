@@ -22,19 +22,19 @@ import net.jqwik.api.Tuple;
 import net.jqwik.api.Tuple.Tuple2;
 import net.jqwik.api.constraints.Positive;
 
-/**
- * Property-based tests for {@link Guard}.
- *
- * <p>
- * Feature: shared-kernel-hardening. Implements Guard Properties 17-18 from the
- * design document, plus the {@code Guard.state(false, ...)} state-violation
- * case
- * (Requirement 5.3). Each property is exercised with at least 100 generated
- * inputs ({@code @Property(tries = 100)}).
- *
- * <p>
- * Validates: Requirements 5.1, 5.2, 5.3, 5.7
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
 class GuardPropertyTest {
 
     private static final Pattern LOWERCASE = Pattern.compile("[a-z]+");
@@ -43,7 +43,7 @@ class GuardPropertyTest {
     // Generators
     // =====================================================================
 
-    /** Non-blank strings, optionally padded with whitespace so trimming matters. */
+
     @Provide
     Arbitrary<String> nonBlankStrings() {
         Arbitrary<String> core = Arbitraries.strings().withCharRange('a', 'z').ofMinLength(1).ofMaxLength(20);
@@ -51,61 +51,61 @@ class GuardPropertyTest {
         return Combinators.combine(pad, core, pad).as((p1, c, p2) -> p1 + c + p2);
     }
 
-    /** Blank strings (empty or whitespace-only). */
+
     @Provide
     Arbitrary<String> blankStrings() {
         return Arbitraries.strings().withChars(' ', '\t', '\n', '\r').ofMinLength(0).ofMaxLength(6);
     }
 
-    /** Lowercase strings that match {@link #LOWERCASE}. */
+
     @Provide
     Arbitrary<String> lowercaseStrings() {
         return Arbitraries.strings().withCharRange('a', 'z').ofMinLength(1).ofMaxLength(20);
     }
 
-    /** Digit-only strings that never match {@link #LOWERCASE}. */
+
     @Provide
     Arbitrary<String> digitStrings() {
         return Arbitraries.strings().withCharRange('0', '9').ofMinLength(1).ofMaxLength(20);
     }
 
-    /** Integers &lt;= 0. */
+
     @Provide
     Arbitrary<Integer> nonPositiveInts() {
         return Arbitraries.integers().lessOrEqual(0);
     }
 
-    /** Longs &lt;= 0. */
+
     @Provide
     Arbitrary<Long> nonPositiveLongs() {
         return Arbitraries.longs().lessOrEqual(0L);
     }
 
-    /** Integers &gt;= 0. */
+
     @Provide
     Arbitrary<Integer> nonNegativeInts() {
         return Arbitraries.integers().greaterOrEqual(0);
     }
 
-    /** Longs &gt;= 0. */
+
     @Provide
     Arbitrary<Long> nonNegativeLongs() {
         return Arbitraries.longs().greaterOrEqual(0L);
     }
 
-    /** Integers &lt; 0. */
+
     @Provide
     Arbitrary<Integer> negativeInts() {
         return Arbitraries.integers().lessOrEqual(-1);
     }
 
-    /** Longs &lt; 0. */
+
     @Provide
     Arbitrary<Long> negativeLongs() {
         return Arbitraries.longs().lessOrEqual(-1L);
     }
 
-    /** {value, min, max} with min &lt;= value &lt;= max. */
+
     @Provide
     Arbitrary<int[]> betweenValid() {
         Arbitrary<Integer> n = Arbitraries.integers().between(-10_000, 10_000);
@@ -116,7 +116,7 @@ class GuardPropertyTest {
         });
     }
 
-    /** {value, min, max} with value strictly outside [min, max]. */
+
     @Provide
     Arbitrary<int[]> betweenInvalid() {
         return Combinators.combine(
@@ -131,13 +131,13 @@ class GuardPropertyTest {
                 });
     }
 
-    /** Non-empty list of integers. */
+
     @Provide
     Arbitrary<List<Integer>> nonEmptyLists() {
         return Arbitraries.integers().between(0, 100).list().ofMinSize(1).ofMaxSize(20);
     }
 
-    /** Non-empty map. */
+
     @Provide
     Arbitrary<Map<String, Integer>> nonEmptyMaps() {
         return Arbitraries.maps(
@@ -145,7 +145,7 @@ class GuardPropertyTest {
                 Arbitraries.integers()).ofMinSize(1).ofMaxSize(20);
     }
 
-    /** (list, max) with list.size() &lt;= max. */
+
     @Provide
     Arbitrary<Tuple2<List<Integer>, Integer>> listWithinMax() {
         return Arbitraries.integers().between(0, 100).list().ofMaxSize(20)
@@ -153,7 +153,7 @@ class GuardPropertyTest {
                         .map(max -> Tuple.of(list, max)));
     }
 
-    /** (list, max) with list non-empty and list.size() &gt; max. */
+
     @Provide
     Arbitrary<Tuple2<List<Integer>, Integer>> listOverMax() {
         return Arbitraries.integers().between(0, 100).list().ofMinSize(1).ofMaxSize(20)
@@ -161,7 +161,7 @@ class GuardPropertyTest {
                         .map(max -> Tuple.of(list, max)));
     }
 
-    /** (string, max) with string.length() &lt;= max. */
+
     @Provide
     Arbitrary<Tuple2<String, Integer>> stringWithinMax() {
         return Arbitraries.strings().ofMaxLength(20)
@@ -169,7 +169,7 @@ class GuardPropertyTest {
                         .map(max -> Tuple.of(s, max)));
     }
 
-    /** (string, max) with string non-empty and string.length() &gt; max. */
+
     @Provide
     Arbitrary<Tuple2<String, Integer>> stringOverMax() {
         return Arbitraries.strings().ofMinLength(1).ofMaxLength(20)
@@ -177,7 +177,7 @@ class GuardPropertyTest {
                         .map(max -> Tuple.of(s, max)));
     }
 
-    /** (string, min) with string.length() &gt;= min. */
+
     @Provide
     Arbitrary<Tuple2<String, Integer>> stringAtLeastMin() {
         return Arbitraries.strings().ofMaxLength(20)
@@ -185,7 +185,7 @@ class GuardPropertyTest {
                         .map(min -> Tuple.of(s, min)));
     }
 
-    /** (string, min) with string.length() &lt; min. */
+
     @Provide
     Arbitrary<Tuple2<String, Integer>> stringBelowMin() {
         return Arbitraries.strings().ofMaxLength(20)

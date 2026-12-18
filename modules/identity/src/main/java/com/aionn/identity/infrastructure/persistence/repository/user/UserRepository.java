@@ -59,11 +59,11 @@ public interface UserRepository extends JpaRepository<UserEntity, String> {
         @Query("SELECT u.status AS status, COUNT(u) AS cnt FROM UserEntity u GROUP BY u.status")
         List<StatusCount> countByStatus();
 
-        /**
-         * Atomically increments the failed-login counter and applies the lock once the
-         * threshold is reached. A read-modify-write from the caller would let concurrent
-         * guesses all write the same value and bypass the lockout.
-         */
+
+
+
+
+
         @Modifying
         @Query("UPDATE UserEntity u SET "
                         + "u.failedLoginAttempts = u.failedLoginAttempts + 1, "

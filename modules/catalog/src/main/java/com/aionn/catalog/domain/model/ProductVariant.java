@@ -9,11 +9,11 @@ import java.util.Objects;
 
 public final class ProductVariant {
 
-    /**
-     * Parcel characteristics for a sellable unit, used for real carrier fee
-     * quotes. {@code weightGram} is mandatory at publish time; the L×W×H box is
-     * optional but must be complete when provided.
-     */
+
+
+
+
+
     public record ParcelDimensions(Integer weightGram, BigDecimal lengthCm, BigDecimal widthCm,
             BigDecimal heightCm) {
         public boolean hasWeight() {
@@ -26,7 +26,7 @@ public final class ProductVariant {
                     && heightCm != null && heightCm.signum() > 0;
         }
 
-        /** Box completeness: all three sides set together or none at all. */
+
         public boolean isBoxComplete() {
             boolean any = lengthCm != null || widthCm != null || heightCm != null;
             return !any || hasBox();

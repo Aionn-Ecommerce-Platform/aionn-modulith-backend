@@ -12,12 +12,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Ordering-side adapter that translates Order aggregates into transport-neutral
- * snapshots for cross-service callers. Permalinks are intentionally NOT in the
- * snapshot -- those are caller (UCP) concerns since they encode the storefront
- * base URL, which ordering does not own.
- */
+
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class OrderingOrderSnapshotAdapter implements OrderSnapshotQueryPort {

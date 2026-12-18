@@ -19,14 +19,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * The routing is the whole adapter, and getting it wrong is silent: a slate would still be served, just
- * with the wrong TTL behind it.
- *
- * <p>The adapter reads through {@code get}/{@code put} rather than delegating to the cache's own
- * {@code getOrLoad} because the hit or miss has to be attributed to the surface being served, and the
- * cache implementation only knows which instance it is.
- */
+
+
+
+
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class TwoTierRecommendationCacheAdapterTest {
 
@@ -44,7 +44,7 @@ class TwoTierRecommendationCacheAdapterTest {
                 homeFeedCache, similarProductsCache, trendingCache, metrics);
     }
 
-    /** Every cache starts cold, so a read-through reaches the loader unless a test says otherwise. */
+
     private void allCachesMiss() {
         lenient().when(homeFeedCache.get(any())).thenReturn(Optional.empty());
         lenient().when(similarProductsCache.get(any())).thenReturn(Optional.empty());

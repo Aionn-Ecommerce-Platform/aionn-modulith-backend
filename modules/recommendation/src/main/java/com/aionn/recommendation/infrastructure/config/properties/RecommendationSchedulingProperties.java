@@ -8,13 +8,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
-/**
- * Cadence and batch size of the four offline jobs.
- *
- * <p>{@code delayMs} has a floor of one second because a shorter fixed delay turns the job into a
- * busy loop against the database, and a ceiling of seven days because a longer interval means the
- * derived tables are stale by more than any useful definition.
- */
+
+
+
+
+
+
+
 @Validated
 @ConfigurationProperties(prefix = "recommendation.scheduling")
 public record RecommendationSchedulingProperties(

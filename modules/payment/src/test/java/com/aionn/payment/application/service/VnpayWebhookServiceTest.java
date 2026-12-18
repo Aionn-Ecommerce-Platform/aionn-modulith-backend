@@ -66,6 +66,28 @@ class VnpayWebhookServiceTest {
     }
 
     @Test
+    void handleReturnFailsPaymentOnCustomerCancelCode() {
+        PaymentProviderClient.WebhookEvent event = new PaymentProviderClient.WebhookEvent(
+                "vnpay.ipn", "pay-1", "txn-1", new BigDecimal("100"), "VND", false,
+                "VNPAY_24", "Transaction cancelled by customer");
+        PaymentResult payment = mock(PaymentResult.class);
+        when(payment.paymentId()).thenReturn("pay-1");
+        when(payment.orderId()).thenReturn("order-1");
+        when(providerRouter.route(PaymentGatewayKind.VNPAY)).thenReturn(providerClient);
+        when(providerClient.verifyAndParse(any(), any())).thenReturn(event);
+        when(getPaymentInputPort.execute("pay-1")).thenReturn(payment);
+
+        VnpayWebhookService.ReturnResult result = service.handleReturn("query");
+
+        assertEquals(VnpayWebhookService.ReturnStatus.SUCCESS, result.status());
+        assertEquals("order-1", result.orderId());
+        ArgumentCaptor<FailPaymentCommand> captor = ArgumentCaptor.forClass(FailPaymentCommand.class);
+        verify(failPaymentInputPort).execute(captor.capture());
+        assertEquals("VNPAY_24", captor.getValue().errorCode());
+        verify(confirmPaymentInputPort, never()).execute(any());
+    }
+
+    @Test
     void handleReturnRejectsMissingPaymentId() {
         PaymentProviderClient.WebhookEvent event = new PaymentProviderClient.WebhookEvent(
                 "vnpay.ping", null, null, null, null, true, null, null);

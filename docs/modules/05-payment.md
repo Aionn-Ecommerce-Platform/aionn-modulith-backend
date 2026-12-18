@@ -95,10 +95,21 @@ is treated as a late capture and routed through the refund path.
 
 ### Webhooks and provider security
 
-Stripe webhooks enter through `/api/v1/payments/webhooks/{gateway}` and are
-verified by the gateway adapter. VNPay has separate return and IPN endpoints:
-`/api/v1/payments/vnpay/return` and `/api/v1/payments/vnpay/ipn`. VNPay verifies
-the HMAC-SHA512 signature before confirming or failing the payment.
+Stripe webhooks enter through `/api/v1/payments/webhooks/stripe` and are
+verified by the gateway adapter using Stripe's `Stripe-Signature` header (the
+controller also accepts a legacy `X-Signature` fallback). Configure the Stripe
+webhook endpoint to `POST /api/v1/payments/webhooks/stripe` and keep
+`STRIPE_WEBHOOK_SECRET` equal to the endpoint's signing secret; Stripe signs
+with `Stripe-Signature`, and events confirm/fail payments and therefore drive
+order approval/cancellation asynchronously. VNPay has separate return and IPN
+endpoints: `/api/v1/payments/vnpay/return` and `/api/v1/payments/vnpay/ipn`.
+VNPay verifies the HMAC-SHA512 signature before confirming or failing the
+payment; `/ipn` accepts VNPay's server-to-server GET callback as well as POST.
+`VNPAY_RETURN_URL` must point to the backend `/api/v1/payments/vnpay/return`
+endpoint (browser redirect), `VNPAY_FRONTEND_RETURN_URL` to the storefront
+`/payments/return` page, and the VNPay merchant portal IPN URL to the public
+`/api/v1/payments/vnpay/ipn` endpoint. Returning from VNPay with a cancel or
+error response code fails the payment and cancels the pending order.
 
 Stripe Connect account updates use a separate webhook and update merchant
 charges/payouts capability through `MerchantQueryPort`.

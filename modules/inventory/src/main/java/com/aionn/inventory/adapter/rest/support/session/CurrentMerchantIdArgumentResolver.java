@@ -14,15 +14,15 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/**
- * Resolves {@link CurrentMerchantId} parameters from the {@code X-Merchant-Id}
- * request header and verifies that the authenticated user owns the merchant.
- *
- * <p>
- * Mirrors the Catalog resolver. Inventory operations always need the real
- * Merchant aggregate id (ULID), not the user principal name.
- * </p>
- */
+
+
+
+
+
+
+
+
+
 @Component("inventoryCurrentMerchantIdArgumentResolver")
 @RequiredArgsConstructor
 public class CurrentMerchantIdArgumentResolver implements HandlerMethodArgumentResolver {

@@ -11,10 +11,10 @@ public enum ShipmentStatus {
     RETURNED,
     CANCELLED;
 
-    /**
-     * Allow forward progression so the polling worker can jump straight to the
-     * latest carrier-reported state without driving every intermediate step.
-     */
+
+
+
+
     public boolean canTransitionTo(ShipmentStatus next) {
         if (this == next) {
             return false;

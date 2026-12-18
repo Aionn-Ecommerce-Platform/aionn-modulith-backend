@@ -13,10 +13,30 @@ public interface PaymentInitiatePort {
             String gatewayKind,
             String idempotencyKey);
 
+    TokenInitResult initPaymentWithToken(
+            String orderId,
+            String userId,
+            String paymentToken,
+            String gatewayKind,
+            String idempotencyKey,
+            String returnUrl);
+
+    TokenInitResult syncTokenPayment(String paymentId, String userId);
+
     void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey);
 
     int cancelPendingForOrder(String orderId, String reasonCode, String reason);
 
     record InitResult(String paymentId, String redirectUrl, boolean captured) {
+    }
+
+    record TokenInitResult(
+            String paymentId,
+            String status,
+            boolean captured,
+            String redirectUrl,
+            String clientSecret,
+            String errorCode,
+            String errorReason) {
     }
 }

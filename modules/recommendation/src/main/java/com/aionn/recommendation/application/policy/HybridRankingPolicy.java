@@ -14,10 +14,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Combines the three candidate signals into one ranked list.
- * Signals are min-max normalised before weighting, otherwise raw popularity would dominate.
- */
+
+
+
+
 @Component
 public class HybridRankingPolicy {
 
@@ -71,7 +71,7 @@ public class HybridRankingPolicy {
         source.forEach((productId, score) -> target.merge(productId, score.multiply(weight), BigDecimal::add));
     }
 
-    /** Attributes the recommendation to the signal that contributed most; also-bought gets a specific label. */
+
     private static RecommendationReason dominantReason(
             RecommendationSurface surface,
             String productId,
@@ -107,10 +107,10 @@ public class HybridRankingPolicy {
         return scores.getOrDefault(productId, BigDecimal.ZERO).multiply(weight);
     }
 
-    /**
-     * Min-max normalisation. A constant signal maps to one so a selected product still reports a
-     * meaningful score; relative ordering is unaffected.
-     */
+
+
+
+
     private static Map<String, BigDecimal> normalize(Map<String, BigDecimal> raw) {
         if (raw == null || raw.isEmpty()) {
             return Map.of();
@@ -141,9 +141,9 @@ public class HybridRankingPolicy {
         return normalized;
     }
 
-    /**
-     * Raw, un-normalised scores keyed by product ID, one map per candidate source.
-     */
+
+
+
     public record SignalScores(
             Map<String, BigDecimal> collaborative,
             Map<String, BigDecimal> content,

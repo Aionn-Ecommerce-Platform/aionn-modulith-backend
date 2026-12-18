@@ -9,13 +9,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Erases a deleted account's behavioural data.
- *
- * <p>Identity retains the opaque user ID for historical business records, but browsing and purchase
- * signals are personal data with no such obligation behind them, so they are removed rather than
- * tombstoned.
- */
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

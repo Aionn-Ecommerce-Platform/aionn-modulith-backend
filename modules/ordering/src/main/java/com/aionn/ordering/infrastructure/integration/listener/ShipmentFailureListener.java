@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ShipmentFailureListener {
 
-    /** Give the carrier a few attempts before cancelling and refunding. */
+
     private static final int MAX_DELIVERY_ATTEMPTS = 3;
 
     private final OrderService orderService;

@@ -17,10 +17,10 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Creates the first SYSTEM_ADMIN from environment secrets. This is intentionally
- * not a migration: credentials must not be stored in the migration history.
- */
+
+
+
+
 @Slf4j
 @Component
 @Profile("prod")

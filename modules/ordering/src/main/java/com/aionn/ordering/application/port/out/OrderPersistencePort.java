@@ -13,15 +13,15 @@ public interface OrderPersistencePort {
 
     Optional<Order> findById(String orderId);
 
-    /** Pessimistic read lock for check-then-act transitions (approve/cancel). */
+    // Pessimistic read lock for check-then-act transitions (approve/cancel).
     Optional<Order> findByIdForUpdate(String orderId);
 
     Optional<Order> findByIdOrOrderSn(String idOrSn);
 
-    /** All sub-orders belonging to a multi-merchant checkout group. */
+    // All sub-orders belonging to a multi-merchant checkout group.
     List<Order> findByParentOrderId(String parentOrderId);
 
-    /** Pessimistic read lock for approving every sub-order of a group at once. */
+    // Pessimistic read lock for approving every sub-order of a group at once.
     List<Order> findByParentOrderIdForUpdate(String parentOrderId);
 
     List<Order> findByUser(String userId, int limit);
@@ -87,10 +87,10 @@ public interface OrderPersistencePort {
 
     List<TopProductRow> findMerchantTopProductRows(String merchantId, Instant from, Instant to);
 
-    /** Sweep: order ids still PENDING past the deadline (used by auto-cancel). */
+    // Sweep: order ids still PENDING past the deadline (used by auto-cancel).
     List<String> findPendingOrderIdsOlderThan(Instant cutoff, int limit);
 
-    /** Sweep: PREPARING order ids whose last transition is older than the cutoff. */
+    // Sweep: PREPARING order ids whose last transition is older than the cutoff.
     List<String> findPreparingOrderIdsUpdatedBefore(Instant cutoff, int limit);
 
     record OrderAnalyticsRow(

@@ -18,7 +18,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/** Recomputes time-decayed popularity ("momentum now"), which differs from catalog's lifetime sold counters. */
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -29,7 +29,7 @@ public class PopularityService {
     private final InteractionWeightPolicy weightPolicy;
     private final Clock clock;
 
-    /** Not {@code @Transactional}: the aggregate read and each write batch use their own short transaction. */
+
     public int refresh(Duration lookback) {
         Instant now = clock.instant();
         Instant since = now.minus(lookback);

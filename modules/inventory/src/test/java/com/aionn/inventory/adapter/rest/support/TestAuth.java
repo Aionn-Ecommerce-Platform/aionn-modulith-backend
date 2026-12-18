@@ -10,16 +10,16 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Test helper that installs a {@link Authentication} into the
- * {@link SecurityContextHolder} for a single MockMvc request, without depending
- * on {@code spring-security-test}.
- *
- * <p>
- * Use as a {@link RequestPostProcessor}:
- * {@code mockMvc.perform(post("/...").with(TestAuth.authUser("alice", "USER")))}.
- * </p>
- */
+
+
+
+
+
+
+
+
+
+
 public final class TestAuth {
 
     private TestAuth() {

@@ -4,16 +4,13 @@ import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 
 import java.math.BigDecimal;
 
-/**
- * One impl per provider (Stripe, VNPay), routed by {@link PaymentGatewayKind}.
- */
+
+// One impl per provider (Stripe, VNPay), routed by {@link PaymentGatewayKind}.
 public interface PaymentProviderClient {
 
         PaymentGatewayKind kind();
 
-        /**
-         * Async gateways return {@code authUrl} populated and {@code captured=false}.
-         */
+        // Async gateways return {@code authUrl} populated and {@code captured=false}.
         Authorization authorize(AuthorizationRequest request);
 
         Refund refund(RefundRequest request);
@@ -61,28 +58,24 @@ public interface PaymentProviderClient {
                 return null;
         }
 
-        /**
-         * Stops an in-flight authorization so a later completion cannot capture.
-         * Returns {@code true} when the provider confirms it is no longer payable.
-         */
+        // Stops an in-flight authorization so a later completion cannot capture.
+        // Returns {@code true} when the provider confirms it is no longer payable.
         default boolean cancel(String transactionNo) {
                 return false;
         }
 
-        /** Whether {@link #cancel(String)} can stop an in-flight authorization. */
+        // Whether {@link #cancel(String)} can stop an in-flight authorization.
         default boolean supportsCancellation() {
                 return false;
         }
 
-        /** Whether this gateway participates in the pending-payment timeout sweep. */
+        // Whether this gateway participates in the pending-payment timeout sweep.
         default boolean supportsTimeout() {
                 return false;
         }
 
-        /**
-         * Local expiry window for gateways without a cancel API. The payment is
-         * failed only after this window plus the scheduler's safety margin.
-         */
+        // Local expiry window for gateways without a cancel API. The payment is
+        // failed only after this window plus the scheduler's safety margin.
         default java.time.Duration localExpiryWindow() {
                 return null;
         }

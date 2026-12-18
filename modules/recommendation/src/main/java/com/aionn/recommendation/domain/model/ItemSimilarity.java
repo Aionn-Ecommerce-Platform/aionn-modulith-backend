@@ -6,14 +6,14 @@ import com.aionn.recommendation.domain.valueobject.AffinityScore;
 
 import java.time.Instant;
 
-/**
- * Cosine similarity between two products, derived from how often the same users interacted strongly
- * with both.
- *
- * @param coOccurrence number of users who interacted with both products; kept alongside the score
- *                     because a high cosine over two shared users is noise, and callers need to see
- *                     the difference.
- */
+
+
+
+
+
+
+
+
 public record ItemSimilarity(
         String productId,
         String similarProductId,

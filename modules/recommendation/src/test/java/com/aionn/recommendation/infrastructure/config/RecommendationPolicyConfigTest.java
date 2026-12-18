@@ -27,15 +27,15 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Covers the translation from configuration properties to the policies application code consumes.
- *
- * <p>Application services are not allowed to import properties classes, so this config class is the only
- * place the two meet. That makes it the place where a configuration value can be silently dropped or
- * misread, and it is also where one deliberate startup failure lives: a set of ranking weights that sum
- * to zero produces an empty slate on every surface, which a reader cannot distinguish from an empty
- * catalogue.
- */
+
+
+
+
+
+
+
+
+
 class RecommendationPolicyConfigTest {
 
     private static final Instant NOW = Instant.parse("2026-09-10T12:00:00Z");
@@ -61,12 +61,12 @@ class RecommendationPolicyConfigTest {
         });
     }
 
-    /**
-     * Each signal must carry its own base and its own half-life. Reading the wrong nested record here
-     * would still produce plausible numbers - a view weighted like a purchase - so the assertion checks
-     * the decay at exactly one half-life per type, which is only right if both fields came from the same
-     * signal.
-     */
+
+
+
+
+
+
     @Test
     void eachSignalTypeGetsItsOwnBaseAndHalfLife() {
         runner.run(context -> {
@@ -80,12 +80,12 @@ class RecommendationPolicyConfigTest {
         });
     }
 
-    /**
-     * Zero is accepted by the per-field constraints - each weight is legitimately allowed to be switched
-     * off - so the combination has to be rejected where it is understood. All three at zero leaves the
-     * hybrid policy dividing by zero, and every surface then returns an empty slate with no error
-     * anywhere for an operator to find.
-     */
+
+
+
+
+
+
     @Test
     void rankingWeightsThatSumToZeroStopTheApplicationFromStarting() {
         runner.withPropertyValues(
@@ -101,12 +101,12 @@ class RecommendationPolicyConfigTest {
                 });
     }
 
-    /**
-     * An inverted threshold pair is a misconfiguration the policy absorbs rather than rejects, because
-     * there is a safe reading of it: treat both thresholds as the larger one, so the user stays in
-     * content-only until they have the history full hybrid needs. Failing to start would take the whole
-     * recommendation surface down over a pair of numbers that still has a sensible interpretation.
-     */
+
+
+
+
+
+
     @Test
     void anInvertedColdStartPairIsClampedRatherThanRejected() {
         ColdStartThresholdPolicy policy = new RecommendationPolicyConfig()
@@ -129,11 +129,11 @@ class RecommendationPolicyConfigTest {
                 .isEqualByComparingTo(new BigDecimal(expectedBase).divide(BigDecimal.valueOf(2)));
     }
 
-    /**
-     * Loads the module's own {@code application-recommendation.yml} as the lowest-precedence source, the
-     * way configuration data behaves in the real application, so the environment overrides the tests
-     * supply always win.
-     */
+
+
+
+
+
     private static ApplicationContextInitializer<ConfigurableApplicationContext> shippedYaml() {
         return context -> {
             try {

@@ -6,10 +6,10 @@ public interface AddressLookupPort {
 
     Optional<ResolvedAddress> resolve(String provinceCode, String districtCode, String wardCode);
 
-    /**
-     * Resolves free-form province/locality names (or codes) to canonical codes. Used by protocol
-     * adapters whose address model does not carry a separate district field.
-     */
+
+
+
+
     default Optional<ResolvedAddress> resolveByNames(String countryCode, String province, String locality) {
         return Optional.empty();
     }

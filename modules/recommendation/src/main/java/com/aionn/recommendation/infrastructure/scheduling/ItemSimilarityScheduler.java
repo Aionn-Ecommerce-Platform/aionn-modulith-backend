@@ -12,13 +12,13 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/**
- * Rebuilds the similarity matrix hourly.
- *
- * <p>{@code lockAtMostFor} is generous because the co-occurrence self-join grows with the square of the
- * average basket size. Measure the real worst case before tightening it: a lock that expires mid-run
- * lets a second instance start the same rebuild.
- */
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

@@ -8,11 +8,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-/**
- * Exposes the legacy account-settings notification toggles to the notification module.
- * Preferences are stored as a JSON blob keyed by order/promotion/chat/system; malformed or
- * missing values fall back to enabled so a storage problem never silently drops notifications.
- */
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

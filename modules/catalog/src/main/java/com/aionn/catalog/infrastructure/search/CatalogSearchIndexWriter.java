@@ -26,20 +26,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/**
- * Performs the actual search-index writes away from the caller.
- *
- * <p>OpenSearch calls are HTTP round trips: running them inside a domain-event listener puts them on the
- * outbox dispatcher thread, where one slow or unreachable cluster blocks order, payment and shipping
- * events for every module. The listeners therefore hand the work to {@code searchIndexTaskExecutor}.
- *
- * <p>That executor is single-threaded on purpose. Index operations for the same product must apply in
- * the order they were produced, otherwise a stale document can overwrite a newer one. A single worker
- * also keeps bulk merchant reindexing from competing with itself.
- *
- * <p>Search documents are derived data and the catalog is reindexed from the database on startup, so a
- * task lost to a crash is recoverable rather than a durability bug.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -58,13 +58,13 @@ public class CatalogSearchIndexWriter {
     private final MerchantPersistencePort merchantPersistencePort;
     private final TransactionTemplate transactionTemplate;
 
-    /** Indexes a product regardless of status, used after publish or restore. */
+
     @Async(SEARCH_INDEX_EXECUTOR)
     public void reindexAsync(String productId) {
         reindex(productId, false);
     }
 
-    /** Indexes a product only when it is searchable, used after variant/metadata changes. */
+
     @Async(SEARCH_INDEX_EXECUTOR)
     public void reindexIfSearchableAsync(String productId) {
         reindex(productId, true);

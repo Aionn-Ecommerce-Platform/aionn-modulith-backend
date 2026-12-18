@@ -5,7 +5,7 @@ import com.aionn.contracts.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.Objects;
 
-/** A positive stock movement that may make a previously unavailable SKU purchasable again. */
+
 public record StockReplenishedIntegrationEvent(
         String eventId,
         String skuId,

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.stream.Collectors;
 
-/** Maps Ordering domain events to transport-safe integration events with a fresh eventId. */
+
 @Component
 public class OrderIntegrationEventMapper {
 

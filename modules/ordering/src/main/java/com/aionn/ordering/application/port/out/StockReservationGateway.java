@@ -3,16 +3,13 @@ package com.aionn.ordering.application.port.out;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Outbound port to inventory for reserving / committing / releasing stock
- * during the order lifecycle.
- */
+
+// Outbound port to inventory for reserving / committing / releasing stock
+// during the order lifecycle.
 public interface StockReservationGateway {
 
-    /**
-     * Reserves every line. If any line fails, all previously created reservations
-     * are released and a {@link ReservationException} is thrown.
-     */
+    // Reserves every line. If any line fails, all previously created reservations
+    // are released and a {@link ReservationException} is thrown.
     List<Reservation> reserveAll(String orderId, List<ReservationLine> lines, int ttlSeconds);
 
     void commit(String reservationId);

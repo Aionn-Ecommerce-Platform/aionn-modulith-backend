@@ -1,9 +1,9 @@
 package com.aionn.ordering.domain.valueobject;
 
-/**
- * Order lifecycle: PENDING (awaiting reservation/payment) → APPROVED → PREPARING → SHIPPED →
- * COMPLETED, with CANCELLED/REJECTED as terminal alternatives. Used by the state machine below.
- */
+
+
+
+
 public enum OrderStatus {
     PENDING,
     APPROVED,

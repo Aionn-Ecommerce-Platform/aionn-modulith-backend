@@ -12,11 +12,11 @@ import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 
-/**
- * Runs daily at 03:17 server time, off the round hour to avoid clashing with other jobs.
- * Deletes auth sessions that have been idle longer than the configured retention period.
- * ShedLock keeps the purge single-instance-safe.
- */
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

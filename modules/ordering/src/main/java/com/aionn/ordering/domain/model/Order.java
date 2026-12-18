@@ -126,11 +126,11 @@ public class Order extends AggregateRoot {
                 currency, items, address, shippingFee, merchandiseSubtotal, now);
     }
 
-    /**
-     * Places a sub-order that belongs to a multi-merchant checkout group. The
-     * {@code parentOrderId} is the group id shared by every sub-order and is also
-     * the id used by the single group payment.
-     */
+
+
+
+
+
     public static Order placeInGroup(
             String parentOrderId,
             String orderId,
@@ -223,12 +223,12 @@ public class Order extends AggregateRoot {
                 paymentMethodId, currency, items, address, shippingFee, merchandiseSubtotal, now);
     }
 
-    /** Attaches a buyer-supplied delivery note. Blank notes are stored as null. */
+
     public void attachNote(String note) {
         this.note = (note == null || note.isBlank()) ? null : note.trim();
     }
 
-    /** Attaches the selected shipping service level (STANDARD / EXPRESS). */
+
     public void attachShippingService(String shippingService) {
         this.shippingService = (shippingService == null || shippingService.isBlank())
                 ? null

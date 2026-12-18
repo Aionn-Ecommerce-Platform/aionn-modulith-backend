@@ -17,6 +17,7 @@ public class CartDomainMapper {
             items.put(item.getId().getSkuId(), item.getQty());
         }
         return new Cart(e.getCartId(), e.getUserId(), items, e.getVoucherCode(),
+                e.getShopVoucherCode(), e.getShippingVoucherCode(),
                 e.getCreatedAt(), e.getUpdatedAt());
     }
 
@@ -27,6 +28,8 @@ public class CartDomainMapper {
                         .userId(cart.getUserId())
                         .build();
         entity.setVoucherCode(cart.getVoucherCode());
+        entity.setShopVoucherCode(cart.getShopVoucherCode());
+        entity.setShippingVoucherCode(cart.getShippingVoucherCode());
         entity.getItems().clear();
         for (Map.Entry<String, Integer> e : cart.snapshot()) {
             CartItemEntity item = CartItemEntity.builder()

@@ -116,10 +116,10 @@ public class GlobalExceptionHandler {
 				fieldMap);
 	}
 
-	/**
-	 * Native controller-method validation (Spring 6.1+): maps constraint failures on
-	 * {@code @RequestParam}/{@code @PathVariable} to 400 instead of the generic 500.
-	 */
+
+
+
+
 	@ExceptionHandler(HandlerMethodValidationException.class)
 	public ResponseEntity<ApiResponse<Map<String, Object>>> handleHandlerMethodValidation(
 			HandlerMethodValidationException ex) {
@@ -173,7 +173,7 @@ public class GlobalExceptionHandler {
 				"MISSING_PARAMETER", null, null);
 	}
 
-	/** Right path, wrong verb: report 405 with the supported methods. */
+
 	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
 	public ResponseEntity<ApiResponse<Map<String, Object>>> handleMethodNotSupported(
 			HttpRequestMethodNotSupportedException ex) {
@@ -220,7 +220,7 @@ public class GlobalExceptionHandler {
 				null);
 	}
 
-	/** Falls back to the positional index when parameter names weren't compiled in ({@code -parameters}). */
+
 	private static String parameterName(ParameterValidationResult result) {
 		MethodParameter parameter = result.getMethodParameter();
 		String name = parameter.getParameterName();

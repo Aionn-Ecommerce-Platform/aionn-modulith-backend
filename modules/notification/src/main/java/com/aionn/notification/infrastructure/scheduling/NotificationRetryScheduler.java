@@ -9,14 +9,14 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 
-/**
- * Safety net for notification delivery.
- *
- * <p>Event listeners persist notifications as {@code PENDING} and hand them to
- * {@code notificationTaskExecutor} for immediate delivery. This sweep catches whatever the async path
- * did not finish: rejected submissions, provider outages, restarts mid-delivery and retryable failures.
- * It is the reason the async trigger can be dropped when its queue is saturated without losing a message.
- */
+
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

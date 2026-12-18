@@ -16,7 +16,7 @@ public record InitiatePaymentRequest(
         @NotNull PaymentGatewayKind gateway,
         @NotBlank @Size(max = 100) String idempotencyKey) {
 
-    /** A single order or a multi-merchant order group is required. */
+
     @AssertTrue(message = "orderId or orderIds is required")
     public boolean isOrderReferencePresent() {
         return (orderId != null && !orderId.isBlank())

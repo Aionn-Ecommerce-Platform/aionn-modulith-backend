@@ -6,13 +6,13 @@ import com.aionn.recommendation.domain.exception.RecommendationException;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-/**
- * Time-decayed popularity of a product.
- *
- * <p>Distinct from catalog's {@code product_sold_counters}, which is a lifetime total. This measures
- * recent momentum, so a product that sold well two years ago and nothing since ranks low here while
- * still being a legitimate best-seller in catalog.
- */
+
+
+
+
+
+
+
 public record ProductPopularity(
         String productId,
         BigDecimal score,

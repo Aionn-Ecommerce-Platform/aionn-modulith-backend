@@ -3,12 +3,12 @@ package com.aionn.recommendation.application.dto.product;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Product facts required to score and hydrate a recommendation slate.
- *
- * <p>Kept as an application DTO rather than a port-nested record because it is
- * shared by several application services and adapters.
- */
+
+
+
+
+
+
 public record ProductAttributes(
         String productId,
         String name,

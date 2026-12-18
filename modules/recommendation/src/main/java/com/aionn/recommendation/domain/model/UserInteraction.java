@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-/** One recorded behavioural signal. Immutable: the log is append-only, later signals supersede and decay fades earlier ones. */
+
 @Getter
 public class UserInteraction {
 
@@ -20,13 +20,13 @@ public class UserInteraction {
     private final BigDecimal weight;
     private final Instant occurredAt;
 
-    /**
-     * Integration event that produced this signal, or null for non-event writes (fixtures, backfills).
-     * A unique index over it plus the natural key makes ingest idempotent under at-least-once delivery.
-     */
+
+
+
+
     private final String sourceEventId;
 
-    /** Facets carried by {@link InteractionType#SEARCH}: a search has no product to look up. */
+
     private final List<String> categoryIds;
     private final String brandId;
     private final String keyword;
@@ -116,7 +116,7 @@ public class UserInteraction {
                 interactionId, userId, productId, type, weight, occurredAt, sourceEventId);
     }
 
-    /** Whether a retry of the producing event can be recognised and dropped. */
+
     public boolean hasSourceEventId() {
         return sourceEventId != null;
     }

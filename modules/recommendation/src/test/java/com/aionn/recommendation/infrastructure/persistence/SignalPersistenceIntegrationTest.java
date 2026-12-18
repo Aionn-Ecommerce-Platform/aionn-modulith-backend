@@ -32,18 +32,18 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Covers the two offline-signal paths that only exist as SQL: the lateral neighbour lookup and the
- * batched JDBC rebuild writes.
- *
- * <p>{@code findNeighboursForAll} binds a {@code String[]} into {@code unnest(CAST(:productIds AS
- * text[]))}, which is the kind of native-query binding Hibernate is free to get wrong, and it sits on
- * the hot path of every signed-in home feed and every similar/also-bought request. A failure there is a
- * 500, not a degraded result, so it is worth a database rather than a mock.
- *
- * <p>Runs on the Flyway schema: the CHECK constraints on score and co-occurrence are part of what the
- * batch writer has to satisfy, and Hibernate-generated DDL would not create them.
- */
+
+
+
+
+
+
+
+
+
+
+
+
 @DataJpaTest
 @Testcontainers
 @EntityScan("com.aionn.recommendation.infrastructure.persistence.entity")
@@ -77,10 +77,10 @@ class SignalPersistenceIntegrationTest {
     @TestConfiguration
     static class TestConfig {
 
-        /**
-         * A batch size of two, so a handful of rows is enough to exercise the chunking loop rather than
-         * needing thousands of them.
-         */
+
+
+
+
         @Bean
         RecommendationJobProperties jobProperties() {
             return new RecommendationJobProperties(

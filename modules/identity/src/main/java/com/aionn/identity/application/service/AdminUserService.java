@@ -102,10 +102,10 @@ public class AdminUserService {
         adminUserPersistencePort.save(user);
     }
 
-    /**
-     * Staff accounts are privileged: a CS admin may manage buyers/merchants but
-     * only a system admin may change another staff account.
-     */
+
+
+
+
     private void requireSystemAdminForStaffTarget(String adminId, IdentityUser target) {
         boolean targetIsStaff = target.getRoles().contains(UserRole.CS_ADMIN)
                 || target.getRoles().contains(UserRole.SYSTEM_ADMIN);

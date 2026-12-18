@@ -90,7 +90,7 @@ class KycServiceTest {
         return k;
     }
 
-    /** Local (non-provider) profile in SUBMITTED state for admin-review tests. */
+
     private static KycProfile localSubmittedProfile() {
         KycProfile k = draftProfile();
         k.submit(TEST_CLOCK);

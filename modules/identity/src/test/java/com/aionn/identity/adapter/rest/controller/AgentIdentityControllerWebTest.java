@@ -49,11 +49,11 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Web tests for AgentIdentityController. Covers list/get for the authenticated
- * user, create with idempotent semantics, update-permissions, suspend/revoke,
- * audit logs, and authentication enforcement.
- */
+
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class AgentIdentityControllerWebTest {
 

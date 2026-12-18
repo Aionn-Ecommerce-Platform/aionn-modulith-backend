@@ -5,11 +5,11 @@ import com.aionn.contracts.event.IntegrationEvent;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Emitted when an authenticated user opens a product detail page. Carries the product's brand and
- * categories so behaviour consumers can build affinity profiles without calling back into catalog
- * for every view - views are the highest-volume behavioural signal in the system.
- */
+
+
+
+
+
 public record ProductViewedIntegrationEvent(
         String eventId,
         String productId,

@@ -12,11 +12,11 @@ public record ShipmentDimensions(
         BigDecimal widthCm,
         BigDecimal heightCm) {
 
-    /**
-     * Volumetric divisor used by domestic carriers (GHN/GHTK/Viettel Post) and
-     * marketplaces: 1 kg per 6000 cm³. Accepts both 6000 and the 5000 standard
-     * used by some international carriers, but 6000 is the domestic default.
-     */
+
+
+
+
+
     public static final int DOMESTIC_VOLUMETRIC_DIVISOR = 6000;
 
     public ShipmentDimensions {
@@ -31,7 +31,7 @@ public record ShipmentDimensions(
         }
     }
 
-    /** Weight to bill: the greater of actual weight and volumetric weight. */
+
     public int chargeableWeightGram() {
         return Math.max(weightGram, volumetricWeightGram());
     }

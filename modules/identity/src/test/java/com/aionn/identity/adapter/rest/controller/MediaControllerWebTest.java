@@ -25,11 +25,11 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Web tests for MediaController. Verifies the avatar upload signature endpoint
- * returns Cloudinary signing parameters for the authenticated user and rejects
- * unauthenticated requests.
- */
+
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class MediaControllerWebTest {
 
