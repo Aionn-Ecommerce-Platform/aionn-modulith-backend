@@ -697,6 +697,8 @@ class OrderServiceTest {
         verify(stockReservationGateway).release("res-1", "order-placement-failed");
         verify(orderPersistencePort, never()).save(any());
         verify(voucherGateway, never()).release(anyString(), anyString(), anyString());
+        verify(placementOperationPort).release(eq(USER_ID), eq("headless-mv-fail"), anyString());
+        verify(placementOperationPort, never()).complete(eq(USER_ID), eq("headless-mv-fail"), anyString());
     }
 
     @Test

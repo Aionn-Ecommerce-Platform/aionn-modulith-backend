@@ -320,6 +320,8 @@ public class OrderService {
             return replay;
         }
 
+        Order placed;
+        try {
         List<ShippingGateway.Parcel> parcels = toParcels(lines, pricing);
         Money goodsSubtotal = linesSubtotal(lines, pricing, currency);
         Money shippingFee = quoteShippingFee(orderId, merchantId, shippingAddress, currency, parcels,
@@ -379,7 +381,6 @@ public class OrderService {
         }
 
         Money subtotal = lineSubtotal;
-        Order placed;
         try {
             // Voucher consumption and order persistence commit atomically; a failed save rolls it back.
             placed = transactionTemplate.execute(status -> {
@@ -456,6 +457,10 @@ public class OrderService {
             compensateFailedPlacement(orderId, reservations);
             throw failure;
         }
+        } catch (RuntimeException failure) {
+            placementOperationPort.release(userId, idempotencyKey, orderId);
+            throw failure;
+        }
         // Order committed: a failure to record completion must not release its stock/voucher.
         placementOperationPort.complete(userId, idempotencyKey, orderId);
         return placed;
@@ -501,6 +506,8 @@ public class OrderService {
             return new GroupPlacement(groupId, replay);
         }
 
+        GroupPlacement placed;
+        try {
         Map<String, List<PlaceOrderHeadlessCommand.Line>> byMerchant = new LinkedHashMap<>();
         for (PlaceOrderHeadlessCommand.Line line : lines) {
             byMerchant.computeIfAbsent(pricing.get(line.skuId()).merchantId(), key -> new ArrayList<>())
@@ -530,7 +537,6 @@ public class OrderService {
             throw failure;
         }
 
-        GroupPlacement placed;
         try {
             placed = transactionTemplate.execute(status -> {
                 List<BigDecimal> goodsBases = drafts.stream()
@@ -684,6 +690,10 @@ public class OrderService {
             });
         } catch (RuntimeException failure) {
             releaseGroupReservations(allReservations, flashSaleOrderIds);
+            throw failure;
+        }
+        } catch (RuntimeException failure) {
+            placementOperationPort.release(userId, idempotencyKey, groupId);
             throw failure;
         }
 

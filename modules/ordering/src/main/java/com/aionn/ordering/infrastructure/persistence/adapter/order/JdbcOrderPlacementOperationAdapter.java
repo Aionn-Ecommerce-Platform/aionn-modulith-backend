@@ -53,4 +53,13 @@ public class JdbcOrderPlacementOperationAdapter implements OrderPlacementOperati
                  WHERE user_id = ? AND idempotency_key = ? AND order_id = ?
                 """, userId, key, orderId);
     }
+
+    @Override
+    @Transactional
+    public void release(String userId, String key, String orderId) {
+        jdbc.update("""
+                DELETE FROM order_placement_operations
+                 WHERE user_id = ? AND idempotency_key = ? AND order_id = ? AND status <> 'COMPLETED'
+                """, userId, key, orderId);
+    }
 }
