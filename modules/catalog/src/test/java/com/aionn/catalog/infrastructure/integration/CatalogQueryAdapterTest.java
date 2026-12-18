@@ -76,6 +76,20 @@ class CatalogQueryAdapterTest {
     }
 
     @Test
+    void mapsDiscountedOriginalPriceAsListPrice() {
+        Product product = publishedProduct();
+        product.variants().get(0).setOriginalPrice(Money.of(new BigDecimal("150"), "VND"));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        CatalogQueryPort.VariantView variant = view.get().variants().get(0);
+        assertThat(variant.price()).isEqualByComparingTo("100");
+        assertThat(variant.originalPrice()).isEqualByComparingTo("150");
+    }
+
+    @Test
     void searchExcludesProductsOutsidePriceRange() {
         // Exclusion is enforced by the SQL price predicate; an out-of-window query
         // returns nothing to map.

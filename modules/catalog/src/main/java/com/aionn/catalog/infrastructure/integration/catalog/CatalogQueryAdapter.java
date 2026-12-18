@@ -109,6 +109,11 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
             Money price = v.price();
             BigDecimal amount = price == null ? null : price.amount();
             String currency = price == null ? null : price.currency();
+            BigDecimal originalAmount = v.originalPrice() == null ? null : v.originalPrice().amount();
+            BigDecimal listPrice = originalAmount != null && amount != null
+                    && originalAmount.compareTo(amount) > 0
+                            ? originalAmount
+                            : null;
             ProductVariant.ParcelDimensions parcel = v.parcel();
             ParcelView parcelView = parcel == null ? null
                     : new ParcelView(parcel.weightGram(), parcel.lengthCm(), parcel.widthCm(), parcel.heightCm());
@@ -116,6 +121,7 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
                     v.skuId(),
                     p.getName() + variantSuffix(v),
                     amount,
+                    listPrice,
                     currency,
                     price != null,
                     v.attributeValues() == null ? Map.of() : v.attributeValues(),

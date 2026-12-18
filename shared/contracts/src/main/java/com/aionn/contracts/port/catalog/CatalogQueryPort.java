@@ -39,13 +39,19 @@ public interface CatalogQueryPort {
                         String skuId,
                         String displayName,
                         BigDecimal price,
+                        BigDecimal originalPrice,
                         String currency,
                         boolean available,
                         Map<String, String> attributeValues,
                         ParcelView parcel) {
                 public VariantView(String skuId, String displayName, BigDecimal price, String currency,
                                 boolean available, Map<String, String> attributeValues) {
-                        this(skuId, displayName, price, currency, available, attributeValues, null);
+                        this(skuId, displayName, price, null, currency, available, attributeValues, null);
+                }
+
+                public VariantView(String skuId, String displayName, BigDecimal price, String currency,
+                                boolean available, Map<String, String> attributeValues, ParcelView parcel) {
+                        this(skuId, displayName, price, null, currency, available, attributeValues, parcel);
                 }
         }
 
