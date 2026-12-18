@@ -13,10 +13,11 @@ public interface PaymentInitiatePort {
             String gatewayKind,
             String idempotencyKey);
 
-    TokenInitResult initPaymentWithToken(
+    // Pays with a verified payment method stored on the buyer's account.
+    TokenInitResult initPaymentWithSavedMethod(
             String orderId,
             String userId,
-            String paymentToken,
+            String paymentMethodId,
             String gatewayKind,
             String idempotencyKey,
             String returnUrl);

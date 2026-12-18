@@ -13,6 +13,12 @@ public interface PaymentProviderClient {
         // Async gateways return {@code authUrl} populated and {@code captured=false}.
         Authorization authorize(AuthorizationRequest request);
 
+        // Rebuilds pending authorization handoff data (for example a Stripe 3DS challenge)
+        // when an idempotent initiation request is replayed.
+        default Authorization replayAuthorization(String transactionNo) {
+                return null;
+        }
+
         Refund refund(RefundRequest request);
 
         String generateInvoice(String paymentId, String orderId, BigDecimal amount, String currency);

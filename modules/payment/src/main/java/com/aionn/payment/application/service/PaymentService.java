@@ -617,12 +617,19 @@ public class PaymentService {
             throw new PaymentException(PaymentErrorCode.PAYMENT_DUPLICATE,
                     "Idempotency key was already used with a different payment request");
         }
-        String redirectUrl = null;
+        PaymentInitiationHandoff handoff = replayHandoff(priorPayment, command);
+        return new PaymentInitiation(priorPayment, handoff.redirectUrl(), handoff.clientSecret());
+    }
+
+    private PaymentInitiationHandoff replayHandoff(Payment priorPayment, InitiatePaymentCommand command) {
+        boolean pending = priorPayment.getStatus() == PaymentStatus.INITIATED
+                || priorPayment.getStatus() == PaymentStatus.PROCESSING;
+        if (!pending) {
+            return PaymentInitiationHandoff.NONE;
+        }
         // A lost response to a pending VNPay initiation is retried with the same idempotency
         // key; rebuild the signed payment URL for the same payment instead of returning null.
-        if (priorPayment.getGateway() == PaymentGatewayKind.VNPAY
-                && (priorPayment.getStatus() == PaymentStatus.INITIATED
-                        || priorPayment.getStatus() == PaymentStatus.PROCESSING)) {
+        if (priorPayment.getGateway() == PaymentGatewayKind.VNPAY) {
             PaymentProviderClient.Authorization auth = providerRouter.route(PaymentGatewayKind.VNPAY)
                     .authorize(new PaymentProviderClient.AuthorizationRequest(
                             priorPayment.getPaymentId(),
@@ -634,11 +641,21 @@ public class PaymentService {
                             priorPayment.getAmount().currency(),
                             command.idempotencyKey(),
                             command.returnUrl()));
-            if (auth != null) {
-                redirectUrl = auth.authUrl();
-            }
+            return new PaymentInitiationHandoff(auth == null ? null : auth.authUrl(), null);
         }
-        return new PaymentInitiation(priorPayment, redirectUrl);
+        if (priorPayment.getGateway() == PaymentGatewayKind.STRIPE
+                && priorPayment.getTransactionNo() != null
+                && !priorPayment.getTransactionNo().isBlank()) {
+            PaymentProviderClient.Authorization auth = providerRouter.route(PaymentGatewayKind.STRIPE)
+                    .replayAuthorization(priorPayment.getTransactionNo());
+            return auth == null ? PaymentInitiationHandoff.NONE
+                    : new PaymentInitiationHandoff(auth.authUrl(), auth.clientSecret());
+        }
+        return PaymentInitiationHandoff.NONE;
+    }
+
+    private record PaymentInitiationHandoff(String redirectUrl, String clientSecret) {
+        private static final PaymentInitiationHandoff NONE = new PaymentInitiationHandoff(null, null);
     }
 
     private static String effectiveOrderId(InitiatePaymentCommand command) {

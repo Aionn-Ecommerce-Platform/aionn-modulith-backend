@@ -103,4 +103,45 @@ class PaymentIntegrationAdaptersTest {
                 () -> adapter.initRedirectPayment("order-1", "user-1", "STRIPE", "idem-1", null));
         verifyNoInteractions(paymentService);
     }
+
+    @Test
+    void paymentInitiateAdapterDelegatesSavedMethodPayment() {
+        Payment payment = Payment.initiate("pay-saved-1", "order-1", "user-1", "method-1",
+                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE, "idem-saved", Instant.now());
+        String returnUrl = "https://api.tuantranpro.id.vn/api/v1/payments/stripe/return";
+        when(paymentService.initiate(new InitiatePaymentCommand("order-1", "user-1", "method-1",
+                PaymentGatewayKind.STRIPE, "idem-saved", null, null, null, returnUrl)))
+                .thenReturn(new PaymentInitiation(payment, "https://stripe.test/3ds"));
+        PaymentInitiateAdapter adapter = new PaymentInitiateAdapter(paymentService);
+
+        PaymentInitiatePort.TokenInitResult result = adapter.initPaymentWithSavedMethod(
+                "order-1", "user-1", "method-1", "STRIPE", "idem-saved", returnUrl);
+
+        assertEquals("pay-saved-1", result.paymentId());
+        assertEquals("INITIATED", result.status());
+        assertFalse(result.captured());
+        assertEquals("https://stripe.test/3ds", result.redirectUrl());
+        verify(paymentService).initiate(new InitiatePaymentCommand("order-1", "user-1", "method-1",
+                PaymentGatewayKind.STRIPE, "idem-saved", null, null, null, returnUrl));
+    }
+
+    @Test
+    void paymentInitiateAdapterRejectsSavedMethodForNonStripeGateway() {
+        PaymentInitiateAdapter adapter = new PaymentInitiateAdapter(paymentService);
+
+        assertThrows(PaymentException.class,
+                () -> adapter.initPaymentWithSavedMethod("order-1", "user-1", "method-1",
+                        "VNPAY", "idem-saved", null));
+        verifyNoInteractions(paymentService);
+    }
+
+    @Test
+    void paymentInitiateAdapterRejectsBlankSavedMethodId() {
+        PaymentInitiateAdapter adapter = new PaymentInitiateAdapter(paymentService);
+
+        assertThrows(PaymentException.class,
+                () -> adapter.initPaymentWithSavedMethod("order-1", "user-1", " ",
+                        "STRIPE", "idem-saved", null));
+        verifyNoInteractions(paymentService);
+    }
 }

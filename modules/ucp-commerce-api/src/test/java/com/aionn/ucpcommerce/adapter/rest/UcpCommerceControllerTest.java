@@ -10,11 +10,13 @@ import com.aionn.contracts.port.ordering.CheckoutQuotePort;
 import com.aionn.contracts.port.ordering.OrderPlacementPort;
 import com.aionn.contracts.port.ordering.OrderSnapshotQueryPort;
 import com.aionn.contracts.port.payment.PaymentInitiatePort;
+import com.aionn.contracts.port.payment.SavedPaymentMethodQueryPort;
+import com.aionn.contracts.port.promotion.UserVoucherWalletQueryPort;
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.CancelPendingPaymentRequest;
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.CartVoucherRequest;
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.CartVouchersRequest;
-import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.UcpPaymentRequest;
 import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.UcpRedirectPaymentRequest;
+import com.aionn.ucpcommerce.adapter.rest.UcpCommerceController.UcpSavedPaymentRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +54,10 @@ class UcpCommerceControllerTest {
     private UserRoleQueryPort userRoleQueryPort;
     @Mock
     private PaymentInitiatePort paymentInitiatePort;
+    @Mock
+    private SavedPaymentMethodQueryPort savedPaymentMethodQueryPort;
+    @Mock
+    private UserVoucherWalletQueryPort userVoucherWalletQueryPort;
 
     private UcpCommerceController controller;
 
@@ -60,7 +66,7 @@ class UcpCommerceControllerTest {
         controller = new UcpCommerceController(
                 catalogQueryPort, pricingQueryPort, cartOperationsPort, checkoutQuotePort,
                 orderPlacementPort, orderSnapshotQueryPort, addressLookupPort, agentCredentialPort,
-                userRoleQueryPort, paymentInitiatePort);
+                userRoleQueryPort, paymentInitiatePort, savedPaymentMethodQueryPort, userVoucherWalletQueryPort);
     }
 
     private static CartOperationsPort.CartSnapshot snapshot() {
@@ -95,21 +101,50 @@ class UcpCommerceControllerTest {
     }
 
     @Test
-    void initiatePaymentDelegatesAllFieldsToPaymentPort() {
+    void initiateSavedPaymentDelegatesAllFieldsToPaymentPort() {
         PaymentInitiatePort.TokenInitResult result = new PaymentInitiatePort.TokenInitResult(
                 "pay-1", "REQUIRES_ACTION", false, "https://pay.example/redirect",
                 "secret-1", null, null);
-        when(paymentInitiatePort.initPaymentWithToken(
-                "order-1", "user-1", "pm_123", "STRIPE", "idem-1", "https://shop/return"))
+        when(paymentInitiatePort.initPaymentWithSavedMethod(
+                "order-1", "user-1", "method-1", "STRIPE", "idem-1", "https://shop/return"))
                 .thenReturn(result);
 
-        PaymentInitiatePort.TokenInitResult actual = controller.initiatePayment(
-                new UcpPaymentRequest("order-1", "user-1", "pm_123", "STRIPE", "idem-1",
+        PaymentInitiatePort.TokenInitResult actual = controller.initiateSavedPayment(
+                new UcpSavedPaymentRequest("order-1", "user-1", "method-1", "STRIPE", "idem-1",
                         "https://shop/return"));
 
         assertThat(actual).isSameAs(result);
-        verify(paymentInitiatePort).initPaymentWithToken(
-                "order-1", "user-1", "pm_123", "STRIPE", "idem-1", "https://shop/return");
+        verify(paymentInitiatePort).initPaymentWithSavedMethod(
+                "order-1", "user-1", "method-1", "STRIPE", "idem-1", "https://shop/return");
+    }
+
+    @Test
+    void listSavedPaymentMethodsDelegatesToQueryPort() {
+        SavedPaymentMethodQueryPort.SavedPaymentMethod method = new SavedPaymentMethodQueryPort.SavedPaymentMethod(
+                "method-1", "VISA", "4242", "VERIFIED", Instant.parse("2026-10-01T00:00:00Z"));
+        when(savedPaymentMethodQueryPort.listVerifiedForUser("user-1")).thenReturn(List.of(method));
+
+        List<SavedPaymentMethodQueryPort.SavedPaymentMethod> actual =
+                controller.listSavedPaymentMethods("user-1");
+
+        assertThat(actual).containsExactly(method);
+        verify(savedPaymentMethodQueryPort).listVerifiedForUser("user-1");
+    }
+
+    @Test
+    void listUserVouchersDelegatesToWalletPort() {
+        UserVoucherWalletQueryPort.WalletVoucher voucher = new UserVoucherWalletQueryPort.WalletVoucher(
+                "SAVE10", "CLAIMED", "PLATFORM", "ORDER_DISCOUNT", new java.math.BigDecimal("10000"),
+                "VND", new java.math.BigDecimal("50000"), Instant.parse("2026-12-31T00:00:00Z"), true, null);
+        UserVoucherWalletQueryPort.WalletPage page = new UserVoucherWalletQueryPort.WalletPage(
+                List.of(voucher), 1L);
+        when(userVoucherWalletQueryPort.list("user-1", List.of("CLAIMED"), 1, 10)).thenReturn(page);
+
+        UserVoucherWalletQueryPort.WalletPage actual = controller.listUserVouchers(
+                "user-1", List.of("CLAIMED"), 1, 10);
+
+        assertThat(actual).isEqualTo(page);
+        verify(userVoucherWalletQueryPort).list("user-1", List.of("CLAIMED"), 1, 10);
     }
 
     @Test

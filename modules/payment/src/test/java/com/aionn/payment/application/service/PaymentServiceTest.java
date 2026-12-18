@@ -156,6 +156,28 @@ class PaymentServiceTest {
         }
 
         @Test
+        void initiateReplayForPendingStripeRegeneratesThreeDsHandoff() {
+                Payment existing = Payment.initiate("p-stripe-1", "o-stripe-1", "u-stripe-1", "m1",
+                                Money.of(new BigDecimal("100"), "VND"), PaymentGatewayKind.STRIPE,
+                                "idem-stripe-1", fixedInstant);
+                existing.recordTransactionNo("pi_stripe_1", fixedInstant);
+                when(paymentPersistencePort.findByIdempotencyKey("idem-stripe-1")).thenReturn(Optional.of(existing));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.replayAuthorization("pi_stripe_1")).thenReturn(
+                                new PaymentProviderClient.Authorization(
+                                                false, "pi_stripe_1", "https://stripe.test/3ds/replay",
+                                                null, null, "secret_replay"));
+
+                PaymentInitiation result = service.initiate(new InitiatePaymentCommand(
+                                "o-stripe-1", "u-stripe-1", "m1", PaymentGatewayKind.STRIPE, "idem-stripe-1"));
+
+                assertThat(result.payment().getPaymentId()).isEqualTo("p-stripe-1");
+                assertThat(result.redirectUrl()).isEqualTo("https://stripe.test/3ds/replay");
+                assertThat(result.clientSecret()).isEqualTo("secret_replay");
+                verify(paymentPersistencePort, never()).save(any());
+        }
+
+        @Test
         void initiateAsyncReturnsRedirectUrl() {
                 when(paymentPersistencePort.findByIdempotencyKey("idem-2")).thenReturn(Optional.empty());
                 when(paymentPersistencePort.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -171,6 +193,37 @@ class PaymentServiceTest {
                 assertThat(result.payment().getStatus()).isEqualTo(PaymentStatus.INITIATED);
                 assertThat(result.redirectUrl()).isEqualTo("https://vnpay.example/redirect");
                 verify(eventPublisher).publish(anyCollection());
+        }
+
+        @Test
+        void initiateUsesVerifiedSavedMethodGatewayToken() {
+                PaymentMethod savedMethod = PaymentMethod.link(
+                                "m1", "u1", "VISA", "4242", "pm_saved_1", fixedInstant);
+                savedMethod.verify(fixedInstant);
+                java.util.concurrent.atomic.AtomicReference<Payment> persisted = new java.util.concurrent.atomic.AtomicReference<>();
+                when(paymentPersistencePort.findByIdempotencyKey("idem-saved")).thenReturn(Optional.empty());
+                when(orderQueryPort.findOrderSummary("o-saved")).thenReturn(Optional.of(
+                                orderSummary("o-saved", "u1", new BigDecimal("100"), "VND")));
+                when(paymentMethodPersistencePort.findById("m1")).thenReturn(Optional.of(savedMethod));
+                when(paymentPersistencePort.save(any(Payment.class))).thenAnswer(invocation -> {
+                        Payment payment = invocation.getArgument(0);
+                        persisted.set(payment);
+                        return payment;
+                });
+                when(paymentPersistencePort.lockById(anyString())).thenAnswer(invocation -> Optional.ofNullable(persisted.get()));
+                when(providerRouter.route(PaymentGatewayKind.STRIPE)).thenReturn(providerClient);
+                when(providerClient.authorize(any())).thenReturn(new PaymentProviderClient.Authorization(
+                                false, "pi_saved", null, null, null));
+
+                PaymentInitiation result = service.initiate(new InitiatePaymentCommand(
+                                "o-saved", "u1", "m1", PaymentGatewayKind.STRIPE, "idem-saved"));
+
+                assertThat(result.payment().getPaymentMethodId()).isEqualTo("m1");
+                assertThat(result.payment().getStatus()).isEqualTo(PaymentStatus.INITIATED);
+                ArgumentCaptor<PaymentProviderClient.AuthorizationRequest> request =
+                                ArgumentCaptor.forClass(PaymentProviderClient.AuthorizationRequest.class);
+                verify(providerClient).authorize(request.capture());
+                assertThat(request.getValue().paymentMethodToken()).isEqualTo("pm_saved_1");
         }
 
         @Test
