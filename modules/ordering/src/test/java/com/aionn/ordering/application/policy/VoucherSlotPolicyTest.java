@@ -1,6 +1,5 @@
 package com.aionn.ordering.application.policy;
 
-import com.aionn.ordering.application.port.out.VoucherGateway;
 import com.aionn.ordering.application.port.out.VoucherGateway.VoucherInfo;
 import com.aionn.ordering.domain.exception.OrderingException;
 import org.junit.jupiter.api.Test;

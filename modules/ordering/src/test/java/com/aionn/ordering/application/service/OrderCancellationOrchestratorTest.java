@@ -2,7 +2,6 @@ package com.aionn.ordering.application.service;
 
 import com.aionn.contracts.port.promotion.FlashSaleQueryPort;
 import com.aionn.ordering.application.port.out.CompensationTaskPort;
-import com.aionn.ordering.application.port.out.CompensationTaskPort.DeadLetterTask;
 import com.aionn.ordering.application.port.out.OrderPersistencePort;
 import com.aionn.ordering.application.port.out.PaymentGateway;
 import com.aionn.ordering.application.port.out.ShippingGateway;
