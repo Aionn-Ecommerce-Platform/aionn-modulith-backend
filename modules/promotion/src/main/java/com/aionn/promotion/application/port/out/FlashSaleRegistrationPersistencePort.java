@@ -21,15 +21,13 @@ public interface FlashSaleRegistrationPersistencePort {
 
     List<FlashSaleRegistration> findByStatus(FlashSaleRegistrationStatus status, String search, int limit);
 
-    /**
-     * Returns approved registrations for any of the given SKU ids — used by catalog
-     * read flows to decorate products with their flash-sale price.
-     */
+    // Returns approved registrations for any of the given SKU ids — used by catalog
+    // read flows to decorate products with their flash-sale price.
     List<FlashSaleRegistration> findApprovedRunningBySkuIds(List<String> skuIds);
 
-    /** Returns approved registrations for SKUs of a single product. */
+    // Returns approved registrations for SKUs of a single product.
     List<FlashSaleRegistration> findApprovedRunningByProductIds(List<String> productIds);
 
-    /** Approved registrations belonging to the given (already limited) running campaigns. */
+    // Approved registrations belonging to the given (already limited) running campaigns.
     List<FlashSaleRegistration> findApprovedByCampaignIds(List<String> campaignIds);
 }

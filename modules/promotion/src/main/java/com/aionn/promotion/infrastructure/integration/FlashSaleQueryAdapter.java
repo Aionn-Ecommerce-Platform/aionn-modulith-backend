@@ -22,10 +22,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Promotion-side implementation of the cross-module read port. Catalog reads
- * are wrapped in a short transaction so the JPA fetch joins terminate cleanly.
- */
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class FlashSaleQueryAdapter implements FlashSaleQueryPort {

@@ -5,7 +5,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Creates consistently configured Jackson 3 mappers outside a Spring context. */
+
 public final class JacksonMapperFactory {
 
     private JacksonMapperFactory() {}

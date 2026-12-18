@@ -16,12 +16,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * Ordering-side adapter that satisfies the cross-service placement port by
- * rebuilding ordering's internal headless command. Domain types stay inside
- * ordering -- the caller never imports {@code PlaceOrderHeadlessCommand} or
- * {@code ShippingAddress}.
- */
+
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class OrderingOrderPlacementAdapter implements OrderPlacementPort {
@@ -50,7 +50,10 @@ public class OrderingOrderPlacementAdapter implements OrderPlacementPort {
                                 command.paymentMethodId(),
                                 command.currency(),
                                 addr,
-                                command.idempotencyKey()));
+                                command.idempotencyKey(),
+                                null,
+                                null,
+                                command.voucherCodes()));
                 long total = order.getTotalAmount() == null ? 0L
                                 : MoneyMinorUnits.toMinorUnits(
                                                 order.getTotalAmount().amount(), order.getCurrency());

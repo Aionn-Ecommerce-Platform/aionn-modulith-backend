@@ -6,11 +6,11 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 
-/**
- * Decides how much weight each signal carries for a user. Cold start is a continuous adjustment, not
- * an error path: with little data, collaborative weight is redistributed rather than falling back
- * wholesale to a generic list.
- */
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class ColdStartPolicy {
@@ -31,19 +31,19 @@ public class ColdStartPolicy {
                 weights.collaborativeWeight(), weights.contentWeight(), weights.popularityWeight());
     }
 
-    /** Product-scoped surfaces have no user profile, so similarity and content carry the slate. */
+
     public SignalWeights forProductSurface() {
         return SignalWeights.withoutContentProfile(
                 weights.collaborativeWeight(), weights.popularityWeight());
     }
 
-    /** Product-scoped cold start when co-occurrence is missing: content (category) carries the slate. */
+
     public SignalWeights forProductSurfaceWithContent() {
         return SignalWeights.withoutCollaborative(
                 weights.contentWeight(), weights.popularityWeight());
     }
 
-    /** Weights are relative; the ranking policy divides by their sum, so they need not add to one. */
+
     public record SignalWeights(
             BigDecimal collaborative, BigDecimal content, BigDecimal popularity) {
 
@@ -51,7 +51,7 @@ public class ColdStartPolicy {
             return new SignalWeights(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE);
         }
 
-        /** New arrivals ride the content slot: they are catalog-derived, not behavioural. */
+
         public static SignalWeights trendingWithNewArrivals() {
             return new SignalWeights(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE);
         }

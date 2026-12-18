@@ -2,10 +2,9 @@ package com.aionn.ordering.application.port.out;
 
 import java.math.BigDecimal;
 
-/**
- * Outbound port for payment authorize / refund used during order placement and
- * cancellation.
- */
+
+// Outbound port for payment authorize / refund used during order placement and
+// cancellation.
 public interface PaymentGateway {
 
     PaymentAuthorization authorize(String orderId, String userId, String paymentMethodId,

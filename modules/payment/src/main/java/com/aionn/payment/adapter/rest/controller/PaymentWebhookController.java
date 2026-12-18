@@ -24,9 +24,13 @@ public class PaymentWebhookController {
     @Operation(summary = "Gateway webhook", description = "Verified + processed by the gateway-specific client")
     public ResponseEntity<Void> handle(
             @PathVariable String gateway,
+            @RequestHeader(value = "Stripe-Signature", required = false) String stripeSignature,
             @RequestHeader(value = "X-Signature", required = false) String signature,
             @RequestBody byte[] rawBody) {
-        return paymentWebhookService.handle(gateway, rawBody, signature)
+        String effectiveSignature = (stripeSignature != null && !stripeSignature.isBlank())
+                ? stripeSignature
+                : signature;
+        return paymentWebhookService.handle(gateway, rawBody, effectiveSignature)
                 ? ResponseEntity.ok().build()
                 : ResponseEntity.badRequest().build();
     }

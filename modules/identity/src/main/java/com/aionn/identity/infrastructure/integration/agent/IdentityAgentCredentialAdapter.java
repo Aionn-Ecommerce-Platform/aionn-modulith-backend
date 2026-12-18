@@ -14,7 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 
-/** Resolves UCP/agent API keys against the durable agent identity records. */
+
 @Component
 @RequiredArgsConstructor
 public class IdentityAgentCredentialAdapter implements AgentCredentialPort {

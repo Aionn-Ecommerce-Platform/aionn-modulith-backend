@@ -196,11 +196,11 @@ public class VoucherService {
         return toResult(saved);
     }
 
-    /**
-     * Release any voucher reserved for the given orderId (e.g. when the order
-     * is cancelled). Returns the number of vouchers released — 0 means no
-     * reservation was found.
-     */
+
+
+
+
+
     public int releaseByOrder(String orderId, String reason) {
         List<UserVoucher> vouchers = userVoucherPersistencePort.findAllByReservedOrderIdForUpdate(orderId);
         int released = 0;
@@ -315,10 +315,10 @@ public class VoucherService {
                 usable, unusableReason);
     }
 
-    /**
-     * Explains why a wallet voucher cannot be used right now. The checkout picker hides these so a
-     * user never selects a voucher that will only fail at order placement.
-     */
+
+
+
+
     private String unusableReason(UserVoucher userVoucher, Voucher voucher, PromotionCampaign campaign, Instant now) {
         if (userVoucher.getStatus() == UserVoucherStatus.APPLIED) {
             return "voucher-already-used";

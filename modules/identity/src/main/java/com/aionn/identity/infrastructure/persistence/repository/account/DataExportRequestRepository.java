@@ -14,10 +14,10 @@ public interface DataExportRequestRepository extends JpaRepository<DataExportReq
 
     boolean existsByUser_UserIdAndStatusIn(String userId, Collection<DataExportStatus> statuses);
 
-    /**
-     * A request that was never picked up (for example, a previous broken deployment) must not lock
-     * the user out of the feature forever. Stale active rows are failed before a new export starts.
-     */
+
+
+
+
     @Modifying
     @Query("UPDATE DataExportRequestEntity e SET e.status = :failedStatus, e.completedAt = :now "
             + "WHERE e.user.userId = :userId AND e.status IN :activeStatuses "

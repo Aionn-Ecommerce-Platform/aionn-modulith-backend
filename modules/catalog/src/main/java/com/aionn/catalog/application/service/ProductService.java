@@ -331,7 +331,7 @@ public class ProductService {
         return saved;
     }
 
-    /** Admin moderation approval: the product's merchant is not the authenticated actor. */
+
     public Product adminPublish(String productId, String adminId) {
         Product product = required(productId);
         ensureInventoryInitialized(product);
@@ -518,13 +518,13 @@ public class ProductService {
                 clock.instant());
     }
 
-    /**
-     * Records a user's explicit search intent as a behavioural signal for the
-     * recommendation module.
-     * Only published when there is something to learn from - a keyword or a chosen
-     * facet - and only
-     * for real users; anonymous browsing is not personalised.
-     */
+
+
+
+
+
+
+
     public void recordSearchIntent(RecordSearchIntentCommand command) {
         if (!isRealUser(command.userId())) {
             return;

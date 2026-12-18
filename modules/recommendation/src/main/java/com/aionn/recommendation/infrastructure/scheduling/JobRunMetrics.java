@@ -5,15 +5,15 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
 
-/**
- * Times one job run and reports it, so each scheduler measures the same way and a failure is always
- * recorded rather than only logged.
- *
- * <p>Every job in this package catches its own exceptions to keep one bad run from killing the
- * schedule. That is the right resilience choice and the wrong observability one: a job that fails on
- * every run looks identical to a job that has nothing to do. Routing both outcomes through here means
- * {@code recommendation.scheduler.runtime{job=...,success=false}} is a rate that can be alerted on.
- */
+
+
+
+
+
+
+
+
+
 @Slf4j
 final class JobRunMetrics {
 

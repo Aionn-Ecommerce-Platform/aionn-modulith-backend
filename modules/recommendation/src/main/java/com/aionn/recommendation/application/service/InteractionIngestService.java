@@ -15,11 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.util.Optional;
 
-/**
- * Writes behavioural signals into the interaction log.
- * Base weight is stored and decay applied at read time. Never log the interacted product above
- * debug: browsing history can reveal sensitive interests.
- */
+
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -69,7 +69,7 @@ public class InteractionIngestService {
         interactionPersistencePort.append(interaction);
     }
 
-    /** A search has no product, so it carries the facets the profile builder scores directly. */
+
     private void ingestSearch(RecordInteractionCommand command) {
         interactionPersistencePort.lockUser(command.userId());
         if (interactionPersistencePort.isUserErased(command.userId())) {
@@ -89,7 +89,7 @@ public class InteractionIngestService {
         interactionPersistencePort.append(interaction);
     }
 
-    /** SKU-scoped events need an in-process catalog lookup (not external I/O). */
+
     private Optional<String> resolveProductId(RecordInteractionCommand command) {
         if (command.productId() != null && !command.productId().isBlank()) {
             return Optional.of(command.productId());
@@ -100,7 +100,7 @@ public class InteractionIngestService {
         return productAttributeQuery.findProductIdBySkuId(command.skuId());
     }
 
-    /** Spring Security's anonymous principal must not merge all guests into one profile. */
+
     private static boolean isRealUser(String userId) {
         return userId != null && !userId.isBlank() && !"anonymousUser".equals(userId);
     }

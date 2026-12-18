@@ -18,12 +18,12 @@ import java.time.Instant;
 public interface InventoryItemRepository
         extends JpaRepository<InventoryItemEntity, InventoryItemEntity.InventoryItemId> {
 
-    /**
-     * Pessimistic lock used to serialize concurrent reserve/commit/release on
-     * the same row. Defined as a separate query method so the default
-     * {@link #findById} stays free of locking and works inside read-only
-     * transactions.
-     */
+
+
+
+
+
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM InventoryItemEntity i WHERE i.id.skuId = :skuId AND i.id.warehouseId = :warehouseId")
     Optional<InventoryItemEntity> findForUpdate(@Param("skuId") String skuId, @Param("warehouseId") String warehouseId);
@@ -43,14 +43,14 @@ public interface InventoryItemRepository
 
     List<InventoryItemEntity> findByIdSkuId(String skuId);
 
-    /**
-     * SKUs from the given set that can currently be shipped from at least one warehouse.
-     *
-     * <p>A projection rather than a per-SKU entity lookup: listing surfaces ask about hundreds of SKUs
-     * at once, and resolving them one query each turns a single availability filter into hundreds of
-     * round trips. Which warehouse serves an order is decided later by the warehouse selector, so only
-     * the SKU set is needed here.
-     */
+
+
+
+
+
+
+
+
     @Query("SELECT DISTINCT i.id.skuId FROM InventoryItemEntity i, WarehouseEntity w "
             + "WHERE w.warehouseId = i.id.warehouseId "
             + "AND w.status = :warehouseStatus "

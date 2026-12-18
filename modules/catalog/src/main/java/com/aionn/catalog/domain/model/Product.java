@@ -106,7 +106,7 @@ public class Product extends AggregateRoot {
         return product;
     }
 
-    /** Restores the persisted slug when rehydrating from storage. */
+
     public void attachSlug(String slug) {
         if (slug != null && !slug.isBlank()) {
             this.slug = slug;
@@ -277,10 +277,10 @@ public class Product extends AggregateRoot {
         registerEvent(new ProductEvents.ProductEmergencyTakedown(productId, adminId, reason, updatedAt, updatedAt));
     }
 
-    /**
-     * Soft-deletes the product. The previous status is kept so a merchant can
-     * restore the product exactly as it was.
-     */
+
+
+
+
     public void softDelete(Clock clock) {
         ensureTransitionAllowed(ProductStatus.DELETED);
         this.deletedFromStatus = this.status;

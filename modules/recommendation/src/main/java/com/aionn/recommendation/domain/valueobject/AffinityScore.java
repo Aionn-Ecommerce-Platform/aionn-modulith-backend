@@ -6,11 +6,11 @@ import com.aionn.recommendation.domain.exception.RecommendationException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-/**
- * A normalised score in [0,1]. Normalisation is a correctness requirement: hybrid ranking combines a
- * cosine (<=1) with a popularity total (thousands), and without a shared scale popularity would swallow
- * the configured weights.
- */
+
+
+
+
+
 public record AffinityScore(BigDecimal value) implements Comparable<AffinityScore> {
 
     private static final int SCALE = 5;
@@ -38,7 +38,7 @@ public record AffinityScore(BigDecimal value) implements Comparable<AffinityScor
         return new AffinityScore(BigDecimal.valueOf(value));
     }
 
-    /** Min-max against an observed range; a zero-width range carries no ranking info, so it collapses to zero. */
+
     public static AffinityScore normalize(BigDecimal raw, BigDecimal min, BigDecimal max) {
         if (raw == null || min == null || max == null) {
             return ZERO;

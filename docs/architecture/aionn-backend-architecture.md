@@ -109,9 +109,16 @@ The backend contains ten commerce modules and one internal integration module:
 | `ucp-commerce-api` | Internal `/internal/ucp/**` API used by the standalone UCP adapter |
 
 The internal UCP API covers catalog search/lookup, pricing, carts, checkout
-quote, headless order placement, order snapshots, address resolution, agent
-authentication and role checks. It is protected by `X-Internal-Token` and is
-never exposed as a browser API.
+quote, headless order placement, Stripe token payment initiation
+(`POST /internal/ucp/payments/initiate`), payment sync
+(`POST /internal/ucp/payments/{paymentId}/sync`), order snapshots, address
+resolution, agent authentication and role checks. It is protected by
+`X-Internal-Token` and is never exposed as a browser API. The payment
+initiation path accepts an opaque Stripe PaymentMethod token from the
+authenticated UCP adapter plus an optional return URL, confirms the
+PaymentIntent through the existing payment provider client, supports 3DS
+challenge reconciliation through the sync path, and lets the `PaymentCaptured`
+event approve the pending order.
 
 ### 3.2 Shared modules and application composition
 

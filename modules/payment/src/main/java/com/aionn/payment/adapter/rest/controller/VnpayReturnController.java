@@ -11,8 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -44,7 +44,7 @@ public class VnpayReturnController {
         return ResponseEntity.status(HttpStatus.FOUND).location(redirect).build();
     }
 
-    @PostMapping("/ipn")
+    @RequestMapping(value = "/ipn", method = { RequestMethod.GET, RequestMethod.POST })
     @Operation(summary = "VNPay IPN callback")
     public ResponseEntity<VnpayIpnResponse> handleIpn(HttpServletRequest request) {
         VnpayWebhookService.IpnResult result = vnpayWebhookService.handleIpn(request.getQueryString());

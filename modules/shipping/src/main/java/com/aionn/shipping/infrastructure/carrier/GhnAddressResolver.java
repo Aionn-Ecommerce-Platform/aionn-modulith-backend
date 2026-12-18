@@ -37,12 +37,12 @@ public class GhnAddressResolver {
     private static final String PROVINCE_NEW_PATH = "/shiip/public-api/v3/master-data/province/all";
     private static final String WARD_NEW_PATH = "/shiip/public-api/v3/master-data/ward/all-by-province-id";
 
-    /**
-     * Legacy three-level wards that the 2025 reorganisation replaced with new
-     * two-level wards. Identity still stores the legacy catalogue, so map the
-     * common central wards to their new GHN names before falling back to the
-     * old district name.
-     */
+
+
+
+
+
+
     private static final Map<String, String> NEW_WARD_ALIASES = Map.of(
             "bennghe", "saigon",
             "benthanh", "benthanh",
@@ -117,11 +117,11 @@ public class GhnAddressResolver {
                 vn.provinceName(), vn.districtName(), vn.wardName());
     }
 
-    /**
-     * Resolve an address against GHN's current 2-level catalogue (province +
-     * ward, no district). New wards often absorb the old district name, so when
-     * the old ward has no direct match we fall back to the old district name.
-     */
+
+
+
+
+
     public ResolvedGhnNew resolveNew(ShipmentAddress address) {
         if (address == null) {
             throw new ShippingException(ShippingErrorCode.INVALID_ARGUMENT, "address is required");
@@ -193,11 +193,11 @@ public class GhnAddressResolver {
                 .findFirst();
     }
 
-    /**
-     * GHN master data can contain duplicate province names (for example "Hà Nội" and
-     * "Hà Nội 02"), and a duplicate may have no districts. Return every candidate in
-     * priority order so resolution can fall through to the usable one.
-     */
+
+
+
+
+
     private static List<JsonNode> matchAllByPrimaryThenAlias(List<JsonNode> nodes, String nameField,
             String normalizedTarget) {
         if (normalizedTarget.isEmpty()) {

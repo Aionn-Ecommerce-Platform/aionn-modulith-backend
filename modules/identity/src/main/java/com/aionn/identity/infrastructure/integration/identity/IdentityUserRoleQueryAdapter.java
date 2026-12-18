@@ -5,7 +5,7 @@ import com.aionn.identity.infrastructure.persistence.repository.user.UserReposit
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Exposes the identity module's role assignments to other modules read-only. */
+
 @Component
 @RequiredArgsConstructor
 public class IdentityUserRoleQueryAdapter implements UserRoleQueryPort {

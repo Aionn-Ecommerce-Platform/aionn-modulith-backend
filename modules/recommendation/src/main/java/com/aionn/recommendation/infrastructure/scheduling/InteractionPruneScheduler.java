@@ -13,17 +13,17 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/**
- * Ages out old interactions daily.
- *
- * <p>Two reasons this is not optional: the log is append-only and grows without bound, and it holds
- * personal behavioural data that should not be retained indefinitely. Decay already makes very old rows
- * numerically irrelevant, so deleting them changes recommendations imperceptibly.
- *
- * <p>Because the retention obligation is the point, a failure here is recorded as a metric rather than
- * only logged: a prune that has been failing for weeks is a data-retention problem, not a performance
- * one.
- */
+
+
+
+
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

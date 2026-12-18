@@ -9,10 +9,10 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 
-/**
- * Base weight of an interaction plus the half-life over which it fades. Decay distinguishes this
- * module from catalog's browsing history: a purchase stays meaningful for months, a view for days.
- */
+
+
+
+
 public record InteractionWeight(BigDecimal baseWeight, Duration halfLife) {
 
     private static final MathContext DECAY_PRECISION = new MathContext(8, RoundingMode.HALF_UP);
@@ -32,7 +32,7 @@ public record InteractionWeight(BigDecimal baseWeight, Duration halfLife) {
         return new InteractionWeight(baseWeight, halfLife);
     }
 
-    /** {@code base * 2^(-age / halfLife)}. Future-dated rows (clock skew) keep full weight, never more. */
+
     public BigDecimal decayedAt(Instant occurredAt, Instant now) {
         if (occurredAt == null || now == null) {
             throw new RecommendationException(RecommendationErrorCode.INTERACTION_INVALID,

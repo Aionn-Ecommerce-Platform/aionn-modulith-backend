@@ -14,10 +14,10 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-/**
- * Resolves {@link CurrentMerchantId} from {@code X-Merchant-Id} and verifies the authenticated user owns
- * that merchant (the frontend's multi-shop selector sends it on merchant-scoped requests).
- */
+
+
+
+
 @Component("orderingCurrentMerchantIdArgumentResolver")
 @RequiredArgsConstructor
 public class CurrentMerchantIdArgumentResolver implements HandlerMethodArgumentResolver {

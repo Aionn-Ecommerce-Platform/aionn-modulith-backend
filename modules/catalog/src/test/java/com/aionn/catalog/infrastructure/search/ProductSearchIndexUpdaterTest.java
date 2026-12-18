@@ -16,10 +16,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-/**
- * The listeners are adapters now: they must hand work to the async writer and never touch OpenSearch
- * directly, because they execute on the outbox dispatcher thread.
- */
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class ProductSearchIndexUpdaterTest {
 

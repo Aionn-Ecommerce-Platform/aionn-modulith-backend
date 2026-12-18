@@ -12,13 +12,13 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Bridges identity use cases to notifications.
- *
- * <p>OTP and security mails are persisted first and delivered on {@code notificationTaskExecutor}, so a
- * slow SMTP server adds latency to the mail, not to the login or registration request that triggered it.
- * The rows stay {@code PENDING} if the async trigger is lost, which the retry sweep picks up.
- */
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

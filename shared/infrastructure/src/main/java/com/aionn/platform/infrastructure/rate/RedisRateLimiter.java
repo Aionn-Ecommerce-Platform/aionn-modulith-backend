@@ -10,10 +10,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * Redis-backed fixed-window limiter, shared by every application instance.
- * Fails open: a Redis outage must not block notifications or other best-effort work.
- */
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Translates catalog's shared attribute view into the recommendation-local
- * contract, so application
- * code depends on its own port rather than on another module's record shape.
- */
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class CatalogProductAttributeAdapter implements ProductAttributeQueryPort {

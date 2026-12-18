@@ -6,12 +6,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-/**
- * Keeps the catalog index consistent with merchant lifecycle changes.
- *
- * <p>A bulk merchant reindex can touch hundreds of products, so it is queued onto the dedicated
- * single-threaded search executor instead of running on the outbox dispatcher thread.
- */
+
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class MerchantSearchSyncListener {

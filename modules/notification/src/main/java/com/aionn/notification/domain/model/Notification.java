@@ -167,11 +167,11 @@ public class Notification extends AggregateRoot {
         registerEvent(new NotificationEvents.NotificationRead(notiId, userId, readAt, now));
     }
 
-    /**
-     * Reuses an existing in-app chat notification for a conversation: replaces the
-     * preview with the newest message, marks it unread again and bumps its ordering
-     * timestamp so the single notification moves back to the top of the inbox.
-     */
+
+
+
+
+
     public void refreshChat(String subject, String content, Clock clock) {
         Instant now = clock.instant();
         this.subject = subject;

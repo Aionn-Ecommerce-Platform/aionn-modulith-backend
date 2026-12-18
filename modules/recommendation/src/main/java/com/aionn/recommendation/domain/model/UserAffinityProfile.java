@@ -12,11 +12,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * A user's aggregated taste, rebuilt wholesale by the profile refresh job (decay makes incremental
- * updates stale). The price band captures a signal browsing history misses: a flagship phone is a poor
- * recommendation for someone who only buys sub-500k accessories.
- */
+
+
+
+
+
 @Getter
 public class UserAffinityProfile {
 
@@ -74,7 +74,7 @@ public class UserAffinityProfile {
                 : brandAffinities.getOrDefault(brandId, AffinityScore.ZERO);
     }
 
-    /** A product in several categories is judged by its strongest link, not diluted by the weakest. */
+
     public AffinityScore bestCategoryAffinity(Iterable<String> productCategoryIds) {
         if (productCategoryIds == null) {
             return AffinityScore.ZERO;
@@ -89,7 +89,7 @@ public class UserAffinityProfile {
         return best;
     }
 
-    /** 1 inside the band, tapering to 0 one band-width away. A missing price scores zero, not a penalty. */
+
     public AffinityScore priceFit(BigDecimal price) {
         if (price == null || priceBandMin == null || priceBandMax == null) {
             return AffinityScore.ZERO;

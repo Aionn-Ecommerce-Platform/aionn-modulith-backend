@@ -18,6 +18,8 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface PaymentDtoMapper {
 
+    @Mapping(target = "paymentMethodToken", ignore = true)
+    @Mapping(target = "returnUrl", ignore = true)
     InitiatePaymentCommand toCommand(InitiatePaymentRequest request, String userId, String idempotencyKey);
 
     @Mapping(target = "adminInitiated", constant = "true")

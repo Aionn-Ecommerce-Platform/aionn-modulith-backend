@@ -17,12 +17,12 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Order-owned cancellation workflow. The command tasks are inserted in the
- * same transaction as the order cancellation, then executed immediately after
- * commit. Any command that cannot run is already durable in
- * ordering_compensation_tasks and is retried by CompensationRetryScheduler.
- */
+
+
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor

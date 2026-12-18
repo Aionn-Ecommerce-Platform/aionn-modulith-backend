@@ -33,6 +33,7 @@ import com.aionn.ordering.application.port.out.integration.OrderingIntegrationEv
 import com.aionn.ordering.application.policy.OrderDefaultsPolicy;
 import com.aionn.ordering.application.policy.OrderingAnalyticsPolicy;
 import com.aionn.ordering.application.policy.ReservationPolicy;
+import com.aionn.ordering.application.policy.VoucherSlotPolicy;
 import com.aionn.ordering.domain.exception.OrderingErrorCode;
 import com.aionn.ordering.domain.exception.OrderingException;
 import com.aionn.ordering.domain.model.Cart;
@@ -129,11 +130,11 @@ public class OrderService {
         return result;
     }
 
-    /**
-     * Multi-merchant checkout: one sub-order per merchant under a shared group id,
-     * paid by one group payment. Single-merchant selections are accepted as a group
-     * of one so callers do not need to branch.
-     */
+
+
+
+
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public GroupPlacement placeGroupOrder(PlaceOrderCommand command) {
         validatePaymentSelection(command.gateway(), command.paymentMethodId());
@@ -196,12 +197,22 @@ public class OrderService {
             throw new OrderingException(OrderingErrorCode.CART_EMPTY,
                     "Headless placement requires at least one line");
         }
+        String platformVoucherCode = command.voucherCode();
+        String shopVoucherCode = null;
+        String shippingVoucherCode = null;
+        if (command.voucherCodes() != null && !command.voucherCodes().isEmpty()) {
+            VoucherSlotPolicy.Slots slots = VoucherSlotPolicy.classify(
+                    command.voucherCodes(), voucherGateway::describe);
+            platformVoucherCode = slots.platformVoucherCode();
+            shopVoucherCode = slots.shopVoucherCode();
+            shippingVoucherCode = slots.shippingVoucherCode();
+        }
         return placeFromLines(
                 command.userId(),
                 command.lines(),
-                command.voucherCode(),
-                null,
-                null,
+                platformVoucherCode,
+                shopVoucherCode,
+                shippingVoucherCode,
                 null,
                 null,
                 null,
@@ -832,11 +843,11 @@ public class OrderService {
                 .toList();
     }
 
-    /**
-     * Splits {@code total} across {@code bases} proportionally. Earlier entries are
-     * rounded down to cents and the last entry absorbs the rounding remainder (and,
-     * defensively, any overflow when the last base is too small).
-     */
+
+
+
+
+
     private static List<BigDecimal> allocateProportionally(BigDecimal total, List<BigDecimal> bases) {
         List<BigDecimal> shares = new ArrayList<>(bases.size());
         BigDecimal sumBases = bases.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -1320,7 +1331,7 @@ public class OrderService {
         }
     }
 
-    /** A SKU without a weight rejects the quote; fees must come from real parcel data. */
+
     private List<ShippingGateway.Parcel> toParcels(
             List<PlaceOrderHeadlessCommand.Line> lines,
             Map<String, CatalogPricingGateway.SkuPricing> pricing) {
@@ -1340,7 +1351,7 @@ public class OrderService {
         return parcels;
     }
 
-    /** Item dims are not stored on the order, so re-resolve pricing to recover parcels. */
+
     private List<ShippingGateway.Parcel> toParcels(Order order) {
         List<String> skuIds = order.getItems().stream().map(OrderItem::skuId).toList();
         Map<String, CatalogPricingGateway.SkuPricing> pricing = catalogPricingGateway.resolve(skuIds);
@@ -1533,11 +1544,11 @@ public class OrderService {
         return saved;
     }
 
-    /**
-     * Handles a carrier return (or a delivery failure that exhausted retries):
-     * the order is cancelled and a prepaid order is refunded automatically.
-     * COD orders are only cancelled because no money was collected.
-     */
+
+
+
+
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void handleCarrierReturn(String orderId, String shipmentId, String reason) {
         String returnReason = reason == null || reason.isBlank()
@@ -1731,7 +1742,7 @@ public class OrderService {
                 orderPersistencePort.countSearchByMerchant(merchantId, statuses, search, from, to));
     }
 
-    /** Platform-wide search for the admin order board: every buyer and merchant, newest first. */
+
     @Transactional(readOnly = true)
     public OrderPage searchAdminPage(String statusFilter, String merchantId, String search,
             int page, int limit) {
@@ -1988,10 +1999,10 @@ public class OrderService {
         return order;
     }
 
-    /**
-     * The {@code @CurrentMerchantId} resolver already verified ownership, so this value is a
-     * merchantId — not an owner id to look up again.
-     */
+
+
+
+
     private String requireMerchantIdForOwner(String merchantId) {
         if (merchantId == null || merchantId.isBlank()) {
             throw new OrderingException(OrderingErrorCode.ORDER_NOT_OWNED_BY_MERCHANT,

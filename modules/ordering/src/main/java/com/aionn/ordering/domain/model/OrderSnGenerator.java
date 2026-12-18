@@ -15,10 +15,10 @@ public final class OrderSnGenerator {
     private OrderSnGenerator() {
     }
 
-    /**
-     * Generates a Shopee-style order serial number (e.g. 261018TP4DTFP8).
-     * Format: YYMMDD (6-digit date) + 8-character uppercase alphanumeric code.
-     */
+
+
+
+
     public static String generate(Instant now) {
         Instant effective = now != null ? now : Instant.EPOCH;
         char[] randomPart = new char[8];

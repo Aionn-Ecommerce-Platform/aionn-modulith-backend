@@ -78,30 +78,30 @@ public class NotificationDeliveryOrchestrator {
         return delivered;
     }
 
-    /**
-     * Persists the notifications and returns without contacting any provider.
-     *
-     * <p>Event listeners run on the outbox dispatcher thread, which is single-threaded and shared by
-     * every module. Sending SMTP, SMS or push there turns one slow provider call into a stall of all
-     * order, payment and shipping events. Queued notifications are delivered by
-     * {@code NotificationRetryScheduler}, which already owns retry, backoff and attempt tracking.
-     */
+
+
+
+
+
+
+
+
     public List<Notification> enqueueByEvent(NotificationCommands.SendByEvent command) {
         return dispatchService.prepareByEvent(command);
     }
 
-    /** Persists a single notification for later delivery by the retry worker. */
+
     public Notification enqueueDirectByEvent(NotificationCommands.SendDirectByEvent command) {
         return dispatchService.prepareDirect(command);
     }
 
-    /**
-     * Delivers notifications that were already persisted by {@link #enqueueByEvent}.
-     *
-     * <p>Runs on {@code notificationTaskExecutor} so SMTP, SMS or push latency never blocks the outbox
-     * dispatcher thread. The rows are already committed as {@code PENDING}, so a rejected or lost task
-     * is picked up by the retry sweep instead of disappearing.
-     */
+
+
+
+
+
+
+
     @Async("notificationTaskExecutor")
     public void deliverQueuedAsync(List<Notification> queued) {
         if (queued == null || queued.isEmpty()) {

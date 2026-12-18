@@ -19,7 +19,7 @@ public record IssueVoucherRequest(
         @Positive int usageLimit,
         Instant validFrom,
         Instant validUntil,
-        /** ORDER_DISCOUNT (default) reduces goods; FREE_SHIPPING waives shipping up to the amount. */
+
         VoucherType type) {
 }
 

@@ -55,14 +55,14 @@ public class InteractionEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    /**
-     * Integration event that produced this row, for idempotent ingest under at-least-once delivery.
-     * Nullable: seeded fixtures and backfills have no originating event.
-     */
+
+
+
+
     @Column(name = "source_event_id", length = 100)
     private String sourceEventId;
 
-    /** Search-intent facets, only set for SEARCH interactions. */
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "category_ids", columnDefinition = "jsonb")
     private List<String> categoryIds;
@@ -73,7 +73,7 @@ public class InteractionEntity {
     @Column(name = "keyword", length = 255)
     private String keyword;
 
-    /** JSON form for the native INSERT; JPA reads {@link #categoryIds} directly. */
+
     public String getCategoryIdsJson() {
         if (categoryIds == null || categoryIds.isEmpty()) {
             return null;

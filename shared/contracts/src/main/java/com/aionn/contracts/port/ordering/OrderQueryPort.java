@@ -14,10 +14,10 @@ public interface OrderQueryPort {
 
     boolean hasOpenOrdersForSkus(java.util.Collection<String> skuIds);
 
-    /**
-     * True when the order has an approved or received return request that still
-     * permits a manual refund.
-     */
+
+
+
+
     boolean hasApprovedReturnForOrder(String orderId);
 
     Optional<ReviewablePurchase> findReviewablePurchase(String userId, String orderId, String skuId);
@@ -29,9 +29,9 @@ public interface OrderQueryPort {
 
     Optional<OrderPurchase> findOrderPurchase(String orderId);
 
-    /**
-     * Full order history for a buyer, used by personal-data exports.
-     */
+
+
+
     List<UserOrderExport> findOrdersForUser(String userId);
 
     record UserOrderExport(

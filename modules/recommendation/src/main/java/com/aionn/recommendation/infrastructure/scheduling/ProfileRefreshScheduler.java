@@ -16,11 +16,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Refreshes profiles that are stale relative to their owner's activity. The query decides who qualifies
- * (comparing last interaction against {@code refreshed_at}), so the batch rotates through the population.
- * The scan window starts narrow and widens only while it finds nobody, bounded by the profile lookback.
- */
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -30,10 +30,10 @@ public class ProfileRefreshScheduler {
 
     static final String JOB_NAME = "profile-refresh";
 
-    /** Overlap factor on the initial scan window so a delayed run still covers the gap it left behind. */
+
     private static final int WINDOW_SAFETY_FACTOR = 3;
 
-    /** Growth applied to the scan window while it keeps coming back empty. */
+
     private static final int WINDOW_WIDENING_FACTOR = 8;
 
     private final InteractionPersistencePort interactionPersistencePort;
@@ -77,7 +77,7 @@ public class ProfileRefreshScheduler {
         }
     }
 
-    /** Widening is safe: the query excludes profiles already newer than their last interaction. */
+
     private List<String> staleUserIds(Instant now, int batchSize) {
         Duration window = Duration.ofMillis(properties.profileRefresh().delayMs())
                 .multipliedBy(WINDOW_SAFETY_FACTOR);

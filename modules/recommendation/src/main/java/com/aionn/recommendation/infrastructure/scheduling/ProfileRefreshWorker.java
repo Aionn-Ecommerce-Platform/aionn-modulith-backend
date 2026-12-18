@@ -8,13 +8,13 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/**
- * Refreshes one user's profile per call.
- *
- * <p>Separate from the scheduler so each refresh commits independently: the call passes through the
- * Spring proxy, which a self-invocation from the scheduler would bypass, leaving one bad user to abort
- * the whole sweep.
- */
+
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

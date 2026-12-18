@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Builds the raw signal maps consumed by hybrid ranking, each read in its own short read-only transaction. */
+
 @Service
 @RequiredArgsConstructor
 public class CandidateGenerationService {
@@ -63,7 +63,7 @@ public class CandidateGenerationService {
                 .toList();
     }
 
-    /** Similarity scores accumulate across seeds: agreement is a stronger signal than one link. */
+
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> collaborativeScores(Collection<String> seedProductIds, int limit) {
         if (seedProductIds == null || seedProductIds.isEmpty()) {
@@ -125,7 +125,7 @@ public class CandidateGenerationService {
         return scores;
     }
 
-    /** Fallback pool for users and products with no behavioural history at all. */
+
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> newArrivalScores(int limit) {
         List<ProductAttributes> recent = productAttributeQuery.findRecentlyPublished(limit);
@@ -138,7 +138,7 @@ public class CandidateGenerationService {
         return scores;
     }
 
-    /** Fallback pool for product surfaces with no behavioural co-occurrence. */
+
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> categoryCandidates(String productId, int limit) {
         Optional<ProductAttributes> targetOpt = productAttributeQuery.findByProductId(productId);

@@ -19,25 +19,25 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Guards the configuration surface the module exposes to operators.
- *
- * <p>Every value is bound through the shipped {@code application-recommendation.yml} rather than invented
- * in the test, so the assertions are about the configuration the application actually starts with. The
- * failure mode being prevented is not a typo in a test: it is an application that starts healthy, reports
- * UP, and then silently discards behavioural signals because a weight or a window was set to something
- * the domain cannot represent.
- *
- * <p>Overrides are supplied as the environment variables an operator would set, not as the bound property
- * paths. The YAML expresses every value as {@code ${ENV_VAR:default}}, so this exercises the real
- * override path and keeps each test independent of property-source ordering. It also means a knob that
- * lost its wiring between the env file and the YAML fails here rather than in production.
- *
- * <p>No validator bean is registered on purpose: {@code ConfigurationPropertiesBinder} builds its own
- * JSR-303 validator when {@code @Validated} is present and an implementation is on the classpath, which
- * is the mechanism the application relies on. Registering one here would let the test pass on a validator
- * the application never uses.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 class RecommendationPropertiesValidationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -132,14 +132,14 @@ class RecommendationPropertiesValidationTest {
                 });
     }
 
-    /**
-     * Each of these is a value an operator could plausibly type, and each one used to be accepted.
-     *
-     * <p>The weight cases are the expensive ones. A zero half-life makes {@code InteractionWeight} throw
-     * on every ingest, and a base above 999.99 overflows the {@code NUMERIC(5,2)} column that stores it.
-     * Neither shows up at startup on its own - the application comes up, reports healthy, and then loses
-     * the signal, which is indistinguishable from nobody using the product.
-     */
+
+
+
+
+
+
+
+
     @ParameterizedTest(name = "{0} must stop the application from starting")
     @ValueSource(strings = {
             "RECOMMENDATION_WEIGHT_VIEW_HALF_LIFE_DAYS=0",
@@ -174,12 +174,12 @@ class RecommendationPropertiesValidationTest {
         });
     }
 
-    /**
-     * Loads the module's own {@code application-recommendation.yml}.
-     *
-     * <p>Added last, so it behaves like configuration data in the real application: the lowest-precedence
-     * source, overridden by anything the environment supplies.
-     */
+
+
+
+
+
+
     private static ApplicationContextInitializer<ConfigurableApplicationContext> shippedYaml() {
         return context -> {
             try {

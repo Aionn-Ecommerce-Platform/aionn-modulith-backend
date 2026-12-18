@@ -20,7 +20,7 @@ public class OrderingExceptionHandler extends AbstractModuleExceptionHandler {
 
     public OrderingExceptionHandler() {
         registerErrors(HttpStatus.NOT_FOUND,
-                "ORD_001", "ORD_003", "ORD_101", "ORD_201");
+                "ORD_001", "ORD_003", "ORD_101", "ORD_201", "ORD_203");
         registerErrors(HttpStatus.CONFLICT, "ORD_103", "ORD_104", "ORD_110", "ORD_202");
         registerErrors(HttpStatus.FORBIDDEN, "ORD_002", "ORD_102", "ORD_106");
         registerErrors(HttpStatus.BAD_REQUEST,

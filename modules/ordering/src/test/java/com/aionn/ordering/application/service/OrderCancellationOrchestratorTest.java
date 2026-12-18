@@ -2,6 +2,7 @@ package com.aionn.ordering.application.service;
 
 import com.aionn.contracts.port.promotion.FlashSaleQueryPort;
 import com.aionn.ordering.application.port.out.CompensationTaskPort;
+import com.aionn.ordering.application.port.out.CompensationTaskPort.DeadLetterTask;
 import com.aionn.ordering.application.port.out.OrderPersistencePort;
 import com.aionn.ordering.application.port.out.PaymentGateway;
 import com.aionn.ordering.application.port.out.ShippingGateway;
@@ -257,6 +258,16 @@ class OrderCancellationOrchestratorTest {
         @Override
         public List<String> findRetryableIds(Instant now, int maxAttempts, int limit) {
             return List.of();
+        }
+
+        @Override
+        public List<DeadLetterTask> findDeadLetters(int limit, int offset) {
+            return List.of();
+        }
+
+        @Override
+        public boolean requeueDeadLetter(String taskId) {
+            return false;
         }
 
         @Override

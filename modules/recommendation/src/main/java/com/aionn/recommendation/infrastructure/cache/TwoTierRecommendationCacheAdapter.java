@@ -12,14 +12,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/**
- * Routes each surface to the cache whose TTL matches its data: similarity rebuilds hourly,
- * popularity and profiles every fifteen minutes. Hits/misses are counted per surface.
- */
+
+
+
+
 @Component
 public class TwoTierRecommendationCacheAdapter implements RecommendationCachePort {
 
-    /** Single key for the shared trending slate, which has no per-user or per-product component. */
+
     private static final String TRENDING_KEY = "trending";
 
     private final TwoTierCache<String, List<RecommendationItemResult>> homeFeedCache;
@@ -70,7 +70,7 @@ public class TwoTierRecommendationCacheAdapter implements RecommendationCachePor
         trendingCache.evict(TRENDING_KEY);
     }
 
-    /** Read-through with hit/miss attributed to the surface being served. */
+
     private List<RecommendationItemResult> load(
             TwoTierCache<String, List<RecommendationItemResult>> cache,
             RecommendationSurface surface,
@@ -89,10 +89,10 @@ public class TwoTierRecommendationCacheAdapter implements RecommendationCachePor
         return loaded;
     }
 
-    /**
-     * Also-bought shares the similar-products cache and TTL. Cart also lands here, but the read path
-     * never asks for it because cart suggestions are deliberately uncached.
-     */
+
+
+
+
     private TwoTierCache<String, List<RecommendationItemResult>> cacheFor(
             RecommendationSurface surface) {
         return switch (surface) {

@@ -1,5 +1,6 @@
 package com.aionn.ordering.infrastructure.compensation;
 
+import com.aionn.ordering.application.port.out.CompensationTaskPort.DeadLetterTask;
 import com.aionn.ordering.application.port.out.CompensationTaskPort.Task;
 import com.aionn.ordering.application.port.out.CompensationTaskPort.Type;
 import org.junit.jupiter.api.Test;
@@ -123,6 +124,65 @@ class JdbcCompensationTaskAdapterTest {
 
         verify(jdbc).update(anyString(), eq("FAILED"), eq("inventory unavailable"),
                 eq(Timestamp.from(NOW.plusSeconds(8))), eq("task-1"));
+    }
+
+    @Test
+    void findDeadLettersMapsRowsAndBoundsTheQuery() throws Exception {
+        ArgumentCaptor<RowMapper<DeadLetterTask>> mapper = ArgumentCaptor.captor();
+        when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<DeadLetterTask>>any(), eq(20), eq(40)))
+                .thenReturn(List.of());
+
+        adapter.findDeadLetters(20, 40);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(), mapper.capture(), eq(20), eq(40));
+        assertThat(sql.getValue())
+                .contains("WHERE status = 'DEAD_LETTER'")
+                .contains("ORDER BY updated_at DESC, task_id")
+                .contains("LIMIT ? OFFSET ?");
+
+        ResultSet row = mock(ResultSet.class);
+        when(row.getString("task_id")).thenReturn("refund:order-1:pay-1");
+        when(row.getString("task_type")).thenReturn("REFUND");
+        when(row.getString("resource_id")).thenReturn("pay-1");
+        when(row.getString("user_id")).thenReturn("user-1");
+        when(row.getString("order_id")).thenReturn("order-1");
+        when(row.getString("reason")).thenReturn("carrier return");
+        when(row.getInt("attempts")).thenReturn(10);
+        when(row.getBigDecimal("amount")).thenReturn(new java.math.BigDecimal("120000"));
+        when(row.getString("currency")).thenReturn("VND");
+        when(row.getString("last_error")).thenReturn("Payment not found");
+        when(row.getTimestamp("created_at")).thenReturn(Timestamp.from(Instant.parse("2026-08-04T10:00:00Z")));
+        when(row.getTimestamp("updated_at")).thenReturn(Timestamp.from(Instant.parse("2026-08-05T10:00:00Z")));
+
+        DeadLetterTask mapped = mapper.getValue().mapRow(row, 0);
+
+        assertThat(mapped.taskId()).isEqualTo("refund:order-1:pay-1");
+        assertThat(mapped.taskType()).isEqualTo(Type.REFUND);
+        assertThat(mapped.amount()).isEqualByComparingTo("120000");
+        assertThat(mapped.currency()).isEqualTo("VND");
+        assertThat(mapped.lastError()).isEqualTo("Payment not found");
+        assertThat(mapped.createdAt()).isEqualTo(Instant.parse("2026-08-04T10:00:00Z"));
+        assertThat(mapped.deadLetteredAt()).isEqualTo(Instant.parse("2026-08-05T10:00:00Z"));
+    }
+
+    @Test
+    void requeueDeadLetterResetsRetryStateOnlyForDeadLetters() {
+        when(jdbc.update(anyString(), eq("task-1"))).thenReturn(1);
+        when(jdbc.update(anyString(), eq("missing"))).thenReturn(0);
+
+        assertThat(adapter.requeueDeadLetter("task-1")).isTrue();
+        assertThat(adapter.requeueDeadLetter("missing")).isFalse();
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, org.mockito.Mockito.times(2)).update(sql.capture(), anyString());
+        assertThat(sql.getAllValues().getFirst())
+                .contains("CASE WHEN amount IS NOT NULL THEN 'AMOUNT_PENDING' ELSE 'PENDING' END")
+                .contains("attempts = 0")
+                .contains("next_attempt_at = NOW()")
+                .contains("last_error = NULL")
+                .contains("completed_at = NULL")
+                .contains("WHERE task_id = ? AND status = 'DEAD_LETTER'");
     }
 
     @Test

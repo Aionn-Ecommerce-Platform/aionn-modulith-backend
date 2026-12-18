@@ -8,11 +8,11 @@ import org.springframework.data.repository.query.Param;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * Reads over the popularity table. Writes go through {@code JdbcTemplate} in the persistence adapter:
- * the refresh rewrites the whole active set, and batching there keeps the rebuild inside its
- * transaction budget instead of issuing one round trip per product.
- */
+
+
+
+
+
 public interface ProductPopularityRepository
         extends JpaRepository<ProductPopularityEntity, String> {
 

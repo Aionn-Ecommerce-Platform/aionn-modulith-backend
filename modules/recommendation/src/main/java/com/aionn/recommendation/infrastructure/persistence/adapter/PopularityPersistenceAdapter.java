@@ -23,13 +23,13 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * Writes decayed popularity in bounded batches, each committed on its own.
- *
- * <p>Same reasoning as the similarity adapter: one statement per row inside a single transaction on
- * the application-wide timeout meant the refresh started failing as soon as the catalogue was large
- * enough for the scores to matter, and failed silently apart from an error log.
- */
+
+
+
+
+
+
+
 @Slf4j
 @Component
 public class PopularityPersistenceAdapter implements PopularityPersistencePort {

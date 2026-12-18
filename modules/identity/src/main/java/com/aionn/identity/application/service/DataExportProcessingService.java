@@ -5,13 +5,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/**
- * Materialises queued personal-data exports.
- *
- * <p>Claiming and building are separate statements on purpose: the claim commits as {@code PROCESSING}
- * before the (potentially slow) snapshot starts, so a crash leaves a row the stale-request sweep can
- * recover instead of a lock nobody owns.
- */
+
+
+
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor

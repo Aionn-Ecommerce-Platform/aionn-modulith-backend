@@ -18,11 +18,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
-/**
- * Read-side entry point: serve the cached ranked slate, then filter by availability and truncate.
- * Ordering matters: ranking is cached, availability is applied per request. {@code NOT_SUPPORTED}
- * keeps the availability call outside any transaction.
- */
+
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -68,7 +68,7 @@ public class RecommendationReadService {
                 limit));
     }
 
-    /** Not cached: the SKU-set key rarely repeats, so hit rate would be near zero. */
+
     public List<RecommendationItemResult> cartSuggestions(
             String userId, List<String> cartSkuIds, int limit) {
         return timed(RecommendationSurface.CART, () -> filterAndTruncate(
@@ -83,7 +83,7 @@ public class RecommendationReadService {
                 limit));
     }
 
-    /** Times the whole request path, including the per-request availability filter. */
+
     private List<RecommendationItemResult> timed(
             RecommendationSurface surface, Supplier<List<RecommendationItemResult>> work) {
         long startedAt = System.nanoTime();
@@ -104,7 +104,7 @@ public class RecommendationReadService {
         }
     }
 
-    /** Drops products with no available SKU, then truncates; clamps limit to avoid a negative capacity. */
+
     private List<RecommendationItemResult> filterAndTruncate(
             List<RecommendationItemResult> slate, int limit) {
         if (slate == null || slate.isEmpty()) {
@@ -129,7 +129,7 @@ public class RecommendationReadService {
         return results;
     }
 
-    /** Keep products with no SKUs (catalog gap); otherwise require at least one in stock. */
+
     private static boolean hasAvailableSku(RecommendationItemResult item, Set<String> availableSkus) {
         return item.skuIds().isEmpty() || item.skuIds().stream().anyMatch(availableSkus::contains);
     }

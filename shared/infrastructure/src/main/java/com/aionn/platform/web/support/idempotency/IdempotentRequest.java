@@ -11,10 +11,10 @@ public @interface IdempotentRequest {
 
     int ttlSeconds() default 300;
 
-    /**
-     * When true the {@code Idempotency-Key} header is mandatory: a mutating
-     * request without it is rejected instead of running non-idempotently.
-     * Protocol contracts that require the header (e.g. UCP) set this.
-     */
+
+
+
+
+
     boolean required() default false;
 }

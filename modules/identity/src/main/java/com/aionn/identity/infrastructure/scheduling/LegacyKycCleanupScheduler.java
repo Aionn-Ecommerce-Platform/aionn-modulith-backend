@@ -11,12 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/**
- * Runs daily at 03:41 server time (override with {@code identity.kyc.legacy-cleanup-cron}).
- * Cleans KYC assets and rows left behind by accounts tombstoned before the current erasure
- * flow existed. Kept separate from {@link AccountDeletionScheduler} because those deletion
- * requests are already COMPLETED and no longer appear in its pending queue.
- */
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

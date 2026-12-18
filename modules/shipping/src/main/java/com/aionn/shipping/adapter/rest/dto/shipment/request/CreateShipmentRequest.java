@@ -20,7 +20,7 @@ public record CreateShipmentRequest(
         @NotNull BigDecimal shippingFee,
         @Size(min = 3, max = 3) String currency) {
 
-    /** One line to ship; parcel dims are resolved server-side from the catalog. */
+
     public record Item(@NotBlank String skuId, @Positive int qty) {
     }
 }

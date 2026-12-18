@@ -15,15 +15,15 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 
-/**
- * One SKU registered by a merchant into a flash-sale campaign. Approval is
- * controlled by admins so the platform can enforce minimum discount rules and
- * keep the storefront curated.
- */
+
+
+
+
+
 @Getter
 public class FlashSaleRegistration extends AggregateRoot {
 
-    /** Minimum discount enforced on approval to keep flash sale meaningful. */
+
     public static final BigDecimal MIN_DISCOUNT_PERCENT = new BigDecimal("10");
 
     private final String registrationId;
@@ -101,11 +101,11 @@ public class FlashSaleRegistration extends AggregateRoot {
         return reg;
     }
 
-    /**
-     * Admin approval â€” enforces the platform minimum-discount rule against the
-     * regular variant price. {@code variantPrice} comes from catalog and must
-     * be in the same currency as {@code salePrice}.
-     */
+
+
+
+
+
 
     public void approve(String adminId, Money variantPrice, Clock clock) {
         ensureTransitionAllowed(FlashSaleRegistrationStatus.APPROVED);

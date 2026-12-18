@@ -97,7 +97,7 @@ public class RedisPresenceTracker implements PresenceTracker {
         return online;
     }
 
-    /** Keeps long-lived WebSocket sessions from disappearing between STOMP connect/disconnect. */
+
     @Scheduled(fixedDelayString = "${chat.presence.refresh-ms:60000}")
     public void refreshLocalPresence() {
         localSessions.forEach((userId, sessionIds) -> {

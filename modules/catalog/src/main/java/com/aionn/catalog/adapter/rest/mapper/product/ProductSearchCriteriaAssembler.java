@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Translates the catalogue-search query string into the application criteria. Transport concerns -
- * the {@code attr.*} facet convention and the human-readable sort token - stay in the adapter.
- */
+
+
+
+
 @Component
 public class ProductSearchCriteriaAssembler {
 

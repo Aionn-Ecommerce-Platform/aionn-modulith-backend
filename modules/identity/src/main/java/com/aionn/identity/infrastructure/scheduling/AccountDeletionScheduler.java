@@ -8,12 +8,12 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * Runs daily at 03:23 server time. Processes pending account deletions whose grace period
- * has elapsed, draining batches until one is short. ShedLock prevents overlapping runs
- * between instances; refresh-token revocation and deletion events happen after each batch
- * commits so consumers never observe a rolled-back deletion.
- */
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

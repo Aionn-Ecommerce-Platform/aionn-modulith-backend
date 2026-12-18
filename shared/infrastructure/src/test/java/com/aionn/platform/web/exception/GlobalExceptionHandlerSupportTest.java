@@ -100,13 +100,13 @@ class GlobalExceptionHandlerSupportTest {
         assertTrue(handler.handleNoHandler(noHandler).getBody().message().contains("/missing"));
     }
 
-    /**
-     * Constraints on {@code @RequestParam} arguments are enforced by Spring's own method validator and
-     * surface as {@link HandlerMethodValidationException}, not as {@link MethodArgumentNotValidException}
-     * - which only ever covers a {@code @Valid @RequestBody}. Without a mapping of its own this exception
-     * reached {@code handleUnexpected}, so every module answered a malformed query parameter with 500 and
-     * logged a stack trace at ERROR for what is ordinary bad input.
-     */
+
+
+
+
+
+
+
     @Test
     void globalExceptionHandlerMapsControllerMethodValidation() throws Exception {
         var search = SampleController.class.getDeclaredMethod("search", int.class);
@@ -145,10 +145,10 @@ class GlobalExceptionHandlerSupportTest {
         assertTrue(response.getBody().message().contains("skuIds"));
     }
 
-    /**
-     * The right path with the wrong verb. Reported as a 500 this sends whoever is debugging looking for
-     * a server fault that does not exist - the response has to say which verbs the endpoint accepts.
-     */
+
+
+
+
     @Test
     void globalExceptionHandlerMapsUnsupportedRequestMethod() {
         var response = handler.handleMethodNotSupported(

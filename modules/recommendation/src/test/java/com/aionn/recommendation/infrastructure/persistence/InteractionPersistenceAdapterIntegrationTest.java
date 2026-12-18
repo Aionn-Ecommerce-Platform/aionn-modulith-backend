@@ -39,16 +39,16 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Covers the SQL that carries real semantics: exponential decay, the item-item cosine, the ingest
- * conflict guard and the profile-refresh sweep. All of them live in native queries, so unit tests over
- * a mocked repository would prove nothing about them.
- *
- * <p>Runs against the Flyway schema rather than {@code ddl-auto: create-drop}. Hibernate generates DDL
- * from the entity annotations, which carry no CHECK constraints and cannot express a partial unique
- * index at all - so a create-drop schema would silently pass an ingest that the production schema
- * rejects, and reject nothing that it should.
- */
+
+
+
+
+
+
+
+
+
+
 @DataJpaTest
 @Testcontainers
 @EntityScan("com.aionn.recommendation.infrastructure.persistence.entity")
@@ -85,10 +85,10 @@ class InteractionPersistenceAdapterIntegrationTest {
             return Clock.fixed(NOW, ZoneOffset.UTC);
         }
 
-        /**
-         * The adapter builds its own read-only {@code TransactionTemplate} from these bounds, so the
-         * slice needs the record even though nothing here exercises the values.
-         */
+
+
+
+
         @Bean
         RecommendationJobProperties jobProperties() {
             return new RecommendationJobProperties(
@@ -456,10 +456,10 @@ class InteractionPersistenceAdapterIntegrationTest {
                 .build());
     }
 
-    /**
-     * Appends through the adapter, so the row goes in by the same path production ingest uses. The
-     * interaction ID is fresh on every call, which is what a replay does: only the source event repeats.
-     */
+
+
+
+
     private UserInteraction interaction(
             String userId, String productId, InteractionType type, String sourceEventId) {
         return UserInteraction.create(

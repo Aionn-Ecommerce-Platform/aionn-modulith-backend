@@ -2,9 +2,9 @@ package com.aionn.contracts.port.inventory;
 
 import java.util.Optional;
 
-/**
- * Read-only lookup used by shipping to resolve the parcel pickup location.
- */
+
+
+
 public interface WarehousePickupQueryPort {
 
     Optional<PickupAddress> findPickupAddress(String warehouseId);

@@ -23,11 +23,11 @@ public class RedisPasswordResetTokenStore {
     private static final String KEY_PREFIX = "identity:auth:password-reset:";
     private static final String USER_KEY_PREFIX = "identity:auth:password-reset:user:";
 
-    /**
-     * Consumes a token only while it is still the newest token issued for its user. Older
-     * links stop working as soon as a new reset is requested, and the user pointer is
-     * removed together with the token so the operation stays idempotent.
-     */
+
+
+
+
+
     private static final RedisScript<String> CONSUME_IF_CURRENT_SCRIPT = new DefaultRedisScript<>(
             """
             local value = redis.call('GET', KEYS[1])
@@ -75,7 +75,7 @@ public class RedisPasswordResetTokenStore {
         return parse(value);
     }
 
-    /** Revokes any outstanding reset link for a user, e.g. after a password change. */
+
     public void deleteForUser(String userId) {
         String tokenHash = redisTemplate.opsForValue().get(userKey(userId));
         if (tokenHash != null) {

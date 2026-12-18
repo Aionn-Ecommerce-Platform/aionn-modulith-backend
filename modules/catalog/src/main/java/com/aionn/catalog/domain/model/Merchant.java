@@ -158,13 +158,13 @@ public class Merchant extends AggregateRoot {
         registerEvent(new MerchantEvents.MerchantClosed(merchantId, reason, updatedAt, updatedAt));
     }
 
-    /**
-     * Fields a seller must complete before the storefront may go live.
-     *
-     * <p>Registration already collects these, but legacy or seeded records can
-     * miss them. Keeping the rule on the aggregate lets activation and any
-     * future publish gate share one definition.
-     */
+
+
+
+
+
+
+
     public List<String> missingOnboardingFields() {
         List<String> missing = new ArrayList<>();
         if (isBlank(contactPhone)) {

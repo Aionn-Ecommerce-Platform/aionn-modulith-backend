@@ -27,10 +27,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Rebuilds one user's affinity profile from their interaction history. Rebuilt wholesale because
- * every stored score decays continuously; incremental updates would freeze older scores.
- */
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -137,7 +137,7 @@ public class ProfileRefreshService {
                 .orElseGet(() -> UserAffinityProfile.empty(userId));
     }
 
-    /** Rescales against the top affinity so the strongest interest is always 1.0, making users comparable. */
+
     private static Map<String, AffinityScore> normalizeTop(Map<String, BigDecimal> weights, int limit) {
         if (weights.isEmpty()) {
             return Map.of();
@@ -158,7 +158,7 @@ public class ProfileRefreshService {
         return normalized;
     }
 
-    /** p20..p80 rather than min..max so one outlier doesn't stretch the price band across the catalog. */
+
     private static BigDecimal percentile(List<BigDecimal> values, int percentile) {
         if (values.isEmpty()) {
             return null;

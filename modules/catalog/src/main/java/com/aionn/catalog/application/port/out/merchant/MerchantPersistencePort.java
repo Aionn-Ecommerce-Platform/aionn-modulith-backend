@@ -15,7 +15,7 @@ public interface MerchantPersistencePort {
 
     Optional<Merchant> findById(String merchantId);
 
-    /** Bulk lookup keyed by merchant id; unknown ids are absent. */
+    // Bulk lookup keyed by merchant id; unknown ids are absent.
     Map<String, Merchant> findByIds(Collection<String> merchantIds);
 
     Optional<Merchant> findByOwnerId(String ownerId);

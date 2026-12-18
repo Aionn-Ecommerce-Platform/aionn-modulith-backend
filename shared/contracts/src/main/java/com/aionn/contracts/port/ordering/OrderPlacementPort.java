@@ -3,9 +3,8 @@ package com.aionn.contracts.port.ordering;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Map;
-
 import java.util.List;
+import java.util.Map;
 
 // Cross-service order placement port. Used by callers that already know the
 // exact line items they want to commit (UCP agentic checkout, scheduled jobs,
@@ -24,11 +23,22 @@ public interface OrderPlacementPort {
             String paymentMethodId,
             String currency,
             ShippingAddress shippingAddress,
-            String idempotencyKey) {
+            String idempotencyKey,
+            List<String> voucherCodes) {
+
+        public PlaceCommand {
+            voucherCodes = voucherCodes == null ? null : List.copyOf(voucherCodes);
+        }
 
         public PlaceCommand(String userId, List<Line> lines, String voucherCode,
                 String paymentMethodId, String currency, ShippingAddress shippingAddress) {
-            this(userId, lines, voucherCode, paymentMethodId, currency, shippingAddress, null);
+            this(userId, lines, voucherCode, paymentMethodId, currency, shippingAddress, null, null);
+        }
+
+        public PlaceCommand(String userId, List<Line> lines, String voucherCode,
+                String paymentMethodId, String currency, ShippingAddress shippingAddress,
+                String idempotencyKey) {
+            this(userId, lines, voucherCode, paymentMethodId, currency, shippingAddress, idempotencyKey, null);
         }
 
         public record Line(String skuId, int qty) {

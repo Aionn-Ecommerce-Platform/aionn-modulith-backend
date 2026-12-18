@@ -37,13 +37,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Wired with the real ranking and cold-start policies rather than mocks of
- * them: what is worth testing
- * here is which signals the orchestrator asks for and what it does when a
- * surface comes back empty,
- * and both depend on the scoring arithmetic actually running.
- */
+
+
+
+
+
+
+
 @ExtendWith(MockitoExtension.class)
 class RecommendationServiceTest {
 

@@ -24,10 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * There is no endpoint for recording interactions. Behavioural signals arrive as integration events
- * from the module that owns the action, so a client cannot write another user's history.
- */
+
+
+
+
 @RestController
 @RequestMapping("/api/v1/recommendations")
 @RequiredArgsConstructor

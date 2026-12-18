@@ -33,6 +33,35 @@ public class PaymentInitiateAdapter implements PaymentInitiatePort {
     }
 
     @Override
+    public TokenInitResult initPaymentWithToken(String orderId, String userId, String paymentToken,
+            String gatewayKind, String idempotencyKey, String returnUrl) {
+        PaymentGatewayKind kind = gatewayKind == null
+                ? PaymentGatewayKind.STRIPE
+                : PaymentGatewayKind.valueOf(gatewayKind.toUpperCase());
+        PaymentInitiation initiation = paymentService.initiate(new InitiatePaymentCommand(
+                orderId, userId, "stripe_tokenizer", kind, idempotencyKey, null, null, paymentToken, returnUrl));
+        Payment payment = initiation.payment();
+        return toTokenResult(initiation, payment);
+    }
+
+    @Override
+    public TokenInitResult syncTokenPayment(String paymentId, String userId) {
+        Payment payment = paymentService.sync(paymentId, userId);
+        return toTokenResult(new PaymentInitiation(payment, null, null), payment);
+    }
+
+    private static TokenInitResult toTokenResult(PaymentInitiation initiation, Payment payment) {
+        return new TokenInitResult(
+                payment.getPaymentId(),
+                payment.getStatus().name(),
+                payment.getStatus() == PaymentStatus.PAID,
+                initiation.redirectUrl(),
+                initiation.clientSecret(),
+                payment.getErrorCode(),
+                payment.getErrorReason());
+    }
+
+    @Override
     public void refund(String paymentId, BigDecimal amount, String currency, String reason, String idempotencyKey) {
         paymentService.refund(new RefundPaymentCommand(paymentId, amount, currency, reason, idempotencyKey));
     }

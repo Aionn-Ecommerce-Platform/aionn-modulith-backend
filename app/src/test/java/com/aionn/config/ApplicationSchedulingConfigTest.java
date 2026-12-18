@@ -28,17 +28,17 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Guards the scheduler topology.
- *
- * <p>Every business job that does not name a scheduler resolves to the bean called {@code taskScheduler}.
- * If that bean is absent or single-threaded, all background work in the application serialises onto one
- * thread and a slow job stalls the outbox dispatcher, which stops integration-event delivery entirely -
- * including order, payment and shipping events that have nothing to do with the job that blocked them.
- *
- * <p>The assertions read the shipped configuration rather than a constant, so the number tested is the
- * number production runs. A YAML edit that shrinks the pool below the job count fails here.
- */
+
+
+
+
+
+
+
+
+
+
+
 class ApplicationSchedulingConfigTest {
 
     private static final String POOL_SIZE_PROPERTY = "spring.task.scheduling.pool.size";
@@ -148,10 +148,10 @@ class ApplicationSchedulingConfigTest {
         }
     }
 
-    /**
-     * Reads the value the application actually starts with: the YAML entry, with its
-     * {@code ${SCHEDULER_POOL_SIZE:...}} placeholder resolved the same way Spring resolves it.
-     */
+
+
+
+
     private static int configuredPoolSize() throws IOException {
         List<PropertySource<?>> sources = new YamlPropertySourceLoader()
                 .load("application", new ClassPathResource("application.yml"));
@@ -164,10 +164,10 @@ class ApplicationSchedulingConfigTest {
         return Integer.parseInt(environment.resolvePlaceholders(raw).trim());
     }
 
-    /**
-     * Reads {@code @Scheduled} methods off the classpath bytecode rather than loading the classes, so
-     * counting jobs cannot trigger a static initialiser or need the whole application context.
-     */
+
+
+
+
     private static List<String> unqualifiedScheduledJobs() throws IOException {
         return scheduledJobs("");
     }
@@ -200,11 +200,11 @@ class ApplicationSchedulingConfigTest {
         return jobs;
     }
 
-    /**
-     * Stands in for {@code OutboxSchedulingConfiguration}, which the real application supplies. Only the
-     * bean name and the pool of one matter: that is what makes the {@code TaskScheduler} lookup ambiguous
-     * and forces Spring onto the name fallback.
-     */
+
+
+
+
+
     @Configuration(proxyBeanMethods = false)
     static class OutboxSchedulerStub {
 

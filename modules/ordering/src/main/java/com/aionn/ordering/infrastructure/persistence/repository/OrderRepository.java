@@ -198,10 +198,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
       """)
   List<TopProductProjection> findMerchantTopProductRows(String merchantId, Instant from, Instant to);
 
-  /**
-   * Auto-cancel sweep returns ids only; the worker re-loads each one in its own
-   * tx.
-   */
+
+
+
+
   @Query("""
       SELECT o.orderId FROM OrderEntity o
         WHERE o.status = 'PENDING'

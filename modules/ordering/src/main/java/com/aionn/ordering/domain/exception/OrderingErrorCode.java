@@ -32,6 +32,9 @@ public enum OrderingErrorCode {
     RETURN_NOT_FOUND("ORD_201", "Order return not found"),
     RETURN_INVALID_STATE("ORD_202", "Return is not in a state that allows this action"),
 
+    // Compensation
+    COMPENSATION_TASK_NOT_FOUND("ORD_203", "Compensation task not found"),
+
     // Generic
     INVALID_ARGUMENT("ORD_900", "Invalid argument");
 

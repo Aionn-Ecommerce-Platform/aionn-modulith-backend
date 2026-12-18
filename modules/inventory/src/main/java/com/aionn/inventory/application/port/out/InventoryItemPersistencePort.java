@@ -25,12 +25,10 @@ public interface InventoryItemPersistencePort {
 
     List<InventoryItem> findBySku(String skuId);
 
-    /**
-     * The subset of {@code skuIds} that has available, unlocked stock in at least one warehouse.
-     *
-     * <p>Bulk by contract. Listing and filtering surfaces ask about every SKU on a page at once, and a
-     * per-SKU lookup makes that one query per SKU.
-     */
+    // The subset of {@code skuIds} that has available, unlocked stock in at least one warehouse.
+    //
+    // <p>Bulk by contract. Listing and filtering surfaces ask about every SKU on a page at once, and a
+    // per-SKU lookup makes that one query per SKU.
     Set<String> findAvailableSkus(Collection<String> skuIds);
 
     PageResult<InventoryItem> findByWarehouse(

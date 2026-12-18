@@ -9,12 +9,12 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/**
- * Redis-backed TOTP replay guard.
- *
- * <p>Keys expire after two minutes, which covers the accepted time step plus the configured
- * clock-skew window, so the guard never needs an explicit cleanup job.</p>
- */
+
+
+
+
+
+
 @Slf4j
 @Component
 @RequiredArgsConstructor

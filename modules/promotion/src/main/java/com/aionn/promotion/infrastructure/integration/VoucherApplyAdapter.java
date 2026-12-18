@@ -20,11 +20,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
 
-/**
- * Handles discount calculations and applies/consumes the voucher in the
- * database
- * as part of the checkout transaction.
- */
+
+
+
+
+
 @Slf4j
 @Component("promotionVoucherApplyAdapter")
 @RequiredArgsConstructor
@@ -35,6 +35,101 @@ public class VoucherApplyAdapter implements VoucherApplyPort {
     private final PromotionCampaignPersistencePort promotionCampaignPersistencePort;
     private final VoucherReservationPolicy reservationPolicy;
     private final Clock clock;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Discount preview(String userId, String merchantId, String voucherCode, String orderId,
+            BigDecimal lineSubtotal, String currency, List<String> orderCategoryIds) {
+        if (voucherCode == null || voucherCode.isBlank()) {
+            return new Discount(BigDecimal.ZERO, currency, false, "voucher-not-found");
+        }
+        Voucher voucher = voucherPersistencePort.findByCode(voucherCode.trim()).orElse(null);
+        if (voucher == null) {
+            return new Discount(BigDecimal.ZERO, currency, false, "voucher-not-found");
+        }
+        if (!voucher.appliesToMerchant(merchantId)) {
+            return new Discount(BigDecimal.ZERO, currency, false, "voucher-wrong-shop");
+        }
+        if (voucher.isFreeShipping()
+                && voucher.getScope() != com.aionn.promotion.domain.valueobject.VoucherScope.PLATFORM) {
+            return new Discount(BigDecimal.ZERO, currency, false, "shop-freeship-not-supported", true);
+        }
+
+        UserVoucher uv = userVoucherPersistencePort.findByUserAndCode(userId, voucherCode.trim()).orElse(null);
+        if (uv != null && uv.getStatus() == UserVoucherStatus.APPLIED) {
+            if (orderId != null && orderId.equals(uv.getReservedOrderId()) && uv.getAppliedAmount() != null) {
+                return new Discount(uv.getAppliedAmount().amount(), uv.getAppliedAmount().currency(), true, null,
+                        voucher.isFreeShipping());
+            }
+            return new Discount(BigDecimal.ZERO, currency, false, "voucher-already-used");
+        }
+        if (uv != null && uv.getStatus() == UserVoucherStatus.RESERVED
+                && (orderId == null || !orderId.equals(uv.getReservedOrderId()))) {
+            return new Discount(BigDecimal.ZERO, currency, false, "voucher-reserved-by-other");
+        }
+
+        PromotionCampaign campaign = null;
+        if (voucher.getCampaignId() != null) {
+            campaign = promotionCampaignPersistencePort.findById(voucher.getCampaignId()).orElse(null);
+            if (campaign != null) {
+                try {
+                    campaign.ensureRunning(clock);
+                } catch (Exception e) {
+                    return new Discount(BigDecimal.ZERO, currency, false, "campaign-not-running");
+                }
+                BigDecimal base = lineSubtotal == null ? BigDecimal.ZERO : lineSubtotal;
+                if (!campaign.getCondition().matches(base,
+                        orderCategoryIds == null ? List.of() : orderCategoryIds)) {
+                    return new Discount(BigDecimal.ZERO, currency, false, "campaign-condition-not-met");
+                }
+            }
+        }
+
+        if (uv != null) {
+            if (!voucher.isValidNow(clock.instant())) {
+                return new Discount(BigDecimal.ZERO, currency, false, "voucher-not-usable");
+            }
+            if (uv.getStatus() == UserVoucherStatus.EXPIRED) {
+                return new Discount(BigDecimal.ZERO, currency, false, "voucher-expired");
+            }
+        } else {
+            if (!voucher.isUsable(clock.instant())) {
+                return new Discount(BigDecimal.ZERO, currency, false, "voucher-not-usable");
+            }
+            if (campaign != null && campaign.getCondition().maxClaimsPerUser() != null
+                    && userVoucherPersistencePort.countByUserAndCampaign(userId, campaign.getCampaignId())
+                            >= campaign.getCondition().maxClaimsPerUser()) {
+                return new Discount(BigDecimal.ZERO, currency, false, "claim-limit-reached");
+            }
+        }
+
+        String voucherCurrency = voucher.getDiscountAmount().currency();
+        if (currency != null && !currency.isBlank() && !currency.equalsIgnoreCase(voucherCurrency)) {
+            return new Discount(BigDecimal.ZERO, currency, false, "voucher-currency-mismatch");
+        }
+        BigDecimal discount = voucher.getDiscountAmount().amount();
+        BigDecimal base = lineSubtotal == null ? BigDecimal.ZERO : lineSubtotal.max(BigDecimal.ZERO);
+        if (!voucher.isFreeShipping() && discount.compareTo(base) > 0) {
+            discount = base;
+        }
+        if (discount.signum() < 0) {
+            discount = BigDecimal.ZERO;
+        }
+        return new Discount(discount, voucherCurrency, true, null, voucher.isFreeShipping());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VoucherInfo describe(String voucherCode) {
+        if (voucherCode == null || voucherCode.isBlank()) {
+            return new VoucherInfo(false, null, false);
+        }
+        Voucher voucher = voucherPersistencePort.findByCode(voucherCode.trim()).orElse(null);
+        if (voucher == null) {
+            return new VoucherInfo(false, null, false);
+        }
+        return new VoucherInfo(true, voucher.getMerchantId(), voucher.isFreeShipping());
+    }
 
     @Override
     @Transactional

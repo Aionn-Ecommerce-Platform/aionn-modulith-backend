@@ -24,11 +24,9 @@ public interface CarrierClient {
             ShipmentAddress address, ShipmentDimensions dimensions, BigDecimal codAmount,
             BigDecimal shippingFee, String currency);
 
-    /**
-     * Books a reverse pickup: the carrier collects at the customer address and
-     * delivers back to the merchant warehouse. The merchant pays the fee, so no
-     * COD is collected.
-     */
+    // Books a reverse pickup: the carrier collects at the customer address and
+    // delivers back to the merchant warehouse. The merchant pays the fee, so no
+    // COD is collected.
     default Registration registerReturn(String pickupId, String returnId,
             ShipmentAddress customerAddress, ShipmentAddress warehouseAddress,
             ShipmentDimensions dimensions, String currency) {
@@ -40,10 +38,8 @@ public interface CarrierClient {
 
     void cancel(String trackingCode, String reason);
 
-    /**
-     * Fetch the latest order detail from the carrier (used by the polling
-     * worker when no webhook is configured).
-     */
+    // Fetch the latest order detail from the carrier (used by the polling
+    // worker when no webhook is configured).
     OrderDetail fetchOrderDetail(String trackingCode);
 
     record Quote(BigDecimal fee, String currency, String zoneCode, String detail,

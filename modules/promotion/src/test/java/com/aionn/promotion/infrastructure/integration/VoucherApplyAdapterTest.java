@@ -122,6 +122,120 @@ class VoucherApplyAdapterTest {
         verify(promotionCampaignPersistencePort, never()).findByIdForUpdate(any());
     }
 
+    @Test
+    void previewComputesDiscountWithoutMutatingVoucherOrUserVoucher() {
+        Voucher voucher = Voucher.issueForShop("SAVE10", "merchant-1", Money.of(BigDecimal.TEN, "VND"),
+                5, CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        when(voucherPersistencePort.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "SAVE10")).thenReturn(Optional.empty());
+
+        var discount = adapter.preview("user-1", "merchant-1", "SAVE10", null,
+                BigDecimal.valueOf(100), "VND", List.of());
+
+        assertThat(discount.applied()).isTrue();
+        assertThat(discount.amount()).isEqualByComparingTo(BigDecimal.TEN);
+        assertThat(discount.freeShipping()).isFalse();
+        assertThat(voucher.getUsedCount()).isZero();
+        assertThat(voucher.getReservedCount()).isZero();
+        verify(voucherPersistencePort, never()).save(any());
+        verify(userVoucherPersistencePort, never()).save(any());
+    }
+
+    @Test
+    void previewCapsGoodsDiscountAtSubtotalAndHandlesFreeShippingAndWrongShop() {
+        Voucher goods = Voucher.issue("BIG", null, Money.of(BigDecimal.valueOf(50), "VND"),
+                5, CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        Voucher shipping = Voucher.issue("SHIP30", "campaign-fs",
+                com.aionn.promotion.domain.valueobject.VoucherType.FREE_SHIPPING,
+                Money.of(BigDecimal.valueOf(30000), "VND"), 5,
+                CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        Voucher shop = Voucher.issueForShop("SHOP20", "merchant-1", Money.of(BigDecimal.valueOf(20), "VND"),
+                5, CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        when(voucherPersistencePort.findByCode("BIG")).thenReturn(Optional.of(goods));
+        when(voucherPersistencePort.findByCode("SHIP30")).thenReturn(Optional.of(shipping));
+        when(voucherPersistencePort.findByCode("SHOP20")).thenReturn(Optional.of(shop));
+        when(voucherPersistencePort.findByCode("UNKNOWN")).thenReturn(Optional.empty());
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "BIG")).thenReturn(Optional.empty());
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "SHIP30")).thenReturn(Optional.empty());
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "SHOP20")).thenReturn(Optional.empty());
+
+        var capped = adapter.preview("user-1", "merchant-1", "BIG", null,
+                BigDecimal.valueOf(30), "VND", List.of());
+        assertThat(capped.applied()).isTrue();
+        assertThat(capped.amount()).isEqualByComparingTo(BigDecimal.valueOf(30));
+
+        var freeShipping = adapter.preview("user-1", "merchant-1", "SHIP30", null,
+                BigDecimal.valueOf(100), "VND", List.of());
+        assertThat(freeShipping.applied()).isTrue();
+        assertThat(freeShipping.freeShipping()).isTrue();
+        assertThat(freeShipping.amount()).isEqualByComparingTo(BigDecimal.valueOf(30000));
+
+        var wrongShop = adapter.preview("user-1", "merchant-2", "SHOP20", null,
+                BigDecimal.valueOf(100), "VND", List.of());
+        assertThat(wrongShop.applied()).isFalse();
+        assertThat(wrongShop.reason()).isEqualTo("voucher-wrong-shop");
+
+        var unknown = adapter.preview("user-1", "merchant-1", "UNKNOWN", null,
+                BigDecimal.valueOf(100), "VND", List.of());
+        assertThat(unknown.applied()).isFalse();
+        assertThat(unknown.reason()).isEqualTo("voucher-not-found");
+    }
+
+    @Test
+    void previewReplaysAppliedVoucherOnlyForItsOrderAndRejectsAlreadyUsed() {
+        Voucher voucher = Voucher.issue("SAVE10", null, Money.of(BigDecimal.TEN, "VND"),
+                2, CLOCK.instant().minusSeconds(3600), CLOCK.instant().plusSeconds(3600), CLOCK);
+        UserVoucher applied = UserVoucher.claim("uv-1", "SAVE10", "user-1", CLOCK);
+        applied.reserve("order-1", CLOCK.instant().plusSeconds(900), CLOCK);
+        applied.apply(Money.of(BigDecimal.TEN, "VND"), CLOCK);
+        when(voucherPersistencePort.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
+        when(userVoucherPersistencePort.findByUserAndCode("user-1", "SAVE10")).thenReturn(Optional.of(applied));
+
+        var replay = adapter.preview("user-1", "merchant-1", "SAVE10", "order-1",
+                BigDecimal.valueOf(100), "VND", List.of());
+        assertThat(replay.applied()).isTrue();
+        assertThat(replay.amount()).isEqualByComparingTo(BigDecimal.TEN);
+
+        var otherOrder = adapter.preview("user-1", "merchant-1", "SAVE10", "order-2",
+                BigDecimal.valueOf(100), "VND", List.of());
+        assertThat(otherOrder.applied()).isFalse();
+        assertThat(otherOrder.reason()).isEqualTo("voucher-already-used");
+    }
+
+    @Test
+    void describeClassifiesPlatformShopAndFreeShippingVouchers() {
+        Voucher platform = Voucher.issue("PLAT10", null, Money.of(BigDecimal.TEN, "VND"),
+                5, CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        Voucher shop = Voucher.issueForShop("SHOP20", "merchant-1", Money.of(BigDecimal.valueOf(20), "VND"),
+                5, CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        Voucher shipping = Voucher.issue("SHIP30", "campaign-fs",
+                com.aionn.promotion.domain.valueobject.VoucherType.FREE_SHIPPING,
+                Money.of(BigDecimal.valueOf(30000), "VND"), 5,
+                CLOCK.instant().minusSeconds(60), CLOCK.instant().plusSeconds(3600), CLOCK);
+        when(voucherPersistencePort.findByCode("PLAT10")).thenReturn(Optional.of(platform));
+        when(voucherPersistencePort.findByCode("SHOP20")).thenReturn(Optional.of(shop));
+        when(voucherPersistencePort.findByCode("SHIP30")).thenReturn(Optional.of(shipping));
+        when(voucherPersistencePort.findByCode("UNKNOWN")).thenReturn(Optional.empty());
+
+        var platformInfo = adapter.describe("PLAT10");
+        assertThat(platformInfo.found()).isTrue();
+        assertThat(platformInfo.merchantId()).isNull();
+        assertThat(platformInfo.freeShipping()).isFalse();
+
+        var shopInfo = adapter.describe("SHOP20");
+        assertThat(shopInfo.found()).isTrue();
+        assertThat(shopInfo.merchantId()).isEqualTo("merchant-1");
+        assertThat(shopInfo.freeShipping()).isFalse();
+
+        var shippingInfo = adapter.describe("SHIP30");
+        assertThat(shippingInfo.found()).isTrue();
+        assertThat(shippingInfo.merchantId()).isNull();
+        assertThat(shippingInfo.freeShipping()).isTrue();
+
+        assertThat(adapter.describe("UNKNOWN").found()).isFalse();
+        assertThat(adapter.describe("  ").found()).isFalse();
+    }
+
     private static PromotionCampaign runningCampaign(List<String> categoryIds) {
         PromotionCampaign campaign = PromotionCampaign.create(
                 "campaign-1", "Category campaign", CampaignType.DISCOUNT,

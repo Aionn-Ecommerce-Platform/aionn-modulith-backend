@@ -81,7 +81,7 @@ public class ProductSearchIndexUpdater {
         writer.reindexIfSearchableAsync(event.productId());
     }
 
-    /** Reindex after a non-domain change such as a sold-counter increment. */
+
     public void reindexProduct(String productId) {
         writer.reindexIfSearchableAsync(productId);
     }

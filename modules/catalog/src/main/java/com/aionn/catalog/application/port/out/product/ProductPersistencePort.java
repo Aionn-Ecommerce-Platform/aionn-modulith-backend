@@ -74,12 +74,10 @@ public interface ProductPersistencePort {
 
     List<Product> searchPublished(String query, int limit, int offset);
 
-    /**
-     * Free-text + price-range search over published products. The price window is
-     * pushed into the query so LIMIT/OFFSET paginates an already-filtered set —
-     * required for cursor paging to be correct. A product matches when its
-     * cheapest variant falls within [priceMin, priceMax]; null bounds = unbounded.
-     */
+    // Free-text + price-range search over published products. The price window is
+    // pushed into the query so LIMIT/OFFSET paginates an already-filtered set —
+    // required for cursor paging to be correct. A product matches when its
+    // cheapest variant falls within [priceMin, priceMax]; null bounds = unbounded.
     List<Product> searchPublished(String query, BigDecimal priceMin, BigDecimal priceMax, int limit, int offset);
 
     long countSearchPublished(String query);

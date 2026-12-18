@@ -106,10 +106,10 @@ public class InventoryItemService {
         return saved;
     }
 
-    /**
-     * Restock goods returned to a warehouse. The destination may not have a row
-     * for the SKU yet, so create and lock it before increasing the quantity.
-     */
+
+
+
+
     public InventoryItem restockReturned(String ownerId, String skuId, String warehouseId,
             int qty, String reason) {
         ownerContext(ownerId, warehouseId);

@@ -5,11 +5,11 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The executors are what keeps {@code @Async} work off the scheduled-job pool. These assertions are
- * intentionally about the wiring: a single-threaded search worker preserves per-product ordering, and
- * every queue is bounded so a provider outage cannot grow the heap without limit.
- */
+
+
+
+
+
 class AsyncExecutionConfigTest {
 
     private final AsyncExecutionConfig config = new AsyncExecutionConfig();

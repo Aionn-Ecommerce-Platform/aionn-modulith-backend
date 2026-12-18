@@ -76,6 +76,13 @@ Operationally:
   event compatibility failures. The repository monitoring stack includes
   outbox/compensation dead-letter alerts and a Grafana backend dashboard.
 - Preserve diagnostic evidence before replaying or removing dead-letter events.
+- Outbox dead letters are listed and requeued through
+  `/api/v1/admin/outbox/dead-letters` (`GET`, `POST /{eventId}/requeue`).
+  Ordering compensation dead letters are listed and requeued through
+  `/api/v1/admin/ordering/compensation/dead-letters` (`GET`,
+  `POST /{taskId}/requeue`); both require `ROLE_SYSTEM_ADMIN`. Investigate and
+  fix the underlying failure before requeueing so the task does not immediately
+  dead-letter again.
 - Do not call external providers while a database transaction is open. Persist
   retryable work and perform provider I/O after commit.
 - Singleton scheduled jobs use ShedLock with unique lock names and durations

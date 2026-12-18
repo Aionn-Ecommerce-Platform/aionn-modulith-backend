@@ -3,7 +3,7 @@ package com.aionn.catalog.domain.util;
 import java.text.Normalizer;
 import java.util.Locale;
 
-/** Deterministic, language-independent URL slug used for public product links. */
+
 public final class ProductSlug {
 
     private static final int MAX_LENGTH = 250;

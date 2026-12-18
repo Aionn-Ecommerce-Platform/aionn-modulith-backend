@@ -12,10 +12,10 @@ import java.util.List;
 public interface QuoteShippingInputPort {
     ShippingQuoteResult execute(QuoteShippingCommand command);
 
-    /**
-     * Quote for a set of SKUs — parcel dims are resolved server-side from the
-     * catalog so the fee comes from real item weights, never a guessed parcel.
-     */
+
+
+
+
     ShippingQuoteResult executeForItems(String orderId, ShipmentAddress address,
             List<ShipmentItem> items, BigDecimal goodsSubtotal, String currency);
 }

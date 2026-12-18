@@ -154,11 +154,11 @@ public class KycService {
         return kycPersistencePort.save(kyc);
     }
 
-    /**
-     * Final decisions for provider-managed profiles belong to the provider webhook. Allowing an
-     * admin to approve/reject them would let an operator override a decision the provider is
-     * still responsible for, so those requests are refused.
-     */
+
+
+
+
+
     private void rejectManualDecisionForManagedProfile(KycProfile kyc) {
         // When a managed provider (Shufti) is enabled, every KYC decision belongs
         // to the provider — including legacy rows whose provider column is blank.
@@ -227,10 +227,10 @@ public class KycService {
                 .toList();
     }
 
-    /**
-     * KYC documents are private assets. The API exposes a short-lived signed URL instead of
-     * the raw storage URL/public id so neither can be reused to enumerate or fetch documents.
-     */
+
+
+
+
     private KycDocument withSignedUrl(KycDocument document) {
         String signedUrl = kycDocumentUrlProvider.signedDownloadUrl(
                 document.getPublicId(), document.getUrl());

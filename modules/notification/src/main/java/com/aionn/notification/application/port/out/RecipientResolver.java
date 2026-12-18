@@ -8,7 +8,7 @@ public interface RecipientResolver {
 
     String resolve(String userId, NotificationChannel channel);
 
-    /** Multiple destinations for fan-out channels (one per active device for PUSH). */
+    // Multiple destinations for fan-out channels (one per active device for PUSH).
     default List<String> resolveAll(String userId, NotificationChannel channel) {
         return List.of(resolve(userId, channel));
     }

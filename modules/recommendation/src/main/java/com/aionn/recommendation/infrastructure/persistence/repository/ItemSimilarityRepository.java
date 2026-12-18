@@ -20,10 +20,10 @@ public interface ItemSimilarityRepository
     List<ItemSimilarityEntity> findNeighbours(
             @Param("productId") String productId, @Param("limit") int limit);
 
-    /**
-     * Top neighbours per seed product in one round trip. A lateral join keeps the per-product limit -
-     * a plain {@code IN} with a global limit would let one popular seed crowd out every other.
-     */
+
+
+
+
     @Query(value = """
             SELECT s.* FROM unnest(CAST(:productIds AS text[])) AS seed(product_id)
             JOIN LATERAL (

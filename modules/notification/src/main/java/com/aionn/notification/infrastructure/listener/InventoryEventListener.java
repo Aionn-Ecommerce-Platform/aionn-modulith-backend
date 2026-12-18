@@ -49,11 +49,11 @@ public class InventoryEventListener {
         deliveryOrchestrator.deliverQueuedAsync(queued);
     }
 
-    /**
-     * Stock commit / reservation failure are not user-facing alerts today.
-     * Audit-log only so the cross-module flow is observable; downstream
-     * recipients can be added once warehouse → owner resolution is wired.
-     */
+
+
+
+
+
     @EventListener
     public void on(StockCommittedIntegrationEvent event) {
         log.info("[INTEGRATION] StockCommitted reservationId={} sku={} warehouse={} order={} qty={}",

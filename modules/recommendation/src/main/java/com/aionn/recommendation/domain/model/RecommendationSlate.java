@@ -12,10 +12,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Ordered, deduplicated recommendations for one surface. Dedup lives here because the same product
- * legitimately arrives from several candidate sources; the highest-scoring arrival wins with its reason.
- */
+
+
+
+
 public record RecommendationSlate(RecommendationSurface surface, List<ScoredProduct> items) {
 
     public RecommendationSlate {
@@ -30,7 +30,7 @@ public record RecommendationSlate(RecommendationSurface surface, List<ScoredProd
         return new RecommendationSlate(surface, List.of());
     }
 
-    /** Score descending, dedup, truncate. Ties break on product ID so cached/uncached order matches. */
+
     public static RecommendationSlate of(
             RecommendationSurface surface, List<ScoredProduct> candidates, int limit) {
         if (candidates == null || candidates.isEmpty() || limit <= 0) {

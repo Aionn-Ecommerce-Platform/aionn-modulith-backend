@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "identity.data-export.delay-ms",
+      "type": "java.lang.String",
+      "description": "Delay between data-export processing sweeps. Accepts milliseconds or a Spring duration string such as PT5S.",
+      "defaultValue": "5000"
+    }
+  ]
+}

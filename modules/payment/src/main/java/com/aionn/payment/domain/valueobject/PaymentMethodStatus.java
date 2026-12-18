@@ -1,13 +1,13 @@
 package com.aionn.payment.domain.valueobject;
 
-/**
- * Lifecycle of a stored payment method.
- *
- * <pre>
- *   LINKED -> VERIFIED -> REMOVED
- *   LINKED -> REMOVED
- * </pre>
- */
+
+
+
+
+
+
+
+
 public enum PaymentMethodStatus {
     LINKED,
     VERIFIED,

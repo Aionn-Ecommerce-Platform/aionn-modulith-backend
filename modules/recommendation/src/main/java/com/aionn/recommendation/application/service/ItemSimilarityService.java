@@ -18,10 +18,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * Rebuilds the item-to-item similarity matrix. Item-based so it is smaller, slower-changing and
- * precomputable than a user-based matrix. Only strong signals count; views are too exploratory.
- */
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -31,11 +31,11 @@ public class ItemSimilarityService {
     private final ItemSimilarityPersistencePort itemSimilarityPersistencePort;
     private final Clock clock;
 
-    /**
-     * Deliberately not transactional: compute and each write batch use their own short transaction,
-     * otherwise one long transaction exceeds the default timeout. A partial matrix is recovered by
-     * the next run because every pair upserts on its natural key.
-     */
+
+
+
+
+
     public int refresh(Duration lookback, int minCoOccurrence, int maxNeighboursPerProduct) {
         Instant now = clock.instant();
         Instant since = now.minus(lookback);
@@ -72,7 +72,7 @@ public class ItemSimilarityService {
         return rows.size();
     }
 
-    /** Clamp rounding-scale float drift so the value object's [0,1] invariant holds. */
+
     private static BigDecimal clampToUnit(double score) {
         return BigDecimal.valueOf(Math.clamp(score, 0.0d, 1.0d));
     }

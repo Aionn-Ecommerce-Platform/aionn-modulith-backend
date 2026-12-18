@@ -19,11 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.util.List;
 
-/**
- * Owns the irreversible-looking "delete" action. Products are soft-deleted so
- * order history, reviews and analytics stay intact; the previous status is
- * kept so the merchant can restore the product later.
- */
+
+
+
+
+
 @Slf4j
 @Service
 @RequiredArgsConstructor

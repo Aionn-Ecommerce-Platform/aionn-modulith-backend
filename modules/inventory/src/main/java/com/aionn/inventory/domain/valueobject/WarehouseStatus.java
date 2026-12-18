@@ -1,14 +1,14 @@
 package com.aionn.inventory.domain.valueobject;
 
-/**
- * Warehouse lifecycle.
- *
- * <pre>
- *   ACTIVE   â‡„ INACTIVE   (merchant toggles availability)
- *   ACTIVE   â†’  SUSPENDED (CS Admin emergency stop)
- *   SUSPENDED â†’ ACTIVE    (CS Admin lifts the suspension)
- * </pre>
- */
+
+
+
+
+
+
+
+
+
 public enum WarehouseStatus {
     ACTIVE,
     INACTIVE,

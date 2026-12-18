@@ -58,11 +58,11 @@ public class ResilientCarrierClient implements CarrierClient {
         this.metrics = metrics;
     }
 
-    /**
-     * Carrier 4xx responses are payload/configuration problems, not provider
-     * outages. Counting them would open the breaker on a single bad address and
-     * block every later quote or registration.
-     */
+
+
+
+
+
     private static boolean shouldRecordFailure(Throwable ex) {
         if (ex instanceof DomainException domainException) {
             return !ShippingErrorCode.SHIPMENT_CARRIER_REJECTED.getCode()

@@ -8,10 +8,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
-/**
- * Cache tuning. L2 TTLs are set to match the refresh cadence of the job that produces each dataset:
- * caching longer only serves staler data, caching shorter recomputes an identical answer.
- */
+
+
+
+
 @Validated
 @ConfigurationProperties(prefix = "recommendation.cache")
 public record RecommendationCacheProperties(

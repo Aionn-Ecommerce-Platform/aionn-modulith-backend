@@ -23,21 +23,21 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * Writes the similarity matrix in bounded batches, each committed on its own.
- *
- * <p>The previous shape - one {@code @Modifying} statement per row inside a single transaction - did
- * not survive contact with a real catalogue. Every pair is stored in both directions, so a rebuild of
- * P pairs issued 2P separate round trips, and the whole thing sat inside a transaction carrying the
- * application-wide {@code spring.transaction.default-timeout}. Past a few thousand pairs the timeout
- * fired, the transaction rolled back, and the scheduler logged one error line: the matrix stayed
- * empty forever while looking like a job that had merely not run yet.
- *
- * <p>Committing per batch trades all-or-nothing for progressive application. That is the right trade
- * here: a partially refreshed matrix recommends slightly stale neighbours until the next run, whereas
- * a transaction that always times out recommends nothing at all. Each pair upserts on its natural key,
- * so a partial run is also safe to re-run.
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @Slf4j
 @Component
 public class ItemSimilarityPersistenceAdapter implements ItemSimilarityPersistencePort {

@@ -16,14 +16,14 @@ public record QuoteShippingRequest(
         String orderId,
         @NotNull @Valid ShipmentAddress address,
         @NotEmpty @Valid List<Item> items,
-        /** Goods subtotal (before shipping/voucher) for freeship-threshold checks. */
+
         @PositiveOrZero BigDecimal goodsSubtotal,
         @Size(min = 3, max = 3) String currency) {
 
-    /**
-     * One line to ship. The server resolves parcel characteristics from the
-     * catalog by skuId — clients do not send weights/dimensions.
-     */
+
+
+
+
     public record Item(@NotNull String skuId, @Positive int qty) {
     }
 }

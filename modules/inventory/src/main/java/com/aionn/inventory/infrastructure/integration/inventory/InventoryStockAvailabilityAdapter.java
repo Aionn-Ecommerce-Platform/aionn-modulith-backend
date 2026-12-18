@@ -9,11 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.Set;
 
-/**
- * Read-only availability lookup for listing and filtering paths. Deliberately holds no lock and
- * creates no reservation: callers use it to decide what to display, and a display decision must not
- * take stock away from a real checkout.
- */
+
+
+
+
+
 @Component
 @RequiredArgsConstructor
 public class InventoryStockAvailabilityAdapter implements StockAvailabilityQueryPort {

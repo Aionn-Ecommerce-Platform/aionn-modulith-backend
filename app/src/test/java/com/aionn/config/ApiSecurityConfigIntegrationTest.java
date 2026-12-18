@@ -73,6 +73,14 @@ class ApiSecurityConfigIntegrationTest {
         }
 
         @Test
+        void vnpayGetCallbacksArePermittedWithoutAuthentication() throws Exception {
+                mockMvc.perform(get("/api/v1/payments/vnpay/return?probe=1"))
+                                .andExpect(status().isNotFound());
+                mockMvc.perform(get("/api/v1/payments/vnpay/ipn?probe=1"))
+                                .andExpect(status().isNotFound());
+        }
+
+        @Test
         void wsChatRouteIsPermittedWithoutAuthentication() throws Exception {
                 mockMvc.perform(get("/ws/chat/info"))
                                 .andExpect(status().isNotFound());

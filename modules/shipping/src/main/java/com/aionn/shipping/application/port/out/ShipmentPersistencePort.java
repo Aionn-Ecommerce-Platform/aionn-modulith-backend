@@ -12,7 +12,7 @@ public interface ShipmentPersistencePort {
 
     Optional<Shipment> findById(String shipmentId);
 
-    /** Row-locked read used to serialize carrier registration for one shipment. */
+    // Row-locked read used to serialize carrier registration for one shipment.
     Optional<Shipment> findByIdForUpdate(String shipmentId);
 
     Optional<Shipment> findByTrackingCode(String trackingCode);
@@ -21,12 +21,10 @@ public interface ShipmentPersistencePort {
 
     List<Shipment> findByReturnId(String returnId);
 
-    /** Records a polling attempt so the same shipments are not retried forever. */
+    // Records a polling attempt so the same shipments are not retried forever.
     void markPolled(String shipmentId, Instant polledAt);
 
-    /**
-     * Shipments that still need carrier polling (have a tracking code and are
-     * not yet in a terminal state), least recently polled first.
-     */
+    // Shipments that still need carrier polling (have a tracking code and are
+    // not yet in a terminal state), least recently polled first.
     List<Shipment> findActiveTracking(int batchSize);
 }

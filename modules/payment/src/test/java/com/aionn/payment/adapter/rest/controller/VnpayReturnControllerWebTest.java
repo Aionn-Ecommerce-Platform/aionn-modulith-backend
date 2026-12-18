@@ -66,7 +66,18 @@ class VnpayReturnControllerWebTest {
     }
 
     @Test
-    void returnsIpnResult() throws Exception {
+    void returnsIpnResultForVnpayGetCallback() throws Exception {
+        when(vnpayWebhookService.handleIpn(any())).thenReturn(
+                new VnpayWebhookService.IpnResult(VnpayResponseCode.CONFIRM_SUCCESS));
+
+        mockMvc.perform(get("/api/v1/payments/vnpay/ipn?vnp_params=1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.RspCode").value("00"))
+                .andExpect(jsonPath("$.Message").value("Confirm Success"));
+    }
+
+    @Test
+    void returnsIpnResultForPostCallback() throws Exception {
         when(vnpayWebhookService.handleIpn(any())).thenReturn(
                 new VnpayWebhookService.IpnResult(VnpayResponseCode.CONFIRM_SUCCESS));
 

@@ -119,10 +119,10 @@ public class NotificationDispatchService {
                 command.category(), command.campaignId(), command.context(), null);
     }
 
-    /**
-     * Persists an administrator-authored notification. No template is involved:
-     * the subject and content are stored exactly as the admin typed them.
-     */
+
+
+
+
     public List<Notification> prepareCustom(NotificationCommands.SendCustom command) {
         NotificationSubscription subscription = notificationSubscriptionPersistencePort.findByUserId(command.userId())
                 .orElseGet(() -> notificationSubscriptionPersistencePort.save(
@@ -261,10 +261,10 @@ public class NotificationDispatchService {
                         eventType, channel, defaultsPolicy.defaultLocale()));
     }
 
-    /**
-     * Account settings expose four coarse toggles. Transaction and security messages are
-     * contractual (receipts, password changes) and therefore stay enabled regardless.
-     */
+
+
+
+
     private static boolean isCategoryEnabled(NotificationCategory category,
             NotificationPreferenceSnapshot preferences) {
         return switch (category) {

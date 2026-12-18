@@ -53,10 +53,10 @@ public class StockAlertService {
         return stockAlertPersistencePort.exists(userId, skuId);
     }
 
-    /**
-     * Called by the inventory integration listener when stock is replenished. Pending alerts are
-     * claimed by timestamp so a duplicate replenishment event cannot notify twice.
-     */
+
+
+
+
     @Transactional
     public void notifyRestocked(String skuId, Instant occurredAt) {
         var pending = stockAlertPersistencePort.findPendingBySku(skuId);

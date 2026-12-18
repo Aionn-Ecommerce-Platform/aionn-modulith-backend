@@ -31,10 +31,10 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class DataExportPersistenceAdapter implements DataExportPort {
 
-    /**
-     * A request is only abandoned after this long. The worker polls continuously, so a row older than
-     * this is a stuck deployment rather than a queue backlog.
-     */
+
+
+
+
     private static final Duration STALE_REQUEST_AFTER = Duration.ofHours(1);
     private static final String CONTENT_TYPE = "application/json";
 
@@ -45,10 +45,10 @@ public class DataExportPersistenceAdapter implements DataExportPort {
     private final OrderQueryPort orderQueryPort;
     private final Clock clock;
 
-    /**
-     * Registers the request and returns immediately. The payload is built by the export worker, so the
-     * caller is not held open while nine tables are read and serialised.
-     */
+
+
+
+
     @Override
     @Transactional
     public DataExportRequestView save(String userId) {
@@ -148,10 +148,10 @@ public class DataExportPersistenceAdapter implements DataExportPort {
         return toJson(snapshot(userId));
     }
 
-    /**
-     * Synchronous snapshot of the identity-owned data. It deliberately excludes credentials
-     * (password hash, MFA secret, refresh tokens) and provider tokens.
-     */
+
+
+
+
     private Map<String, Object> snapshot(String userId) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("profile", first(query("""

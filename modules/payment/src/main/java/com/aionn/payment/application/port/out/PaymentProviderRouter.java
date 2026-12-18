@@ -4,7 +4,8 @@ import com.aionn.payment.domain.valueobject.PaymentGatewayKind;
 
 import java.util.Set;
 
-/** Picks the {@link PaymentProviderClient} for a given gateway kind. */
+
+// Picks the {@link PaymentProviderClient} for a given gateway kind.
 public interface PaymentProviderRouter {
     PaymentProviderClient route(PaymentGatewayKind kind);
 

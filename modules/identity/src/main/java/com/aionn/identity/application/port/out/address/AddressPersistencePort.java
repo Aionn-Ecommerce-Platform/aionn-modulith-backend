@@ -13,11 +13,9 @@ public interface AddressPersistencePort {
 
     Address save(Address address);
 
-    /**
-     * Makes the supplied address the only default for its owner. The owner row is locked for
-     * the duration so concurrent operations cannot both clear-then-set and leave zero/two
-     * defaults (which would also trip the partial unique index).
-     */
+    // Makes the supplied address the only default for its owner. The owner row is locked for
+    // the duration so concurrent operations cannot both clear-then-set and leave zero/two
+    // defaults (which would also trip the partial unique index).
     Address setDefault(Address address);
 
     Optional<Address> findByAddressIdAndUserId(String addressId, String userId);
