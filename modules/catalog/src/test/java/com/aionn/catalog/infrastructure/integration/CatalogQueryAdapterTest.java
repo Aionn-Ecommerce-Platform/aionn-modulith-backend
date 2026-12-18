@@ -92,9 +92,7 @@ class CatalogQueryAdapterTest {
                 .thenReturn(List.of(rated, unrated));
         when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID, "01HZPRD0000000000000000002")))
                 .thenReturn(Map.of(PRODUCT_ID,
-                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(4.5, 12L),
-                        "01HZPRD0000000000000000002",
-                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(0.0, 0L)));
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(4.5, 12L)));
 
         List<CatalogQueryPort.ProductView> views = adapter.search(
                 new CatalogQueryPort.SearchCriteria(null, 10, null, null));
@@ -145,6 +143,31 @@ class CatalogQueryAdapterTest {
         assertThat(view).isPresent();
         assertThat(view.get().rating()).isNull();
         assertThat(view.get().variants()).hasSize(1);
+    }
+
+    @Test
+    void ignoresRatingAggregateWithZeroReviews() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenReturn(Map.of(PRODUCT_ID,
+                        new com.aionn.catalog.application.port.out.review.ProductReviewPersistencePort.RatingStats(0.0, 0L)));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().rating()).isNull();
+    }
+
+    @Test
+    void ignoresListPriceWhenOriginalPriceIsNotHigherThanSellingPrice() {
+        Product product = publishedProduct();
+        product.variants().get(0).setOriginalPrice(Money.of(new BigDecimal("100"), "VND"));
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().variants().get(0).originalPrice()).isNull();
     }
 
     @Test

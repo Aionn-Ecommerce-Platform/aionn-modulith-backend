@@ -153,11 +153,8 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
             Money price = v.price();
             BigDecimal amount = price == null ? null : price.amount();
             String currency = price == null ? null : price.currency();
-            BigDecimal originalAmount = v.originalPrice() == null ? null : v.originalPrice().amount();
-            BigDecimal listPrice = originalAmount != null && amount != null
-                    && originalAmount.compareTo(amount) > 0
-                            ? originalAmount
-                            : null;
+            BigDecimal listPrice = listPrice(
+                    v.originalPrice() == null ? null : v.originalPrice().amount(), amount);
             ProductVariant.ParcelDimensions parcel = v.parcel();
             ParcelView parcelView = parcel == null ? null
                     : new ParcelView(parcel.weightGram(), parcel.lengthCm(), parcel.widthCm(), parcel.heightCm());
@@ -177,6 +174,13 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
                 p.getDescription(),
                 p.imageList(),
                 variants);
+    }
+
+    private static BigDecimal listPrice(BigDecimal originalAmount, BigDecimal priceAmount) {
+        if (originalAmount == null || priceAmount == null || originalAmount.compareTo(priceAmount) <= 0) {
+            return null;
+        }
+        return originalAmount;
     }
 
     private static String variantSuffix(ProductVariant v) {
