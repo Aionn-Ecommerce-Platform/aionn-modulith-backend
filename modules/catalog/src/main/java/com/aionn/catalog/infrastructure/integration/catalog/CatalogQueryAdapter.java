@@ -108,8 +108,13 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
             return views;
         }
         List<String> productIds = views.stream().map(ProductView::productId).distinct().toList();
-        Map<String, ProductReviewPersistencePort.RatingStats> statsByProduct =
-                productReviewPersistencePort.getRatingStatsByProductIds(productIds);
+        Map<String, ProductReviewPersistencePort.RatingStats> statsByProduct;
+        try {
+            statsByProduct = productReviewPersistencePort.getRatingStatsByProductIds(productIds);
+        } catch (RuntimeException ex) {
+            // Rating is optional enrichment; never withhold resolved catalog items when reviews fail.
+            return views;
+        }
         if (statsByProduct == null || statsByProduct.isEmpty()) {
             return views;
         }

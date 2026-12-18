@@ -95,6 +95,19 @@ class CatalogQueryAdapterTest {
     }
 
     @Test
+    void returnsProductsWithoutRatingWhenReviewLookupFails() {
+        when(productPersistencePort.findById(PRODUCT_ID)).thenReturn(Optional.of(publishedProduct()));
+        when(productReviewPersistencePort.getRatingStatsByProductIds(List.of(PRODUCT_ID)))
+                .thenThrow(new RuntimeException("review store unavailable"));
+
+        Optional<CatalogQueryPort.ProductView> view = adapter.findByProductOrSkuId(PRODUCT_ID);
+
+        assertThat(view).isPresent();
+        assertThat(view.get().rating()).isNull();
+        assertThat(view.get().variants()).hasSize(1);
+    }
+
+    @Test
     void mapsDiscountedOriginalPriceAsListPrice() {
         Product product = publishedProduct();
         product.variants().get(0).setOriginalPrice(Money.of(new BigDecimal("150"), "VND"));
