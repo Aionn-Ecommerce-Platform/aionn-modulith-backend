@@ -92,6 +92,7 @@ class ControllerAuthorizationArchitectureTest {
             "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#quote",
             "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#placeOrder",
             "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#initiatePayment",
+            "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#initiateRedirectPayment",
             "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#syncPayment",
             "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#cancelPendingPayments",
             "com.aionn.ucpcommerce.adapter.rest.UcpCommerceController#findOrder",
