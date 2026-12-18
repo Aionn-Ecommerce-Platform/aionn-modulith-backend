@@ -21,7 +21,7 @@ public class JdbcCompensationTaskAdapter implements CompensationTaskPort {
         jdbc.update("""
                 INSERT INTO ordering_compensation_tasks
                     (task_id, task_type, resource_id, user_id, order_id, reason, amount, currency, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN 'PENDING' ELSE 'AMOUNT_PENDING' END)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN CAST(? AS NUMERIC) IS NULL THEN 'PENDING' ELSE 'AMOUNT_PENDING' END)
                 ON CONFLICT (task_id) DO UPDATE SET
                     status = CASE WHEN ordering_compensation_tasks.status = 'COMPLETED'
                                   THEN 'COMPLETED'
