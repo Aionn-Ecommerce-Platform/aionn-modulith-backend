@@ -41,14 +41,6 @@ public interface CatalogQueryPort {
         }
 
         record RatingView(double average, long count) {
-                public RatingView {
-                        if (average < 0) {
-                                average = 0;
-                        }
-                        if (count < 0) {
-                                count = 0;
-                        }
-                }
         }
 
         record VariantView(
