@@ -96,44 +96,45 @@ public class CatalogQueryAdapter implements CatalogQueryPort {
     }
 
     private ProductView withRating(ProductView view) {
-        if (view == null) {
-            return null;
-        }
-        List<ProductView> enriched = withRatings(List.of(view));
-        return enriched.isEmpty() ? view : enriched.get(0);
+        return withRatings(List.of(view)).get(0);
     }
 
     private List<ProductView> withRatings(List<ProductView> views) {
         if (views == null || views.isEmpty() || productReviewPersistencePort == null) {
             return views;
         }
-        List<String> productIds = views.stream().map(ProductView::productId).distinct().toList();
-        Map<String, ProductReviewPersistencePort.RatingStats> statsByProduct;
-        try {
-            statsByProduct = productReviewPersistencePort.getRatingStatsByProductIds(productIds);
-        } catch (RuntimeException ex) {
-            // Rating is optional enrichment; never withhold resolved catalog items when reviews fail.
-            return views;
-        }
+        Map<String, ProductReviewPersistencePort.RatingStats> statsByProduct = loadRatingStats(views);
         if (statsByProduct == null || statsByProduct.isEmpty()) {
             return views;
         }
         List<ProductView> enriched = new ArrayList<>(views.size());
         for (ProductView view : views) {
-            ProductReviewPersistencePort.RatingStats stats = statsByProduct.get(view.productId());
-            if (stats == null || stats.reviewCount() <= 0) {
-                enriched.add(view);
-                continue;
-            }
-            enriched.add(new ProductView(
-                    view.productId(),
-                    view.name(),
-                    view.description(),
-                    view.imageUrls(),
-                    view.variants(),
-                    new RatingView(stats.averageRating(), stats.reviewCount())));
+            enriched.add(applyRating(view, statsByProduct.get(view.productId())));
         }
         return enriched;
+    }
+
+    private Map<String, ProductReviewPersistencePort.RatingStats> loadRatingStats(List<ProductView> views) {
+        List<String> productIds = views.stream().map(ProductView::productId).distinct().toList();
+        try {
+            return productReviewPersistencePort.getRatingStatsByProductIds(productIds);
+        } catch (RuntimeException ex) {
+            // Rating is optional enrichment; never withhold resolved catalog items when reviews fail.
+            return Map.of();
+        }
+    }
+
+    private static ProductView applyRating(ProductView view, ProductReviewPersistencePort.RatingStats stats) {
+        if (stats == null || stats.reviewCount() <= 0) {
+            return view;
+        }
+        return new ProductView(
+                view.productId(),
+                view.name(),
+                view.description(),
+                view.imageUrls(),
+                view.variants(),
+                new RatingView(stats.averageRating(), stats.reviewCount()));
     }
 
     private ProductView toView(Product p) {
