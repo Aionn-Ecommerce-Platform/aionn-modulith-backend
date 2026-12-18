@@ -37,6 +37,17 @@ The UCP adapter exposes `/actuator/health`, `/actuator/health/readiness` and
 Terraform stores the token in the UCP runtime secret and adds a security-group
 ingress rule from the backend instance.
 
+## CloudWatch Logs in Grafana
+
+Grafana is provisioned with a read-only `CloudWatch Logs` datasource
+(`cloudwatch-logs`) for the existing `/ec2/aionn-staging/backend` and
+`/ec2/aionn-staging/ucp` log groups. Open **Explore**, select the CloudWatch
+Logs datasource, and query either log group without adding a log-shipping
+container. The backend EC2 role has read-only CloudWatch Logs permissions,
+`cloudwatch:ListMetrics` so Grafana's datasource health check reports OK, and
+metadata hop limit 2 so the Grafana container can obtain instance-role
+credentials.
+
 Applying Terraform changes to the UCP runtime secret does not automatically
 restart an existing UCP container because the container reads the secret at
 service start. After applying a monitoring change that adds or rotates
@@ -79,6 +90,7 @@ failures, and outbox/compensation dead letters.
 - 5xx rate > 5%
 - p95 latency > 1s
 - JVM heap > 90%
+- Resilience4j circuit breaker open
 - outbox dead letters > 0
 - compensation dead letters > 0
 - payment timeout sweep errors
