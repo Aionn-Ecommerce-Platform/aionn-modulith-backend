@@ -153,6 +153,7 @@ resource "aws_instance" "application" {
     monitoring_bucket      = aws_s3_bucket.config.bucket
     monitoring_prefix      = "monitoring"
     opensearch_health_url  = "http://${local.opensearch_private_ip}:9200/_cluster/health?wait_for_status=yellow&timeout=2s"
+    opensearch_instance_id = aws_instance.opensearch.id
     monitoring_config_hash = sha256(join("\n", [
       local.monitoring_prometheus_config,
       file("${path.module}/../../deploy/monitoring/alerts.yml"),

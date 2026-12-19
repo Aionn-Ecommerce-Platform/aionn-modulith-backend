@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.OpenSearchException;
 import org.opensearch.client.opensearch.indices.CreateIndexRequest;
+import org.opensearch.client.opensearch.indices.DeleteIndexRequest;
 import org.opensearch.client.opensearch.indices.ExistsRequest;
 import org.opensearch.client.opensearch.indices.OpenSearchIndicesClient;
 import org.opensearch.client.transport.endpoints.BooleanResponse;
@@ -52,6 +53,16 @@ class OpenSearchIndexInitializerTest {
 
         initializer.ensureIndexExists();
 
+        verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    void recreatesExistingIndexForCleanRebuild() throws Exception {
+        when(indices.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(true));
+
+        initializer.recreateIndex();
+
+        verify(indices).delete(any(DeleteIndexRequest.class));
         verify(indices).create(any(CreateIndexRequest.class));
     }
 
