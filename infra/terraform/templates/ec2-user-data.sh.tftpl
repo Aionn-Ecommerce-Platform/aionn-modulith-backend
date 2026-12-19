@@ -46,6 +46,7 @@ exec docker run --rm \
   --tmpfs /tmp:rw,noexec,nosuid,size=256m \
   --env-file /opt/aionn/runtime.env \
   --publish 8080:8080 \
+  --publish 9091:9091 \
   --log-driver awslogs \
   --log-opt awslogs-region="${aws_region}" \
   --log-opt awslogs-group="${log_group}" \

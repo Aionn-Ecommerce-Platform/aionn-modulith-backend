@@ -10,6 +10,9 @@ locals {
   public_subnet_cidrs  = [cidrsubnet(var.vpc_cidr, 8, 0), cidrsubnet(var.vpc_cidr, 8, 1)]
   private_subnet_cidrs = [cidrsubnet(var.vpc_cidr, 8, 10), cidrsubnet(var.vpc_cidr, 8, 11)]
 
+  backend_private_ip = cidrhost(aws_subnet.public[0].cidr_block, 10)
+  ucp_grpc_target    = "${local.backend_private_ip}:9091"
+
   metrics_scrape_token = (
     try(var.secret_values["METRICS_SCRAPE_TOKEN"], null) != null
     && try(var.secret_values["METRICS_SCRAPE_TOKEN"], "") != ""
@@ -27,6 +30,8 @@ locals {
     SECURITY_CORS_ALLOWED_ORIGINS = var.allowed_cors_origins
     CHAT_WS_ALLOWED_ORIGINS       = var.allowed_cors_origins
     CATALOG_SEARCH_PROVIDER       = "in-process"
+    UCP_GRPC_ENABLED              = "true"
+    UCP_GRPC_PORT                 = "9091"
     LOG_LEVEL                     = "INFO"
   }
 }

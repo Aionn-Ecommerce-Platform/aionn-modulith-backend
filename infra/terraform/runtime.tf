@@ -123,6 +123,7 @@ resource "aws_instance" "application" {
   ami                         = data.aws_ami.amazon_linux.id
   instance_type               = var.ec2_instance_type
   subnet_id                   = aws_subnet.public[0].id
+  private_ip                  = local.backend_private_ip
   vpc_security_group_ids      = [aws_security_group.application.id]
   associate_public_ip_address = true
   iam_instance_profile        = aws_iam_instance_profile.application.name
