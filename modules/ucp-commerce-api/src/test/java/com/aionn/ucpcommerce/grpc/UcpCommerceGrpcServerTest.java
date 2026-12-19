@@ -6,6 +6,8 @@ import com.aionn.ucp.commerce.v1.CatalogSearchRequest;
 import com.aionn.ucp.commerce.v1.CatalogSearchResponse;
 import com.aionn.ucp.commerce.v1.FindCatalogRequest;
 import com.aionn.ucp.commerce.v1.HasRoleRequest;
+import com.aionn.ucp.commerce.v1.ResolveAddressRequest;
+import com.aionn.ucp.commerce.v1.ResolvedAddress;
 import com.aionn.ucp.commerce.v1.UcpCommerceServiceGrpc;
 import com.aionn.ucpcommerce.config.UcpInternalProperties;
 import com.sun.net.httpserver.HttpExchange;
@@ -118,6 +120,27 @@ class UcpCommerceGrpcServerTest {
         assertThat(response.getUserId()).isEqualTo("buyer-1");
         assertThat(response.getRolesList()).containsExactly("BUYER");
         assertThat(authorization.get()).isEqualTo("Bearer token-1");
+    }
+
+    @Test
+    void resolvesAddressQueryValuesExactlyOnce() throws Exception {
+        AtomicReference<String> rawQuery = new AtomicReference<>();
+        start(http -> {
+            rawQuery.set(http.getRequestURI().getRawQuery());
+            respond(http, 200, "{\"provinceCode\":\"HCM\",\"provinceName\":\"Ho Chi Minh\"}");
+        });
+        UcpCommerceServiceGrpc.UcpCommerceServiceBlockingStub stub = stub("server-token");
+
+        ResolvedAddress response = stub.resolveAddress(ResolveAddressRequest.newBuilder()
+                .setCountryCode("VN")
+                .setProvince("Ho Chi Minh")
+                .setLocality("Phuong 1")
+                .build());
+
+        assertThat(response.getProvinceName()).isEqualTo("Ho Chi Minh");
+        assertThat(rawQuery.get()).contains("province=Ho%20Chi%20Minh");
+        assertThat(rawQuery.get()).contains("locality=Phuong%201");
+        assertThat(rawQuery.get()).doesNotContain("%25");
     }
 
     private void start(ThrowingHttpHandler handler) throws IOException {

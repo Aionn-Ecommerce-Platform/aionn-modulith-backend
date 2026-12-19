@@ -62,6 +62,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -299,11 +300,10 @@ public class UcpCommerceGrpcService extends UcpCommerceServiceGrpc.UcpCommerceSe
 
     private String proxyBody(HttpMethod method, String path, String bodyJson, String authorization, String apiKey) {
         RestClient.RequestBodySpec spec = RestClient.builder()
-                .baseUrl(resolveBaseUrl())
                 .requestFactory(requestFactory())
                 .build()
                 .method(method)
-                .uri(path)
+                .uri(targetUri(path))
                 .headers(headers -> {
                     headers.set("X-Internal-Token", internalProperties.getToken());
                     headers.set("Accept", MediaType.APPLICATION_JSON_VALUE);
@@ -335,6 +335,14 @@ public class UcpCommerceGrpcService extends UcpCommerceServiceGrpc.UcpCommerceSe
         factory.setConnectTimeout(grpcProperties.getConnectTimeoutMs());
         factory.setReadTimeout(grpcProperties.getReadTimeoutMs());
         return factory;
+    }
+
+    private URI targetUri(String path) {
+        String base = resolveBaseUrl();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return URI.create(base + path);
     }
 
     private String resolveBaseUrl() {
