@@ -67,6 +67,31 @@ class OpenSearchIndexInitializerTest {
     }
 
     @Test
+    void recreateIndexCreatesWhenMissing() throws Exception {
+        when(indices.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(false));
+
+        initializer.recreateIndex();
+
+        verify(indices, never()).delete(any(DeleteIndexRequest.class));
+        verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    void recreateIndexSwallowsClientErrors() throws Exception {
+        when(indices.exists(any(ExistsRequest.class)))
+                .thenThrow(new OpenSearchException(
+                        new ErrorResponse.Builder()
+                                .status(500)
+                                .error(e -> e.type("boom").reason("down"))
+                                .build()));
+
+        initializer.recreateIndex();
+
+        verify(indices, never()).delete(any(DeleteIndexRequest.class));
+        verify(indices, never()).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
     void swallowsClientErrors() throws Exception {
         when(indices.exists(any(ExistsRequest.class)))
                 .thenThrow(new OpenSearchException(
