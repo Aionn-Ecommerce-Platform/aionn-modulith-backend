@@ -82,6 +82,16 @@ output "ucp_health_url" {
   value       = "https://api.tuantranpro.id.vn/.well-known/ucp"
 }
 
+output "opensearch_instance_id" {
+  description = "EC2 instance running the self-hosted OpenSearch catalog index."
+  value       = aws_instance.opensearch.id
+}
+
+output "opensearch_private_ip" {
+  description = "Private IP of the self-hosted OpenSearch instance."
+  value       = aws_instance.opensearch.private_ip
+}
+
 output "database_endpoint" {
   value     = aws_db_instance.postgres.endpoint
   sensitive = true

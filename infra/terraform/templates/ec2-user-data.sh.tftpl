@@ -40,6 +40,17 @@ aws ecr get-login-password --region "${aws_region}" \
 docker pull "$${IMAGE_URI}"
 docker rm -f aionn-backend 2>/dev/null || true
 
+if [ "${opensearch_health_url}" != "" ]; then
+  echo "Waiting for OpenSearch at ${opensearch_health_url}..."
+  for attempt in $(seq 1 60); do
+    if curl -fsS --connect-timeout 2 --max-time 5 "${opensearch_health_url}" >/dev/null 2>&1; then
+      echo "OpenSearch is ready"
+      break
+    fi
+    sleep 5
+  done
+fi
+
 exec docker run --rm \
   --name aionn-backend \
   --read-only \

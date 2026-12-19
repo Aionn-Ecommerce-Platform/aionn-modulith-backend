@@ -85,6 +85,18 @@ variable "ec2_root_volume_size" {
   default     = 20
 }
 
+variable "opensearch_instance_type" {
+  description = "EC2 instance type for the self-hosted single-node OpenSearch catalog index."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "opensearch_volume_size" {
+  description = "Root gp3 volume size in GiB for the OpenSearch EC2 instance."
+  type        = number
+  default     = 20
+}
+
 variable "db_instance_class" {
   description = "Free Plan eligible RDS PostgreSQL instance class."
   type        = string
