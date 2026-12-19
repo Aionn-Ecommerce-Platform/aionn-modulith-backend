@@ -15,6 +15,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   build:
@@ -40,13 +41,25 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew build --info
 
       - name: Validate production image build
-        run: docker build --tag aionn-modulith-backend:${{ github.sha }} .
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker build \
+            --build-arg GITHUB_ACTOR="${GITHUB_ACTOR}" \
+            --secret id=github_token,env=GITHUB_TOKEN \
+            --tag aionn-modulith-backend:${{ github.sha }} .
 
       - name: Analyze with SonarQube
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: ./gradlew sonar --info

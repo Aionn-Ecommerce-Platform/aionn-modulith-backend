@@ -22,6 +22,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  packages: read
 
 concurrency:
   group: backend-deploy
@@ -59,11 +60,15 @@ jobs:
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
           IMAGE_TAG: sha-${{ github.sha }}-${{ github.run_number }}-${{ github.run_attempt }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
           echo "IMAGE_URI=${IMAGE_URI}" >> "$GITHUB_ENV"
           docker build \
+            --build-arg GITHUB_ACTOR="${GITHUB_ACTOR}" \
+            --secret id=github_token,env=GITHUB_TOKEN \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -t "${IMAGE_URI}" .
           docker push "${IMAGE_URI}"

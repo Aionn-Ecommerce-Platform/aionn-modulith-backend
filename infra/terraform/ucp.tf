@@ -160,6 +160,9 @@ resource "aws_secretsmanager_secret_version" "ucp_runtime" {
     SPRING_DATA_REDIS_SSL_ENABLED             = "true"
     UCP_REDIS_DATABASE                        = "1"
     COMMERCE_BASE_URL                         = "https://api.tuantranpro.id.vn"
+    COMMERCE_TRANSPORT                        = "grpc"
+    COMMERCE_GRPC_TARGET                      = local.ucp_grpc_target
+    COMMERCE_GRPC_DEADLINE_MS                 = "10000"
     COMMERCE_INTERNAL_TOKEN                   = lookup(var.secret_values, "INTERNAL_UCP_TOKEN", "")
     UCP_INTERNAL_TOKEN                        = lookup(var.secret_values, "INTERNAL_UCP_TOKEN", "")
     UCP_REST_ENDPOINT                         = "https://api.tuantranpro.id.vn/ucp/v1"
