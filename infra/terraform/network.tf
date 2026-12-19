@@ -101,6 +101,14 @@ resource "aws_security_group" "application" {
     security_groups = [aws_security_group.alb.id]
   }
 
+  ingress {
+    description = "UCP gRPC inside VPC"
+    from_port   = 9091
+    to_port     = 9091
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0

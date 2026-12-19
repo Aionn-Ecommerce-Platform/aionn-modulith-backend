@@ -147,3 +147,9 @@ resilience4j:
         minimum-number-of-calls: ${PROVIDER_CIRCUIT_MIN_CALLS:10}
         failure-rate-threshold: ${PROVIDER_CIRCUIT_FAILURE_RATE:50}
         wait-duration-in-open-state: ${PROVIDER_CIRCUIT_OPEN_WAIT:30s}
+
+ucp:
+  grpc:
+    enabled: ${UCP_GRPC_ENABLED:false}
+    port: ${UCP_GRPC_PORT:9091}
+    http-base-url: ${UCP_GRPC_HTTP_BASE_URL:}
