@@ -20,6 +20,7 @@ import org.opensearch.client.opensearch._types.mapping.Property;
 import org.opensearch.client.opensearch._types.mapping.TextProperty;
 import org.opensearch.client.opensearch._types.mapping.TypeMapping;
 import org.opensearch.client.opensearch.indices.CreateIndexRequest;
+import org.opensearch.client.opensearch.indices.DeleteIndexRequest;
 import org.opensearch.client.opensearch.indices.ExistsRequest;
 import org.opensearch.client.opensearch.indices.IndexSettings;
 import org.opensearch.client.opensearch.indices.IndexSettingsAnalysis;
@@ -44,8 +45,6 @@ public class OpenSearchIndexInitializer {
         private final OpenSearchClient client;
         private final CatalogSearchProperties searchProperties;
 
-        @Order(0)
-        @EventListener(ApplicationReadyEvent.class)
         public void ensureIndexExists() {
                 String indexName = searchProperties.opensearch().indexName();
                 try {
@@ -56,10 +55,7 @@ public class OpenSearchIndexInitializer {
                                 log.info("OpenSearch index '{}' already exists", indexName);
                                 return;
                         }
-                        client.indices().create(CreateIndexRequest.of(req -> req
-                                        .index(indexName)
-                                        .settings(buildSettings())
-                                        .mappings(buildMappings())));
+                        createIndex(indexName);
                         log.info("OpenSearch index '{}' created with custom mappings", indexName);
                 } catch (IOException ex) {
                         log.error("Failed to ensure OpenSearch index '{}' exists; search may be degraded", indexName,
@@ -67,6 +63,34 @@ public class OpenSearchIndexInitializer {
                 } catch (RuntimeException ex) {
                         log.error("Unexpected error while ensuring OpenSearch index '{}'", indexName, ex);
                 }
+        }
+
+        @Order(0)
+        @EventListener(ApplicationReadyEvent.class)
+        public void recreateIndex() {
+                String indexName = searchProperties.opensearch().indexName();
+                try {
+                        boolean exists = client.indices()
+                                        .exists(ExistsRequest.of(req -> req.index(indexName)))
+                                        .value();
+                        if (exists) {
+                                client.indices().delete(DeleteIndexRequest.of(req -> req.index(indexName)));
+                                log.info("OpenSearch index '{}' deleted for clean rebuild", indexName);
+                        }
+                        createIndex(indexName);
+                        log.info("OpenSearch index '{}' recreated with custom mappings", indexName);
+                } catch (IOException ex) {
+                        log.error("Failed to rebuild OpenSearch index '{}'; search may be degraded", indexName, ex);
+                } catch (RuntimeException ex) {
+                        log.error("Unexpected error while rebuilding OpenSearch index '{}'", indexName, ex);
+                }
+        }
+
+        private void createIndex(String indexName) throws IOException {
+                client.indices().create(CreateIndexRequest.of(req -> req
+                                .index(indexName)
+                                .settings(buildSettings())
+                                .mappings(buildMappings())));
         }
 
         private IndexSettings buildSettings() {

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.OpenSearchException;
 import org.opensearch.client.opensearch.indices.CreateIndexRequest;
+import org.opensearch.client.opensearch.indices.DeleteIndexRequest;
 import org.opensearch.client.opensearch.indices.ExistsRequest;
 import org.opensearch.client.opensearch.indices.OpenSearchIndicesClient;
 import org.opensearch.client.transport.endpoints.BooleanResponse;
@@ -53,6 +54,41 @@ class OpenSearchIndexInitializerTest {
         initializer.ensureIndexExists();
 
         verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    void recreatesExistingIndexForCleanRebuild() throws Exception {
+        when(indices.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(true));
+
+        initializer.recreateIndex();
+
+        verify(indices).delete(any(DeleteIndexRequest.class));
+        verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    void recreateIndexCreatesWhenMissing() throws Exception {
+        when(indices.exists(any(ExistsRequest.class))).thenReturn(new BooleanResponse(false));
+
+        initializer.recreateIndex();
+
+        verify(indices, never()).delete(any(DeleteIndexRequest.class));
+        verify(indices).create(any(CreateIndexRequest.class));
+    }
+
+    @Test
+    void recreateIndexSwallowsClientErrors() throws Exception {
+        when(indices.exists(any(ExistsRequest.class)))
+                .thenThrow(new OpenSearchException(
+                        new ErrorResponse.Builder()
+                                .status(500)
+                                .error(e -> e.type("boom").reason("down"))
+                                .build()));
+
+        initializer.recreateIndex();
+
+        verify(indices, never()).delete(any(DeleteIndexRequest.class));
+        verify(indices, never()).create(any(CreateIndexRequest.class));
     }
 
     @Test

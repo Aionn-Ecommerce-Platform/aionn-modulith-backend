@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+
+exec > >(tee /var/log/aionn-opensearch-bootstrap.log | logger -t aionn-opensearch-bootstrap -s 2>/dev/console) 2>&1
+
+dnf install -y docker
+systemctl enable --now docker
+
+# OpenSearch requires vm.max_map_count for its Lucene index.
+sysctl -w vm.max_map_count=262144
+echo 'vm.max_map_count=262144' > /etc/sysctl.d/99-opensearch.conf
+
+install -d -m 750 /opt/opensearch/data
+chown -R 1000:1000 /opt/opensearch/data
+
+docker rm -f aionn-opensearch 2>/dev/null || true
+for attempt in 1 2 3; do
+  if docker pull opensearchproject/opensearch:2.18.0; then
+    break
+  fi
+  sleep 5
+done
+
+docker run -d \
+  --name aionn-opensearch \
+  --restart unless-stopped \
+  --publish 9200:9200 \
+  --env discovery.type=single-node \
+  --env plugins.security.disabled=true \
+  --env DISABLE_INSTALL_DEMO_CONFIG=true \
+  --env bootstrap.memory_lock=false \
+  --env OPENSEARCH_INITIAL_ADMIN_PASSWORD=AionnOpenSearch@2026 \
+  --env 'OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m' \
+  --volume /opt/opensearch/data:/usr/share/opensearch/data \
+  --log-opt max-size=10m \
+  --log-opt max-file=2 \
+  opensearchproject/opensearch:2.18.0
