@@ -91,6 +91,14 @@ class FlywayMigrationIntegrationTest {
                   ) sold ON sold.product_id = c.product_id
                  WHERE c.sold_count <> sold.qty
                 """)).isZero();
+        assertThat(queryLong("""
+                SELECT COUNT(*)
+                  FROM inventory_items ii
+                  JOIN warehouses w ON w.warehouse_id = ii.warehouse_id
+                  JOIN product_variants pv ON pv.sku_id = ii.sku_id
+                  JOIN products p ON p.product_id = pv.product_id
+                 WHERE w.merchant_id <> p.merchant_id
+                """)).isZero();
     }
 
     @Test
