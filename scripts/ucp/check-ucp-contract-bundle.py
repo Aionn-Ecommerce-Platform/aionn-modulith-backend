@@ -15,7 +15,8 @@ REPOSITORY = "https://github.com/Universal-Commerce-Protocol/ucp"
 TAG = "v2026-08-25"
 COMMIT = "cd78fb38e819de77d9b527d110476eccb876f1bd"
 ROOT = Path(__file__).resolve().parents[2]
-BUNDLE = ROOT / "modules/ucp/src/test/resources/ucp-contract/2026-08-25"
+BUNDLE = Path(__file__).resolve().parents[2] / "src/test/resources/ucp-contract/2026-08-25"  # replaced at runtime
+
 METADATA_FILES = {"manifest.json", "provenance.json"}
 
 # Documented normalizations applied when importing fixtures. The pinned upstream
@@ -103,6 +104,12 @@ def bundle_artifacts() -> set[str]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--bundle",
+        type=Path,
+        default=os.environ.get("UCP_BUNDLE"),
+        help="path to the pinned ucp-contract/2026-08-25 bundle (default: auto-detect in aionn-ucp)",
+    )
+    parser.add_argument(
         "--upstream",
         type=Path,
         default=os.environ.get("UCP_UPSTREAM"),
@@ -112,7 +119,11 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    global BUNDLE
     args = parse_args()
+    BUNDLE = resolve_bundle(ROOT, args.bundle)
+    if not (BUNDLE / "manifest.json").is_file():
+        fail(not_found_message(ROOT, args.bundle))
     if args.upstream is None:
         fail("provide --upstream PATH or set UCP_UPSTREAM; no upstream path is hard-coded")
     upstream = args.upstream.resolve()
