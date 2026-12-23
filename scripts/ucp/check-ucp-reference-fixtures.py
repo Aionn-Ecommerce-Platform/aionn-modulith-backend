@@ -3,18 +3,45 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 from pathlib import Path
 
 PIN = "a0fc4fc189add7da533c981bdb3d8a36950e0602"
 ROOT = Path(__file__).resolve().parents[2]
-BUNDLE = ROOT / "modules/ucp/src/test/resources/ucp-contract/2026-08-25"
+BUNDLE = Path(__file__).resolve().parents[2] / "src/test/resources/ucp-contract/2026-08-25"  # replaced at runtime
+
+def _resolve_bundle(explicit: Path | None) -> Path:
+    """Locates the pinned UCP contract bundle (manifest.json + provenance.json).
+
+    The bundle lives in the UCP adapter repo (aionn-ucp/src/test/resources/ucp-contract/2026-08-25);
+    the old modules/ucp location in the legacy modulith repo is kept as a fallback.
+    """
+    candidates = []
+    if explicit is not None:
+        candidates.append(explicit)
+    candidates += [
+        ROOT / "src/test/resources/ucp-contract/2026-08-25",                     # inside aionn-ucp
+        ROOT / "modules/ucp/src/test/resources/ucp-contract/2026-08-25",         # legacy modulith layout
+        ROOT.parent / "aionn-ucp/src/test/resources/ucp-contract/2026-08-25",    # sibling checkout
+    ]
+    for candidate in candidates:
+        if (candidate / "manifest.json").is_file():
+            return candidate.resolve()
+    return candidates[0]
+
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--validator", required=True, type=Path, help="local ucp-schema checkout with target/debug/ucp-schema built")
+    parser.add_argument("--bundle", type=Path, default=os.environ.get("UCP_BUNDLE"),
+                        help="path to the pinned ucp-contract/2026-08-25 bundle (default: auto-detect in aionn-ucp)")
     args = parser.parse_args()
+    global BUNDLE
+    BUNDLE = _resolve_bundle(args.bundle)
+    if not (BUNDLE / "manifest.json").is_file():
+        raise SystemExit(f"pinned UCP contract bundle not found (looked at {BUNDLE}); pass --bundle or set UCP_BUNDLE")
     checkout = args.validator.resolve()
     commit = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
     dirty = subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=no"], text=True).strip()
