@@ -17,25 +17,6 @@ COMMIT = "cd78fb38e819de77d9b527d110476eccb876f1bd"
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = Path(__file__).resolve().parents[2] / "src/test/resources/ucp-contract/2026-08-25"  # replaced at runtime
 
-def _resolve_bundle(explicit: Path | None) -> Path:
-    """Locates the pinned UCP contract bundle (manifest.json + provenance.json).
-
-    The bundle lives in the UCP adapter repo (aionn-ucp/src/test/resources/ucp-contract/2026-08-25);
-    the old modules/ucp location in the legacy modulith repo is kept as a fallback.
-    """
-    candidates = []
-    if explicit is not None:
-        candidates.append(explicit)
-    candidates += [
-        ROOT / "src/test/resources/ucp-contract/2026-08-25",                     # inside aionn-ucp
-        ROOT / "modules/ucp/src/test/resources/ucp-contract/2026-08-25",         # legacy modulith layout
-        ROOT.parent / "aionn-ucp/src/test/resources/ucp-contract/2026-08-25",    # sibling checkout
-    ]
-    for candidate in candidates:
-        if (candidate / "manifest.json").is_file():
-            return candidate.resolve()
-    return candidates[0]
-
 METADATA_FILES = {"manifest.json", "provenance.json"}
 
 # Documented normalizations applied when importing fixtures. The pinned upstream
@@ -140,9 +121,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     global BUNDLE
     args = parse_args()
-    BUNDLE = _resolve_bundle(args.bundle)
+    BUNDLE = resolve_bundle(ROOT, args.bundle)
     if not (BUNDLE / "manifest.json").is_file():
-        fail(f"pinned UCP contract bundle not found (looked at {BUNDLE}); pass --bundle or set UCP_BUNDLE")
+        fail(not_found_message(ROOT, args.bundle))
     if args.upstream is None:
         fail("provide --upstream PATH or set UCP_UPSTREAM; no upstream path is hard-coded")
     upstream = args.upstream.resolve()
